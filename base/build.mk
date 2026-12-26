@@ -16,7 +16,7 @@ UPDATE_URL ?=
 
 PY       ?= python3
 CXX_CORE ?= clang++
-CXX_TEST ?= c++
+CXX_TEST ?= $(firstword $(wildcard /opt/homebrew/opt/llvm/bin/clang++) c++)
 LD_CORE  ?= ld.lld
 OBJCOPY  ?= llvm-objcopy
 NM       ?= llvm-nm
