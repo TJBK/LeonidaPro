@@ -45,7 +45,8 @@ class ButtonTap {
  * Circle goes back and closes the menu from the first page. Holding it closes the menu from any page, and the menu
  * opens on that page again. The open combo toggles the menu; while
  * it fires, no other control is applied in the same frame. Held directions repeat after a short
- * delay.
+ * delay, and faster after two and four seconds at 30 frames per second. Then the cursor stops at the
+ * end of the page instead of wrapping.
  *
  * Square gives a number or a choice its normal value, when it is a setting. Others have none that is known.
  *
@@ -134,6 +135,7 @@ class Navigation {
     [[nodiscard]] Level &current() { return levels_[depth_ - 1]; }
 
     bool fires(const Input &input, Direction direction);
+    bool move(const Input &input, Direction direction, int32_t step);
     void cancelTaps();
     void releaseDirections();
     bool keepsHoldingBack(const Input &input, NavigationEvents &events);
