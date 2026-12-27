@@ -8,6 +8,11 @@ extern const ol::Feature vehicleFeature;
 /* Adds a page with the parts that fit the vehicle the player is in. */
 extern ol::Page partsPage;
 
+/* Every ready-made version of each vehicle, to spawn. */
+extern const ol::Page versionsPage;
+
+uint32_t iconOf(ol::VehicleKind kind);
+
 /* Makes a vehicle in front of the player, some frames later. The parts are what it wears instead of its usual ones, and
- * must stay where they are until then. */
-void spawnVehicle(ol::VehicleModel model, ol::List<const ol::VehiclePart> parts = {});
+ * must stay where they are until then. Without a look, the game picks one. */
+void spawnVehicle(ol::VehicleModel model, ol::List<const ol::VehiclePart> parts = {}, const ol::VehicleVariant &look = {});

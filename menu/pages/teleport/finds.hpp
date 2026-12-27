@@ -12,6 +12,16 @@ struct Find {
 /* Sorted by entry. */
 extern const ol::List<const Find> allFinds;
 
+/* Things of one kind whose records are known, but for most of them not which place each one belongs to. */
+struct FindKind {
+    const char *name;
+    bool isWholeList; /* `name` is that of a list, and these are all its records */
+    ol::List<const uint32_t> records;
+    ol::List<const uint16_t> entries; /* the places */
+};
+
+extern const ol::List<const FindKind> findKinds;
+
 /* Whether the player has found what is there. False too for a place that the game keeps no record of. */
 bool isFound(const ol::CatalogEntry &entry);
 
@@ -24,6 +34,9 @@ struct FindCount {
 };
 
 FindCount countFinds();
+
+/* Of these, how many the game has and how many are found. */
+FindCount countFinds(ol::List<const uint32_t> records);
 
 /* Call it in every frame. Calls `found` for each record that the game marks as found from now on, about a second later.
  * What was found before, or comes with a save that is loaded, does not count. */
@@ -41,6 +54,9 @@ enum class Unlock : uint8_t {
 
 /* Has the game mark it as found, with everything that belongs to that. It cannot be undone. */
 Unlock unlockFind(const ol::CatalogEntry &entry, bool showsMessage);
+
+/* The same for a record that has no place. watchFinds does not tell about it. */
+Unlock unlockRecord(uint32_t record, bool showsMessage);
 
 inline constexpr auto unlockNeeds =
     ol::listOf<menu::addresses::discoverables, menu::addresses::findMark, menu::addresses::findMarkCounted>;

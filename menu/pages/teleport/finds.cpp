@@ -161,8 +161,7 @@ class Watch {
 constinit Watch watch;
 
 /* False when the game has none. */
-bool findNode(const CatalogEntry &entry, Node &found) {
-    const uint32_t record = recordOf(entry);
+bool findNode(uint32_t record, Node &found) {
     const Table all = record != 0 ? table() : Table{};
     bool result = false;
     if (all.count != 0) {
@@ -179,7 +178,19 @@ bool findNode(const CatalogEntry &entry, Node &found) {
 
 bool isFound(const CatalogEntry &entry) {
     Node node = {};
-    return findNode(entry, node) && isFound(node);
+    return findNode(recordOf(entry), node) && isFound(node);
+}
+
+FindCount countFinds(List<const uint32_t> records) {
+    FindCount count;
+    for (const uint32_t record : records) {
+        Node node = {};
+        if (findNode(record, node)) {
+            count.all++;
+            count.found += isFound(node) ? 1 : 0;
+        }
+    }
+    return count;
 }
 
 bool hasFind(const CatalogEntry &entry) {
@@ -207,7 +218,9 @@ void resetFindWatch() {
     watch.restart({});
 }
 
-Unlock unlockFind(const CatalogEntry &entry, bool showsMessage) {
+namespace {
+
+Unlock unlock(uint32_t record, bool showsMessage) {
     using Mark = void(uintptr_t state, uint32_t amount, uint32_t showsMessage);
     constexpr uintptr_t markAt = 16 * sizeof(uintptr_t); /* in its class's table of functions */
     constexpr uintptr_t statusAt = 0x20;
@@ -216,7 +229,7 @@ Unlock unlockFind(const CatalogEntry &entry, bool showsMessage) {
     if (!areKnown(needs<unlockNeeds>)) {
         return Unlock::Failed;
     }
-    if (!findNode(entry, node)) {
+    if (!findNode(record, node)) {
         return Unlock::Already;
     }
     if (!memory::isReadable(node.state, statusAt + 1)) {
@@ -236,4 +249,18 @@ Unlock unlockFind(const CatalogEntry &entry, bool showsMessage) {
     }
     reinterpret_cast<Mark *>(mark)(node.state, 1, showsMessage ? 1 : 0);
     return (memory::read<uint8_t>(node.state + statusAt) & foundBit) != 0 ? Unlock::Done : Unlock::Failed;
+}
+
+} // namespace
+
+Unlock unlockFind(const CatalogEntry &entry, bool showsMessage) {
+    return unlock(recordOf(entry), showsMessage);
+}
+
+Unlock unlockRecord(uint32_t record, bool showsMessage) {
+    const Unlock result = unlock(record, showsMessage);
+    if (result == Unlock::Done) {
+        resetFindWatch(); /* or the place where the player stands gets the mark */
+    }
+    return result;
 }

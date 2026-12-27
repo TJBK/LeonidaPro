@@ -84,6 +84,7 @@
     "inventory_change_begin": { "uid": "0x63da4f4bdf9233aa", "address": "0x6f03aa0" },
     "inventory_change_add": { "uid": "0x3478d513180fee2f", "address": "0x6f08e20" },
     "inventory_change_commit": { "uid": "0x0f6ed769f4be5742", "address": "0x6f01e10" },
+    "inventory_move": { "uid": "0x7145869c1d7ef209", "address": "0x6f010d0", "note": "from and to inventory, item, amount, into which item, slot, where to write 16 bytes" },
     "inventory_use_item": { "uid": "0x7ad89f2f8cbcee1d", "address": "0x6f06250", "note": "or stops using it" },
     "wanted_level": { "uid": "0xf6740262543acd06", "address": "0x6edb5f0" },
     "wanted_set": { "uid": "0x88c97e5e37d82c5f", "address": "0x6edba10" },

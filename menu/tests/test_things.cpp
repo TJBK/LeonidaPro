@@ -103,6 +103,23 @@ TEST(theListOfFindsIsSorted) {
     }
 }
 
+/* Seen on the console: the last loot stash of the list unlocked a card that lies near it. */
+TEST(aRecordIsNotInListsOfOtherThings) {
+    const std::set<std::string> without = {"Loot Stashes", "Safes", "Weapon Pickups", "Easter Eggs"};
+    size_t seen = 0;
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            if (without.contains(group.name)) {
+                seen++;
+                for (const CatalogEntry &entry : group.entries) {
+                    CHECK(!hasFind(entry));
+                }
+            }
+        }
+    }
+    CHECK_EQUAL(seen, without.size());
+}
+
 TEST(marksWhatWasFound) {
     test::start("");
     test::putRest(needs<Player::teleportNeeds>);
@@ -363,4 +380,87 @@ TEST(theListsOfCollectiblesAreComplete) {
     }
     CHECK_EQUAL(found, static_cast<int32_t>(sizeof lists / sizeof lists[0]));
     CHECK(cards >= 484);
+}
+
+namespace {
+
+/* All No Flusher tags, whose records are known, but not which tag each one is. */
+struct Tags {
+    std::vector<Node> nodes;
+    std::vector<std::vector<uint64_t>> states;
+    std::vector<const Node *> buckets;
+} tags;
+
+const FindKind &tagKind() {
+    for (const FindKind &kind : findKinds) {
+        if (std::string(kind.name) == "No Flusher Tags") {
+            return kind;
+        }
+    }
+    return findKinds[0];
+}
+
+/* With so many of them found. */
+void fillTags(int32_t found) {
+    fillForUnlock(mark);
+    const uintptr_t *const functions = functionsOf;
+    const int32_t size = tagKind().records.size();
+    tags = {};
+    tags.nodes.resize(size);
+    tags.states.assign(size, std::vector<uint64_t>(5));
+    tags.buckets.resize(bucketCount);
+    for (int32_t i = 0; i < size; i++) {
+        const uint32_t record = tagKind().records[i];
+        auto *const state = reinterpret_cast<uint8_t *>(tags.states[i].data());
+        std::memcpy(state, &functions, sizeof functions);
+        state[0x20] = i < found ? 5 : 0;
+        const Node *&bucket = tags.buckets[record % bucketCount];
+        tags.nodes[i] = {.record = record, .unknown = 0, .state = state, .next = bucket};
+        bucket = &tags.nodes[i];
+    }
+    const void *const buckets = tags.buckets.data();
+    std::memcpy(data.manager + 0x48, &buckets, sizeof buckets);
+}
+
+std::string newMarks() {
+    test::openMenu();
+    CHECK(test::choose("Teleport"));
+    CHECK(test::choose("Check marks"));
+    CHECK(test::choose("Update the check marks"));
+    test::frames(2);
+    return test::game.help;
+}
+
+} // namespace
+
+/* Which tag is which is not known, but when all are found that does not matter. */
+TEST(aWholeKindGetsItsMarks) {
+    for (const bool isWhole : {false, true}) {
+        test::start("");
+        test::putRest(needs<Player::teleportNeeds>);
+        const int32_t size = tagKind().records.size();
+        fillTags(isWhole ? size : 0);
+        CHECK_EQUAL(countFinds(tagKind().records).all, size);
+        const std::string text = newMarks();
+        CHECK(text.find(isWhole ? "The game counts 15 of 15" : "The game counts 0 of 15") != std::string::npos);
+        test::press(test::openCombo);
+        CHECK(test::game.saved.find("teleport_done=") != std::string::npos);
+        CHECK_EQUAL(test::game.saved.find("teleport_done=\n") == std::string::npos, isWhole); /* empty: no marks */
+    }
+}
+
+TEST(unlocksAWholeKind) {
+    test::start("unlock_shows_each=0");
+    fillTags(2);
+    test::openMenu();
+    CHECK(test::choose("Unlock collectibles"));
+    CHECK(test::choose("Unlock every list"));
+    CHECK(test::choose("Unlock every list"));
+    for (int32_t i = 0; i < 600; i++) {
+        test::game.clock += 16'667;
+        test::frame();
+    }
+    CHECK_EQUAL(marks, 13);
+    CHECK_EQUAL(countFinds(tagKind().records).found, 15);
+    CHECK(test::game.help.find("Nothing is left here.") != std::string::npos);
 }

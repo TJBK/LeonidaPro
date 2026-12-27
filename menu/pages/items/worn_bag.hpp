@@ -18,6 +18,9 @@ enum class Look : uint8_t {
  * time. */
 void show(bool mayWalk, void (*done)(Look look));
 
+/* After the bag in the inventory got a new id. */
+void tieAgain();
+
 void reset();
 
 inline constexpr auto wornBagNeeds =

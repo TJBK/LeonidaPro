@@ -4,9 +4,12 @@
 #include "fake_natives.hpp"
 #include "recorded.hpp"
 
+#include "vehicle/looks.hpp"
+
 #include "ol/ol.hpp"
 
 #include <cstring>
+#include <set>
 #include <string>
 
 /* Vehicles that the player keeps with their parts. */
@@ -40,13 +43,26 @@ alignas(8) uint8_t archetype[0x80];
 int32_t requests;
 uint64_t requested;
 Vec3 requestedPlace;
+bool isWhole;
+bool isVariant;
+uint32_t requestedDetail;
+uint64_t realModel; /* what the game makes of a version, or 0 for what was asked for */
 
 int32_t create(const void *options, const void * /*extras*/, int32_t *answer) {
     requests++;
     constexpr size_t placeField = 0x20;
     std::memcpy(&requested, options, sizeof requested);
     std::memcpy(&requestedPlace, static_cast<const uint8_t *>(options) + placeField, sizeof requestedPlace);
-    std::memcpy(archetype + modelField, options, sizeof requested);
+    const auto *const bytes = static_cast<const uint8_t *>(options);
+    isWhole = bytes[0x46] != 0;
+    isVariant = bytes[0x47] != 0;
+    int32_t details = 0;
+    std::memcpy(&details, bytes + 0x5c, sizeof details);
+    const uint32_t *list = nullptr;
+    std::memcpy(&list, bytes + 0x60, sizeof list);
+    requestedDetail = details == 1 ? *list : 0;
+    const uint64_t made = realModel != 0 ? realModel : requested;
+    std::memcpy(archetype + modelField, &made, sizeof made);
     *answer = queued;
     return 9;
 }
@@ -80,6 +96,7 @@ void openVehicles(const char *settings = nullptr) {
     test::put(values::archetypeModel, modelField);
     ModelLoaded::result = 1;
     requests = 0;
+    realModel = 0;
     putVehicle(0, 100); /* another one is there already */
     test::openMenu();
     CHECK(test::choose("Vehicles"));
@@ -120,4 +137,95 @@ TEST(spawnsASavedCar) {
     CHECK(test::choose("Spawn saved car"));
     CHECK_EQUAL(test::game.help, "This slot is empty.");
     CHECK_EQUAL(requests, 1);
+}
+
+TEST(everyVersionBelongsToAVehicle) {
+    int32_t versions = 0;
+    for (int32_t kind = 0; kind < vehicleKinds; kind++) {
+        CHECK(vehiclesOf(static_cast<VehicleKind>(kind)).size() <= 80); /* the room on the page */
+        for (const VehicleInfo &info : vehiclesOf(static_cast<VehicleKind>(kind))) {
+            const List<const VehicleLook> looks = looksOf(static_cast<uint64_t>(info.model));
+            CHECK(looks.size() > 0 && looks.size() <= 160);
+            std::set<std::string> names;
+            for (const VehicleLook &look : looks) {
+                CHECK(look.variant.variant != 0);
+                CHECK(names.insert(look.name).second);
+            }
+            versions += looks.size();
+        }
+    }
+    CHECK_EQUAL(versions, 6376);
+    for (const NamedVersion &version : namedVersions()) {
+        CHECK(infoOf(static_cast<VehicleModel>(version.model)));
+    }
+}
+
+TEST(spawnsASpecialBoat) {
+    openVehicles();
+    realModel = hashOf("airgator");
+    CHECK(test::choose("Get a vehicle"));
+    CHECK(test::choose("Boats (48)"));
+    CHECK(test::choose("Big Game Airboat"));
+    waitForVehicle(101);
+    CHECK_EQUAL(requests, 1);
+    CHECK_EQUAL(requested, 0xa0d6e555);
+    CHECK(isWhole && !isVariant);
+    CHECK(ModelRequest::args[0].i == static_cast<int64_t>(hashOf("airgator"))); /* the model loads, not the version */
+}
+
+TEST(aPlainVehicleHasNoVersion) {
+    openVehicles();
+    CHECK(test::choose("Get a vehicle"));
+    CHECK(test::choose("Boats (48)"));
+    CHECK(test::choose("Dibnah"));
+    waitForVehicle(101);
+    CHECK_EQUAL(requested, hashOf("dibnah"));
+    CHECK(!isWhole && !isVariant);
+}
+
+TEST(listsThePoliceBoatsWithTheEmergencyVehicles) {
+    openVehicles();
+    realModel = hashOf("lurepredator");
+    CHECK(test::choose("Get a vehicle"));
+    CHECK(test::choose("Emergency (45)"));
+    CHECK(test::choose("L35P (police)"));
+    waitForVehicle(101);
+    CHECK_EQUAL(requested, textKeyOf("lurepredator_police_main"));
+    CHECK(!isWhole && isVariant);
+}
+
+TEST(spawnsOneOfAllVersions) {
+    openVehicles();
+    realModel = hashOf("airgator");
+    CHECK(test::choose("Get a vehicle"));
+    CHECK(test::choose("Every version of a vehicle"));
+    CHECK(test::choose("Boats (32)"));
+    CHECK(test::choose("Airboat 09 (44)"));
+    CHECK(test::choose("Police: Kelly County"));
+    waitForVehicle(101);
+    CHECK_EQUAL(requested, textKeyOf("airgator_police_main"));
+    CHECK(!isWhole && isVariant);
+    CHECK_EQUAL(requestedDetail, textKeyOf("airgator_police_kellycounty"));
+}
+
+TEST(aTrailerNeitherSeatsThePlayerNorTakesTheirTruck) {
+    openVehicles();
+    using Seat = test::Recorded<natives::pedSeat>;
+    Seat::use();
+    using Health = test::Recorded<natives::entityHealth>;
+    Health::use();
+    Health::result = 200;
+    CHECK(test::choose("Get a vehicle"));
+    CHECK(test::choose("Trailers (32)"));
+    CHECK(test::choose("Boat Trailer"));
+    waitForVehicle(101);
+    CHECK_EQUAL(requested, hashOf("trailerboats1"));
+    test::frames(60);
+    CHECK_EQUAL(Seat::count, 0);
+    test::press(buttons::circle);
+    CHECK(test::choose("Boats (48)"));
+    CHECK(test::choose("Dibnah"));
+    waitForVehicle(102);
+    test::frames(60);
+    CHECK(Seat::count > 0); /* as with everything else */
 }

@@ -991,3 +991,20 @@ TEST(aFindWithoutALinkMarksWhereThePlayerIs) {
     test::openMenu();
     openList("1 of " + all);
 }
+
+/* Loot stash 5508 had the record of a card up to 1.33.3. 5509 never had one, so its mark is the player's own. */
+TEST(wrongMarksGoAwayOnce) {
+    const auto savedWith = [](const char *version) {
+        constexpr size_t digits = 6; /* for each number, 6 bits in each */
+        const std::string marks = std::string(5508 / 32 * digits, '0') + "00000M"; /* 5508 and 5509 */
+        const std::string text = std::string("teleport_mark_version=") + version + "\nteleport_done=" + marks + "\n";
+        test::start(text.c_str());
+        test::openMenu();
+        test::press(test::openCombo);
+        const std::string key = "teleport_done=";
+        const size_t at = test::game.saved.find(key);
+        return at == std::string::npos ? "" : test::game.saved.substr(at + key.size() + marks.size() - digits, digits);
+    };
+    CHECK_EQUAL(savedWith("000001"), "00000w");
+    CHECK_EQUAL(savedWith("000002"), ""); /* only once: nothing changes, so nothing is saved */
+}

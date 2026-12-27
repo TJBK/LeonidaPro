@@ -27,10 +27,10 @@ Inventory inventory() {
 }
 
 void logBags(const char *what) {
-    static char text[176];
+    static char text[208];
     const StashBags bags = inventory().stashBags();
     log(TextWriter(text)
-            .append("items: ", what, ": bags ", bags.all, ", worn ", bags.worn, ", last in ", Hex{bags.slot}, ", stuck ", bags.isStuck ? "yes" : "no")
+            .append("items: ", what, ": bags ", bags.all, ", worn ", bags.worn, ", last in ", Hex{bags.slot}, ", stuck ", bags.isStuck ? "yes" : "no", bags.isSecond ? ", in the SECOND place" : "")
             .append(", amount ", order.before, " to ", order.item == ItemId::None ? 0 : inventory().amountOf(order.item))
             .text());
 }
@@ -67,10 +67,29 @@ void checkStuck() {
 
 /* --- A bag on the back ------------------------------------------------------------------------ */
 
+void bagMoved() {
+    worn_bag::tieAgain();
+    logBags("bag moved to the first place");
+    afterBag();
+}
+
+/* The game hands out a bag for the second place when there is an item in the first, and moves the item there. Loot only
+ * goes in a bag in the first. */
+void putFirst() {
+    if (!inventory().stashBags().isSecond) {
+        afterBag();
+    } else if (!inventory().moveBagFirst()) {
+        logBags("bag NOT MOVED");
+        afterBag();
+    } else if (!Scheduler::later({.seconds = 1.0F}, bagMoved)) {
+        bagMoved();
+    }
+}
+
 void showBag() {
     worn_bag::show(order.item == ItemId::None, [](worn_bag::Look look) {
         bagLook = look;
-        afterBag();
+        putFirst();
     });
 }
 
@@ -94,7 +113,7 @@ void getBag(void (*then)()) {
     afterBag = then;
     const StashBags bags = inventory().stashBags();
     if (bags.worn > 0 && order.item != ItemId::None) {
-        afterBag(); /* do not try again for every item */
+        putFirst(); /* do not try to show it again for every item */
     } else if (bags.worn > 0) {
         showBag();
     } else if (!bags.isStuck || !inventory().removeStuckBag() || !Scheduler::later({.seconds = 0.7F}, giveBag)) {

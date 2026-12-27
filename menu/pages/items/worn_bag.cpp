@@ -52,19 +52,26 @@ enum class Step : uint8_t { Quick, Walk, Tie };
 Task task;
 Step step;
 bool walks;
+bool isWalking; /* the bag came, or will come, from the trunk */
+int32_t waited; /* until the bag was there */
 int32_t ticks;
 int32_t bagsBefore;
 Entity car;
 float carDistance;
 void (*whenDone)(Look look);
 
+int32_t hangsAt; /* 1 or 2, or 0 for nowhere */
+
 Entity bagObject() {
+    hangsAt = 0;
     for (const uint32_t point : backPoints) {
+        hangsAt++;
         const auto object = menu::natives::entityAttachedAt.call<Handle>(Player::current(), point);
         if (object) {
             return Entity(object);
         }
     }
+    hangsAt = 0;
     return {};
 }
 
@@ -81,10 +88,10 @@ void findCar() {
 }
 
 void finish(Look look, const char *what) {
-    static char text[128];
+    static char text[176];
     task.cancel();
-    log(TextWriter(text).append("bag to see: ", what, ", car at ", static_cast<int32_t>(carDistance), " m, worn ",
-                                Player::current().inventory().stashBags().worn).text());
+    log(TextWriter(text).append("bag to see: ", what, ", car at ", static_cast<int32_t>(carDistance), " m, hangs at ", hangsAt, ", worn ",
+                                Player::current().inventory().stashBags().worn, isWalking ? ", by walking" : ", at once", ", after ", waited, " ticks").text());
     whenDone(look);
 }
 
@@ -112,6 +119,10 @@ void tie(const Entity &object) {
     }
 }
 
+void stopTask() {
+    natives::pedStopTasks.call(Player::current(), 0, 0, 1, 1, 0);
+}
+
 void stepOn() {
     const Entity object = bagObject();
     ticks++;
@@ -125,18 +136,23 @@ void stepOn() {
             finish(Look::Shown, "shown, with a bag that was in the car"); /* the game did it all */
         } else {
             tie(object);
+            if (walks && !isWalking) {
+                stopTask(); /* else they still go to the trunk, for nothing */
+            }
             finish(Look::Shown, "shown");
         }
     } else if (object) {
+        waited = ticks;
         step = Step::Tie;
         ticks = 0;
     } else if (step == Step::Quick && ticks >= quickTicks) {
         step = Step::Walk;
+        isWalking = walks;
         if (!walks || !ask(0)) {
             finish(Look::Unseen, walks ? "REFUSED" : "NOT AT ONCE");
         }
     } else if (ticks >= walkTicks) {
-        natives::pedStopTasks.call(Player::current(), 0, 0, 1, 1, 0);
+        stopTask();
         finish(Look::Unseen, "NOT SHOWN");
     }
 }
@@ -145,6 +161,8 @@ void stepOn() {
 
 void show(bool mayWalk, void (*done)(Look look)) {
     walks = mayWalk;
+    isWalking = false;
+    waited = 0;
     const Inventory inventory = Player::current().inventory();
     whenDone = done;
     carDistance = 0;
@@ -173,6 +191,14 @@ void show(bool mayWalk, void (*done)(Look look)) {
         ticks = quickTicks; /* the other way is next */
     }
     task = Scheduler::every({.seconds = 1.0F / ticksPerSecond}, stepOn);
+}
+
+void tieAgain() {
+    if (areKnown(needs<wornBagNeeds>)) {
+        if (const Entity object = bagObject()) {
+            tie(object);
+        }
+    }
 }
 
 void reset() {

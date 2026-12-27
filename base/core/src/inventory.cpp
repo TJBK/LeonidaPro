@@ -137,7 +137,8 @@ bool isBag(uint32_t item) {
 constexpr uint32_t rootItem = 0x48c58e62;
 constexpr uint32_t characterItem = 0x4f31c2d3; /* in the root, one for each of them */
 constexpr uint32_t bagHolderItem = 0xadd53a2d; /* in a character. It has places for two bags */
-constexpr auto backSlot = static_cast<WeaponSlot>(0x2a0de6f6); /* in the holder; the other place is 0x42ed18b0 */
+constexpr auto backSlot = static_cast<WeaponSlot>(0x2a0de6f6); /* in the holder */
+constexpr auto secondSlot = static_cast<WeaponSlot>(0x42ed18b0);
 constexpr auto stuckSlot = static_cast<WeaponSlot>(0x018917f9);
 
 /* Goes up from what they carry to an item of this kind. Without info when they are not in that tree. */
@@ -169,6 +170,18 @@ OwnedItem bagHolderOf(const InventoryData *all) {
         return true;
     });
     return found;
+}
+
+/* The bag in the second place when the first is free, else without info. */
+OwnedItem secondBag(const OwnedItem &holder) {
+    OwnedItem found = {};
+    const bool isFirstTaken = visitChildren(holder, [&](const OwnedItem &item) {
+        if (item.slot == secondSlot && isBag(itemOf(item))) {
+            found = item;
+        }
+        return item.slot == backSlot;
+    });
+    return isFirstTaken ? OwnedItem{} : found;
 }
 
 int32_t bagsIn(const OwnedItem &holder) {
@@ -219,8 +232,25 @@ StashBags Inventory::stashBags() const {
     BagSearch search;
     searchBags(root, depth, search);
     search.found.isStuck = stuckBag(root).info != 0;
-    search.found.worn = bagsIn(bagHolderOf(all));
+    const OwnedItem holder = bagHolderOf(all);
+    search.found.worn = bagsIn(holder);
+    search.found.isSecond = secondBag(holder).info != 0;
     return search.found;
+}
+
+bool Inventory::moveBagFirst() const {
+    static ScriptId bagId;
+    static ScriptId holderId;
+    static uint32_t request[4];
+    const InventoryData *all = data();
+    const OwnedItem holder = bagHolderOf(all);
+    const OwnedItem bag = secondBag(holder);
+    if (bag.info == 0) {
+        return false;
+    }
+    bagId = scriptIdOf(bag);
+    holderId = scriptIdOf(holder);
+    return natives::inventoryMove.call<bool>(all->owner, all->owner, &bagId, 1, &holderId, backSlot, &request);
 }
 
 Handle Inventory::wornBag() const {

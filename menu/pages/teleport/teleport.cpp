@@ -233,6 +233,19 @@ int32_t markFinds() {
             }
         }
     }
+    for (const FindKind &kind : findKinds) { /* when all are found, it does not matter which is which */
+        const FindCount count = countFinds(kind.records);
+        if (count.all != kind.records.size() || count.found != count.all) {
+            continue;
+        }
+        for (const uint16_t id : kind.entries) {
+            const CatalogEntry entry = {.name = "", .id = id};
+            if (!isDone(entry)) {
+                setDone(entry, true);
+                marked++;
+            }
+        }
+    }
     return marked;
 }
 
@@ -338,17 +351,27 @@ void markFound(uint32_t record) {
     log(text);
 }
 
-/* Up to 1.14.0, some places had the record of a basketball hoop or another thing. Their marks may be wrong. */
+/* Some places had the record of something else: up to 1.14.0 that of a basketball hoop, up to 1.33.3 that of a card
+ * nearby. Their marks may be wrong. */
 void dropWrongMarks() {
-    constexpr uint32_t version = 1;
-    constexpr uint16_t wrong[] = {3139, 3140, 3151, 3168, 3169, 5123, 5124, 5137, 5140, 5148,
+    constexpr uint32_t version = 2;
+    constexpr uint16_t first[] = {3139, 3140, 3151, 3168, 3169, 5123, 5124, 5137, 5140, 5148,
                                   5154, 5160, 5162, 5168, 5178, 5182, 5187, 5191, 7406};
-    if (markVersion[0] >= version) {
-        return;
+    constexpr uint16_t second[] = {3133, 4476, 4477, 4478, 4481, 4758, 4847, 5064, 5078, 5084, 5085, 5508, 5519, 5539,
+                                   5554, 5563, 5573, 5577, 5592, 6860, 6893, 6921, 6922, 6923, 6929, 7331, 7335, 7349,
+                                   7370, 7481, 7482, 7488, 7505, 7510, 7621, 7635, 7744, 7935, 7996, 7998, 8054, 8073,
+                                   8098, 8114, 10221, 10241};
+    const auto drop = [](List<const uint16_t> wrong) {
+        for (const uint16_t id : wrong) {
+            doneBits[id / bitsEach] &= ~(1U << (id % bitsEach));
+        }
+    };
+    if (markVersion[0] < 1) {
+        drop(first);
     }
-    markVersion[0] = version;
-    for (const uint16_t id : wrong) {
-        doneBits[id / bitsEach] &= ~(1U << (id % bitsEach));
+    if (markVersion[0] < version) {
+        drop(second);
+        markVersion[0] = version;
     }
 }
 
@@ -1425,6 +1448,16 @@ constexpr Item scanItems[] = {
 };
 constexpr Page scanPage = {.title = "Phone scans (WAiNK)", .items = scanItems, .hasFixedRows = true};
 
+/* How many the game counts, for the kind at this index. */
+template <int32_t index> void writeKind(TextWriter &out) {
+    const FindCount count = countFinds(findKinds[index].records);
+    if (count.all == 0) {
+        out.append("-");
+    } else {
+        out.append(count.found, " of ", count.all);
+    }
+}
+
 constexpr Item markItems[] = {
     Info("The game counts", writeFinds)
         .about("Everything it keeps a record of in this save: scans, cards, relics, doubloons, hoops and more.")
@@ -1432,6 +1465,16 @@ constexpr Item markItems[] = {
     Action("Update the check marks", readFinds)
         .about("Reads the game's records now. The menu also does this when you open the lists.")
         .needs(needs<menu::addresses::discoverables>),
+    Section("Counted by the game, without places"),
+    Info("Cocaine Flamingos", writeKind<0>)
+        .about("The game says how many of these you have, but not which. All their places get the mark when you have them all."),
+    Info("Meteorites", writeKind<1>),
+    Info("Street Art", writeKind<2>),
+    Info("No Flusher Tags", writeKind<3>),
+    Info("Billboards and Murals", writeKind<4>),
+    Info("Luxury Watches", writeKind<5>),
+    Info("Styling magazines", writeKind<6>),
+    Info("Tattoo magazines", writeKind<7>),
     Section("What the marks mean"),
     Info("Check mark", [](TextWriter &out) { out.append("Found"); })
         .icon(icons::check)

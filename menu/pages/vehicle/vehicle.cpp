@@ -3,6 +3,7 @@
 #include "vehicle/garage.hpp"
 
 #include "common/common.hpp"
+#include "vehicle/looks.hpp"
 
 using namespace ol;
 
@@ -280,12 +281,30 @@ void remove(const Vehicle &vehicle) {
 /* --- New vehicles ------------------------------------------------------------------------------ */
 
 Vehicle lastMade;
+Vehicle lastTrailer;
 List<const VehiclePart> newParts; /* for the one that is loading */
+
+bool isTrailer(const Vehicle &vehicle) {
+    const VehicleInfo *const info = infoOf(static_cast<VehicleModel>(vehicle.model()));
+    return info && info->kind == VehicleKind::Trailer;
+}
+
+/* Nobody can sit in a trailer, and what pulls it has to stay, so only the trailer before it goes. */
+void useNewTrailer(const Vehicle &trailer) {
+    if (removesOld && lastTrailer) {
+        lastTrailer.remove();
+    }
+    lastTrailer = trailer;
+}
 
 void useNew(const Vehicle &vehicle, VehicleResult result) {
     if (result != VehicleResult::Made) {
         showHelp(result == VehicleResult::NotLoaded ? "The game could not load it. Try again."
                                                     : "The game did not make it. There may be too many vehicles.");
+        return;
+    }
+    if (isTrailer(vehicle)) {
+        useNewTrailer(vehicle);
         return;
     }
     const Vehicle old = lastMade;
@@ -309,57 +328,83 @@ void useNew(const Vehicle &vehicle, VehicleResult result) {
     }
 }
 
-void spawn(const CatalogEntry &entry) {
-    spawnVehicle(static_cast<VehicleModel>(entry.id));
+/* An entry of the list is a model, or one of the versions with a name of their own. */
+const NamedVersion *versionOf(const CatalogEntry &entry) {
+    const List<const NamedVersion> all = namedVersions();
+    return entry.id < static_cast<uint64_t>(all.size()) ? &all[static_cast<int32_t>(entry.id)] : nullptr;
 }
 
-constexpr int32_t mostListed = 420;
-CatalogEntry entries[mostListed];
-CatalogGroup groups[vehicleKinds];
+const VehicleInfo *vehicleOf(const CatalogEntry &entry) {
+    const NamedVersion *const version = versionOf(entry);
+    return infoOf(static_cast<VehicleModel>(version ? version->model : entry.id));
+}
 
-uint32_t iconOf(VehicleKind kind) {
-    switch (kind) {
-    case VehicleKind::Super:
-    case VehicleKind::Sports: return icons::carSport;
-    case VehicleKind::Pickup:
-    case VehicleKind::OffRoad: return icons::pickup;
-    case VehicleKind::Van: return icons::van;
-    case VehicleKind::Motorcycle: return icons::motorcycle;
-    case VehicleKind::Bicycle: return icons::bicycle;
-    case VehicleKind::Truck:
-    case VehicleKind::Trailer: return icons::truck;
-    case VehicleKind::Service: return icons::bus;
-    case VehicleKind::Emergency: return icons::ambulance;
-    case VehicleKind::Boat: return icons::boat;
-    case VehicleKind::Helicopter: return icons::helicopter;
-    case VehicleKind::Plane: return icons::plane;
-    case VehicleKind::Train: return icons::train;
-    default: return icons::carSide;
+void spawn(const CatalogEntry &entry) {
+    if (const NamedVersion *const version = versionOf(entry)) {
+        spawnVehicle(static_cast<VehicleModel>(version->model), {}, version->variant);
+    } else {
+        spawnVehicle(static_cast<VehicleModel>(entry.id));
     }
 }
 
+constexpr int32_t mostListed = 600;
+CatalogEntry entries[mostListed];
+CatalogGroup groups[vehicleKinds];
+
+/* The special ones have a name of their own, and the others that of the vehicle. */
 const char *gameNameOf(const CatalogEntry &entry) {
-    const VehicleInfo *info = infoOf(static_cast<VehicleModel>(entry.id));
-    return info ? nameOf(*info) : nullptr;
+    const NamedVersion *const version = versionOf(entry);
+    const VehicleInfo *const info = vehicleOf(entry);
+    return info && !(version && version->group == VersionGroup::Special) ? nameOf(*info) : nullptr;
+}
+
+/* Those of the police are with the emergency vehicles too, and those of the army with the military. */
+bool isListedUnder(VehicleKind kind, const NamedVersion &version, const VehicleInfo &info) {
+    return info.kind == kind || (version.group == VersionGroup::Police && kind == VehicleKind::Emergency) ||
+           (version.group == VersionGroup::Military && kind == VehicleKind::Military);
+}
+
+/* Fills the list of one kind, and returns how many there are. */
+int32_t writeKind(VehicleKind kind, List<CatalogEntry> room) {
+    int32_t used = 0;
+    const auto add = [&](const char *name, uint64_t id, const Texture &picture) {
+        if (used < room.size()) {
+            room[used++] = {.name = name, .id = id, .picture = picture};
+        }
+    };
+    for (const VehicleInfo &info : vehiclesOf(kind)) {
+        add(info.englishName, static_cast<uint64_t>(info.model), info.picture);
+    }
+    const List<const NamedVersion> versions = namedVersions();
+    for (int32_t i = 0; i < versions.size(); i++) {
+        const VehicleInfo *const info = infoOf(static_cast<VehicleModel>(versions[i].model));
+        if (info && isListedUnder(kind, versions[i], *info)) {
+            add(versions[i].name, static_cast<uint64_t>(i), info->picture);
+        }
+    }
+    return used;
 }
 
 extern Page spawnPage;
 
 void openSpawner(const Page & /*page*/) {
     static Catalog catalog;
+    static constexpr Item versions = Submenu("Every version of a vehicle", versionsPage)
+                                     .icon(icons::carKey)
+                                     .about("All liveries and builds that the game has for each vehicle");
     int32_t used = 0;
     for (int32_t number = 0; number < vehicleKinds; number++) {
         const auto kind = static_cast<VehicleKind>(number);
-        const int32_t first = used;
-        for (const VehicleInfo &info : vehiclesOf(kind)) {
-            if (used < mostListed) {
-                entries[used++] = {
-                    .name = info.englishName, .id = static_cast<uint64_t>(info.model), .picture = info.picture};
-            }
-        }
-        groups[number] = {.name = nameOf(kind), .icon = iconOf(kind), .entries = {&entries[first], used - first}};
+        CatalogEntry *const first = &entries[used];
+        const int32_t written = writeKind(kind, {first, mostListed - used});
+        groups[number] = {.name = nameOf(kind), .icon = iconOf(kind), .entries = {first, written}};
+        used += written;
     }
-    catalog = {.groups = groups, .choose = spawn, .needs = needs<vehicleNeeds>, .gameNameOf = gameNameOf};
+    catalog = {.groups = groups,
+               .choose = spawn,
+               .needs = needs<vehicleNeeds>,
+               .above = &versions,
+               .gameNameOf = gameNameOf};
     catalog.open(spawnPage);
 }
 
@@ -390,7 +435,7 @@ constexpr Setting settings[] = {
 constexpr Item items[] = {
     Submenu("Get a vehicle", spawnPage).icon(icons::carKey),
     Toggle("Get in at once", entersNew),
-    Toggle("Remove the last one I got", removesOld),
+    Toggle("Remove the last one I got", removesOld).about("A trailer only replaces the last trailer"),
     Submenu("Change parts and paint", partsPage).icon(icons::carGear),
     Submenu("Garage", garagePage).icon(icons::chest).about("Save up to 100 vehicles with their parts and paint."),
     Section("Care"),
@@ -445,16 +490,53 @@ constexpr Item items[] = {
                      menu::natives::vehicleSmashWindow, menu::natives::vehicleRemoveWindow>),
 };
 
+/* So that a long one is not made around the player. */
+float distanceOf(VehicleModel model) {
+    constexpr float near = 7.0F; /* metres */
+    constexpr float far = 12.0F;
+    const VehicleInfo *const info = infoOf(model);
+    switch (info ? info->kind : VehicleKind::Sedan) {
+    case VehicleKind::Boat:
+    case VehicleKind::Helicopter:
+    case VehicleKind::Plane:
+    case VehicleKind::Trailer:
+    case VehicleKind::Train:
+    case VehicleKind::Truck: return far;
+    default: return near;
+    }
+}
+
 } // namespace
 
-void spawnVehicle(VehicleModel model, List<const VehiclePart> parts) {
-    constexpr float ahead = 7.0F;
+uint32_t iconOf(VehicleKind kind) {
+    switch (kind) {
+    case VehicleKind::Super:
+    case VehicleKind::Sports: return icons::carSport;
+    case VehicleKind::Pickup:
+    case VehicleKind::OffRoad: return icons::pickup;
+    case VehicleKind::Van: return icons::van;
+    case VehicleKind::Motorcycle: return icons::motorcycle;
+    case VehicleKind::Bicycle: return icons::bicycle;
+    case VehicleKind::Truck:
+    case VehicleKind::Trailer: return icons::truck;
+    case VehicleKind::Service: return icons::bus;
+    case VehicleKind::Emergency: return icons::ambulance;
+    case VehicleKind::Boat: return icons::boat;
+    case VehicleKind::Helicopter: return icons::helicopter;
+    case VehicleKind::Plane: return icons::plane;
+    case VehicleKind::Train: return icons::train;
+    default: return icons::carSide;
+    }
+}
+
+void spawnVehicle(VehicleModel model, List<const VehiclePart> parts, const VehicleVariant &look) {
     const Player player = Player::current();
     const Vec3 forward = player.forward().horizontal().normalized();
     const VehicleRequest request = {
         .model = model,
-        .position = alongGround(player.position(), forward * ahead) + Vec3{.z = 1.0F},
+        .position = alongGround(player.position(), forward * distanceOf(model)) + Vec3{.z = 1.0F},
         .forward = entersNew ? forward : player.right(),
+        .look = look,
     };
     if (requestVehicle(request, useNew)) {
         newParts = parts;

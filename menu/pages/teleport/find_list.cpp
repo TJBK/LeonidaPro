@@ -10,11 +10,14 @@ constexpr Find finds[] = {
     {.entry = 1550, .record = 0xddb90a80},
     {.entry = 1551, .record = 0x514a3436},
     {.entry = 1552, .record = 0x81c6da2c},
+    {.entry = 1553, .record = 0x620d0c57},
     {.entry = 1554, .record = 0x2a4de7b5},
     {.entry = 1555, .record = 0x5be3221a},
     {.entry = 1556, .record = 0x9243f182},
     {.entry = 1557, .record = 0xb071fa32},
     {.entry = 1558, .record = 0xf694607c},
+    {.entry = 1559, .record = 0xe1e95d20},
+    {.entry = 1560, .record = 0x5300b78e},
     {.entry = 1561, .record = 0x5300b78e},
     {.entry = 1562, .record = 0x2bf4af29},
     {.entry = 1563, .record = 0xe5ee1416},
@@ -46,10 +49,12 @@ constexpr Find finds[] = {
     {.entry = 1589, .record = 0x352aec78},
     {.entry = 1590, .record = 0x94169672},
     {.entry = 1591, .record = 0x22364108},
+    {.entry = 1592, .record = 0x20440a6a},
     {.entry = 1593, .record = 0x20440a6a},
     {.entry = 1594, .record = 0xd1c83399},
     {.entry = 1595, .record = 0x43f750a4},
     {.entry = 1596, .record = 0x6ba59690},
+    {.entry = 1597, .record = 0x6ba59690},
     {.entry = 1598, .record = 0xa9660de6},
     {.entry = 1599, .record = 0xc6d47706},
     {.entry = 1600, .record = 0xc6d35567},
@@ -179,6 +184,7 @@ constexpr Find finds[] = {
     {.entry = 1724, .record = 0x30c0b846},
     {.entry = 1725, .record = 0x82e1fe79},
     {.entry = 1726, .record = 0x500f931f},
+    {.entry = 1727, .record = 0x305ea4a2},
     {.entry = 1728, .record = 0x305ea4a2},
     {.entry = 1729, .record = 0xbf3ea6e9},
     {.entry = 1730, .record = 0x4bccff6b},
@@ -227,6 +233,7 @@ constexpr Find finds[] = {
     {.entry = 1773, .record = 0x32f3cd36},
     {.entry = 1774, .record = 0x109d60e4},
     {.entry = 1775, .record = 0x9a2458bb},
+    {.entry = 1776, .record = 0x46288c46},
     {.entry = 1777, .record = 0x8dfec2d8},
     {.entry = 1778, .record = 0x5c8e41ce},
     {.entry = 1779, .record = 0x5bb7ec56},
@@ -235,6 +242,7 @@ constexpr Find finds[] = {
     {.entry = 1782, .record = 0x9ac312b5},
     {.entry = 1783, .record = 0x4ce552cf},
     {.entry = 1784, .record = 0x61928faa},
+    {.entry = 1785, .record = 0x830f3ee3},
     {.entry = 1786, .record = 0xa6eea6bc},
     {.entry = 1787, .record = 0x8233cd45},
     {.entry = 1788, .record = 0xc4dde9b0},
@@ -261,6 +269,9 @@ constexpr Find finds[] = {
     {.entry = 1809, .record = 0x7e7c2259},
     {.entry = 1810, .record = 0x83c356b6},
     {.entry = 1811, .record = 0x1012f014},
+    {.entry = 1812, .record = 0x50679dce},
+    {.entry = 1813, .record = 0x189e765a},
+    {.entry = 1814, .record = 0xfd33c453},
     {.entry = 1815, .record = 0xe23e1294},
     {.entry = 1816, .record = 0x88b7b6d9},
     {.entry = 1817, .record = 0xcbbb99ae},
@@ -411,21 +422,26 @@ constexpr Find finds[] = {
     {.entry = 2300, .record = 0x9e8c5f38},
     {.entry = 2301, .record = 0xe3f4df6e},
     {.entry = 2302, .record = 0x50cdf5cf},
+    {.entry = 2303, .record = 0x42343ab7},
     {.entry = 2304, .record = 0x708daff3},
     {.entry = 2305, .record = 0xbaf7745a},
+    {.entry = 2306, .record = 0xda4ef492},
     {.entry = 2307, .record = 0xc0216890},
     {.entry = 2308, .record = 0x620d0c57},
     {.entry = 2309, .record = 0xb1a147ee},
     {.entry = 2310, .record = 0xe1e95d20},
     {.entry = 2311, .record = 0xfd41e095},
     {.entry = 2312, .record = 0x9e5de013},
+    {.entry = 2313, .record = 0xb0eaa998},
     {.entry = 2314, .record = 0xafd5868d},
     {.entry = 2315, .record = 0x4ee46f64},
     {.entry = 2316, .record = 0x514c6370},
     {.entry = 2317, .record = 0x3df219a7},
     {.entry = 2318, .record = 0x62afce89},
     {.entry = 2319, .record = 0x165485f2},
+    {.entry = 2320, .record = 0x89826a64},
     {.entry = 2321, .record = 0xfb848249},
+    {.entry = 2322, .record = 0x220e9418},
     {.entry = 2323, .record = 0xcd135d16},
     {.entry = 2324, .record = 0x776dea32},
     {.entry = 2325, .record = 0xcca8c342},
@@ -437,6 +453,7 @@ constexpr Find finds[] = {
     {.entry = 2331, .record = 0x78922e61},
     {.entry = 2332, .record = 0x57d4bf08},
     {.entry = 2333, .record = 0x7818f724},
+    {.entry = 2334, .record = 0xc6d47706},
     {.entry = 2335, .record = 0xdd6228aa},
     {.entry = 2336, .record = 0xe33a6d7a},
     {.entry = 2337, .record = 0xce29e394},
@@ -463,6 +480,7 @@ constexpr Find finds[] = {
     {.entry = 2358, .record = 0x2703387e},
     {.entry = 2359, .record = 0xf0531458},
     {.entry = 2360, .record = 0xdb26cc1d},
+    {.entry = 2361, .record = 0x1d782bea},
     {.entry = 2362, .record = 0x431072a0},
     {.entry = 2363, .record = 0xdc287a59},
     {.entry = 2364, .record = 0x7f0a9519},
@@ -470,9 +488,11 @@ constexpr Find finds[] = {
     {.entry = 2366, .record = 0xf4b78cdd},
     {.entry = 2367, .record = 0x7341ab52},
     {.entry = 2368, .record = 0xe1b971f4},
+    {.entry = 2369, .record = 0x386b274a},
     {.entry = 2370, .record = 0x36e8d5b3},
     {.entry = 2371, .record = 0x64ef2d07},
     {.entry = 2372, .record = 0x1448d99e},
+    {.entry = 2373, .record = 0xd477ad69},
     {.entry = 2374, .record = 0xafc55da3},
     {.entry = 2375, .record = 0x9d8a7381},
     {.entry = 2376, .record = 0x049e23a3},
@@ -597,8 +617,9 @@ constexpr Find finds[] = {
     {.entry = 2993, .record = 0x1889000f},
     {.entry = 2994, .record = 0x2b73a5e4},
     {.entry = 3132, .record = 0x07b16638},
-    {.entry = 3133, .record = 0xc138c2c1},
+    {.entry = 3133, .record = 0xdbd99451},
     {.entry = 3134, .record = 0xb5f94891},
+    {.entry = 3135, .record = 0xf31bbd0d},
     {.entry = 3302, .record = 0x9c16f4d0},
     {.entry = 3303, .record = 0x8ac4522b},
     {.entry = 3453, .record = 0x4bb47669},
@@ -701,10 +722,6 @@ constexpr Find finds[] = {
     {.entry = 3584, .record = 0x5856420d},
     {.entry = 4473, .record = 0xf5f7c2c5},
     {.entry = 4474, .record = 0xe1551980},
-    {.entry = 4476, .record = 0x1f241309},
-    {.entry = 4477, .record = 0xe3e1fae3},
-    {.entry = 4478, .record = 0x62afce89},
-    {.entry = 4481, .record = 0x2643e352},
     {.entry = 4503, .record = 0x351ae1d5},
     {.entry = 4504, .record = 0x2a7ad729},
     {.entry = 4505, .record = 0xbdb9f6d0},
@@ -713,7 +730,7 @@ constexpr Find finds[] = {
     {.entry = 4508, .record = 0x2ea8a406},
     {.entry = 4509, .record = 0xebd4f621},
     {.entry = 4510, .record = 0xeeb227a7},
-    {.entry = 4758, .record = 0xe5ee1416},
+    {.entry = 4761, .record = 0xde373129},
     {.entry = 4790, .record = 0x79ac573f},
     {.entry = 4804, .record = 0x1666a6bd},
     {.entry = 4812, .record = 0x5d7eb3c4},
@@ -734,9 +751,11 @@ constexpr Find finds[] = {
     {.entry = 4840, .record = 0xdd543371},
     {.entry = 4844, .record = 0x7be487ae},
     {.entry = 4846, .record = 0xe2e7de31},
-    {.entry = 4847, .record = 0xee45df9f},
+    {.entry = 4847, .record = 0x74265e93},
     {.entry = 4848, .record = 0xfbb85986},
     {.entry = 4849, .record = 0x9d0dbea0},
+    {.entry = 4850, .record = 0x52b83662},
+    {.entry = 4851, .record = 0xea7cbef6},
     {.entry = 4852, .record = 0x742f68c2},
     {.entry = 4853, .record = 0x97b48f8b},
     {.entry = 4854, .record = 0x6dab17f2},
@@ -750,34 +769,28 @@ constexpr Find finds[] = {
     {.entry = 4862, .record = 0xa437d1c4},
     {.entry = 4863, .record = 0x521b7e54},
     {.entry = 4864, .record = 0x6582624d},
-    {.entry = 5064, .record = 0x351ae1d5},
-    {.entry = 5078, .record = 0xe08f15a2},
-    {.entry = 5084, .record = 0xdc287a59},
-    {.entry = 5085, .record = 0x2a7ad729},
-    {.entry = 5508, .record = 0x9ac312b5},
-    {.entry = 5519, .record = 0x192e1dd8},
-    {.entry = 5539, .record = 0x2d2fae79},
-    {.entry = 5554, .record = 0x19d57817},
-    {.entry = 5563, .record = 0x153b7d71},
-    {.entry = 5573, .record = 0x6a66b4b9},
-    {.entry = 5577, .record = 0x1be6ce57},
-    {.entry = 5592, .record = 0x0343c784},
+    {.entry = 4865, .record = 0x2e399177},
+    {.entry = 4866, .record = 0x5e98f6be},
     {.entry = 6037, .record = 0x17f3440b},
     {.entry = 6045, .record = 0xd5743e02},
     {.entry = 6046, .record = 0x31dd5f33},
+    {.entry = 6814, .record = 0xe82f9aa9},
+    {.entry = 6816, .record = 0x7937bce7},
+    {.entry = 6823, .record = 0x3292af9a},
+    {.entry = 6824, .record = 0x59736bd0},
     {.entry = 6825, .record = 0xf760a1dc},
+    {.entry = 6826, .record = 0xd5795e0e},
+    {.entry = 6827, .record = 0xc01a3354},
     {.entry = 6828, .record = 0xe3ac8044},
     {.entry = 6829, .record = 0xb24d97bb},
     {.entry = 6830, .record = 0xf4d8229b},
     {.entry = 6833, .record = 0xe3cafab1},
+    {.entry = 6836, .record = 0x5d61cca2},
+    {.entry = 6837, .record = 0x6b28682f},
     {.entry = 6838, .record = 0x103f325e},
     {.entry = 6841, .record = 0xe3e1fae3},
-    {.entry = 6860, .record = 0xf69a5487},
-    {.entry = 6893, .record = 0x4f1062af},
-    {.entry = 6921, .record = 0x94169672},
-    {.entry = 6922, .record = 0x16d5af68},
-    {.entry = 6923, .record = 0x5c8e41ce},
-    {.entry = 6929, .record = 0x2a1f8754},
+    {.entry = 6843, .record = 0xd5b05e80},
+    {.entry = 7099, .record = 0x9285cc47},
     {.entry = 7157, .record = 0x7bdb3000},
     {.entry = 7158, .record = 0xee851556},
     {.entry = 7159, .record = 0x5952eaf0},
@@ -859,6 +872,7 @@ constexpr Find finds[] = {
     {.entry = 7235, .record = 0x712da28a},
     {.entry = 7236, .record = 0xa7fc106a},
     {.entry = 7237, .record = 0x06d9cd20},
+    {.entry = 7238, .record = 0x0f8ac5dd},
     {.entry = 7239, .record = 0xd949f201},
     {.entry = 7240, .record = 0xf54329f3},
     {.entry = 7241, .record = 0xbe363bda},
@@ -877,29 +891,23 @@ constexpr Find finds[] = {
     {.entry = 7299, .record = 0x0cceccb8},
     {.entry = 7300, .record = 0xe8f60507},
     {.entry = 7302, .record = 0xf4dc7b95},
-    {.entry = 7331, .record = 0x83c356b6},
-    {.entry = 7335, .record = 0x981caa2b},
-    {.entry = 7349, .record = 0x79c3abc4},
-    {.entry = 7370, .record = 0x6e1772d4},
+    {.entry = 7304, .record = 0x567a773d},
     {.entry = 7375, .record = 0x981caa2b},
     {.entry = 7376, .record = 0xcf8a97de},
+    {.entry = 7378, .record = 0x01832c64},
     {.entry = 7379, .record = 0x32b6de35},
     {.entry = 7381, .record = 0x1227a854},
+    {.entry = 7393, .record = 0x75e0e07e},
     {.entry = 7399, .record = 0x2f5562af},
-    {.entry = 7481, .record = 0x4e613e05},
-    {.entry = 7482, .record = 0x8a42e595},
-    {.entry = 7488, .record = 0x8a56e7a3},
-    {.entry = 7505, .record = 0xb3526483},
-    {.entry = 7510, .record = 0x6b6f10f7},
-    {.entry = 7621, .record = 0x514c6370},
-    {.entry = 7635, .record = 0x7f0a9519},
-    {.entry = 7744, .record = 0x0db76332},
+    {.entry = 7897, .record = 0xd8c87bda},
+    {.entry = 7898, .record = 0x6e98a788},
     {.entry = 7899, .record = 0xea6825de},
     {.entry = 7900, .record = 0x248d26bf},
     {.entry = 7901, .record = 0x8f2d7c16},
     {.entry = 7902, .record = 0xb68db889},
     {.entry = 7903, .record = 0x38fa4f99},
     {.entry = 7904, .record = 0x5a9c11d8},
+    {.entry = 7905, .record = 0xc4b7e72a},
     {.entry = 7906, .record = 0x2338a30a},
     {.entry = 7907, .record = 0x143cf3e6},
     {.entry = 7908, .record = 0xb2f543a5},
@@ -914,7 +922,10 @@ constexpr Find finds[] = {
     {.entry = 7917, .record = 0x40ac5bb2},
     {.entry = 7918, .record = 0x7b6fc90f},
     {.entry = 7919, .record = 0xd99b7330},
-    {.entry = 7935, .record = 0x6f1cd701},
+    {.entry = 7932, .record = 0x0b005831},
+    {.entry = 7933, .record = 0x19b975a3},
+    {.entry = 7934, .record = 0xb251a511},
+    {.entry = 7935, .record = 0x0eab5dc3},
     {.entry = 7981, .record = 0xb2c303c7},
     {.entry = 7982, .record = 0x23fa401d},
     {.entry = 7983, .record = 0x6c8870a3},
@@ -930,20 +941,23 @@ constexpr Find finds[] = {
     {.entry = 7993, .record = 0x2b67b3f1},
     {.entry = 7994, .record = 0xab4a4eeb},
     {.entry = 7995, .record = 0xd6057100},
-    {.entry = 7996, .record = 0x74265e93},
+    {.entry = 7996, .record = 0xee45df9f},
     {.entry = 7997, .record = 0xa2f04a0d},
-    {.entry = 7998, .record = 0x4850c2f2},
-    {.entry = 8054, .record = 0x62c191a7},
-    {.entry = 8073, .record = 0x30545cfb},
-    {.entry = 8098, .record = 0x1db04e77},
-    {.entry = 8114, .record = 0xc3f6e7a3},
     {.entry = 9390, .record = 0x1c020ead},
     {.entry = 9391, .record = 0x9a808610},
+    {.entry = 9392, .record = 0x2580d40a},
     {.entry = 9395, .record = 0xb08d5921},
+    {.entry = 9421, .record = 0xb5f94891},
     {.entry = 9422, .record = 0xf31bbd0d},
+    {.entry = 9423, .record = 0xf5f7c2c5},
+    {.entry = 9424, .record = 0x07b16638},
+    {.entry = 9425, .record = 0xdbd99451},
+    {.entry = 9426, .record = 0xe1551980},
     {.entry = 9427, .record = 0xc4b7e72a},
     {.entry = 9434, .record = 0x2fa55a7c},
     {.entry = 9435, .record = 0x1be6ce57},
+    {.entry = 9436, .record = 0x9da2089c},
+    {.entry = 9437, .record = 0xeabd9406},
     {.entry = 9438, .record = 0x13495f7d},
     {.entry = 9439, .record = 0x4798a110},
     {.entry = 9441, .record = 0x6ea9959d},
@@ -951,16 +965,272 @@ constexpr Find finds[] = {
     {.entry = 9443, .record = 0xf98c2e14},
     {.entry = 9461, .record = 0x360f93b7},
     {.entry = 9462, .record = 0x37211822},
+    {.entry = 9463, .record = 0x3e112002},
     {.entry = 9464, .record = 0x52b83662},
     {.entry = 9465, .record = 0x5e98f6be},
     {.entry = 9466, .record = 0x28b6d5cb},
     {.entry = 9467, .record = 0x2e399177},
     {.entry = 9468, .record = 0x0f8ac5dd},
-    {.entry = 10221, .record = 0x2a7ad729},
-    {.entry = 10241, .record = 0x7341ab52},
 };
 // clang-format on
 
 } // namespace
 
 const ol::List<const Find> allFinds = finds;
+
+namespace {
+
+// clang-format off
+constexpr uint32_t records0[] = {
+    0x0009c6a2, 0x02344ef9, 0x02dd364d, 0x02f23f4e, 0x04baaa49, 0x04e627c9, 0x05c51c66, 0x078f29e6, 0x0bee667f, 0x0de4db74, 0x0f3032b3, 0x1171ed74,
+    0x17b2726f, 0x1a2902f8, 0x22d364ab, 0x285b113c, 0x2bdd2500, 0x3276d786, 0x32acf092, 0x33081daa, 0x36feb758, 0x3edcb32f, 0x4197cd65, 0x41b6bc5c,
+    0x42523f76, 0x47cee11d, 0x4df7a3d7, 0x4f40c58f, 0x56eef4fc, 0x594d5cf4, 0x59a050e7, 0x5b067187, 0x5cbc813e, 0x5dc2c7d1, 0x5f3e5a20, 0x60b10dc7,
+    0x6309744c, 0x638eb5ae, 0x6ade9d02, 0x6b80f790, 0x6dd6a0e7, 0x6f3dca03, 0x6fc2a68f, 0x702fb0be, 0x72da1c61, 0x74e00f3f, 0x76cc2fcf, 0x7e29435c,
+    0x7eacaf42, 0x7ee23e8a, 0x7f828e45, 0x80e42a35, 0x847849e7, 0x848b4533, 0x8547c289, 0x8645a50d, 0x864b4f90, 0x87726183, 0x8a64dd37, 0x8a714f9e,
+    0x8c4cd115, 0x8c642808, 0x8d074bf7, 0x8d5b53e4, 0x8ece4d55, 0x8ee11dcc, 0x8fcead08, 0x92731dae, 0x93157de2, 0x96df6c0b, 0x97100817, 0x97f45fa5,
+    0x98c07a4d, 0x9dafc466, 0x9e2a12be, 0x9e80e83e, 0x9ea614d6, 0xa26a7a2a, 0xa3a176fb, 0xa3b0dee7, 0xa5c5fb48, 0xab2b4bb6, 0xad420988, 0xae2aa807,
+    0xaffe2629, 0xb21b017b, 0xb3e6be40, 0xb4b2dff1, 0xb628e09d, 0xb745dc86, 0xb7c531ae, 0xb80c01d9, 0xbd8c382c, 0xbec6ec7c, 0xbf56c4da, 0xc851a3c4,
+    0xc8cd460a, 0xccef0d09, 0xcd956157, 0xcd9accb2, 0xd0a6e9ba, 0xd1f84285, 0xd25531a5, 0xd45befc0, 0xd714d371, 0xd7e3ec14, 0xd91b37b4, 0xdbd5cbac,
+    0xdce0fa4a, 0xddca3b6a, 0xe5b269f9, 0xe601bcf6, 0xe6152744, 0xee94206d, 0xeeee5f12, 0xef3c2507, 0xf0fd928e, 0xf2d3a443, 0xf3499012, 0xf5c1978a,
+    0xf6f00eb4, 0xf7e57684, 0xf94a7c2f, 0xfa294195, 0xfad3e275,
+};
+constexpr uint16_t places0[] = {
+    2234, 4673, 4674, 4675, 4676, 4677, 4678, 4679, 4680, 4681, 4682, 4683,
+    4684, 4685, 4686, 4687, 4688, 4689, 4690, 4691, 4692, 4693, 4694, 4695,
+    4696, 4697, 4698, 4699, 4700, 4701, 4702, 4703, 4704, 4705, 4706, 4707,
+    4708, 4709, 4710, 4711, 4712, 4713, 4714, 4715, 4716, 4717, 4718, 4719,
+    4720, 4721, 4722, 4723, 4724, 4725, 4726, 4727, 4728, 4729, 4730, 4731,
+    4732, 4733, 4734, 4735, 4736, 4737, 4738, 4739, 4740, 4741, 4742, 4743,
+    4744, 4745, 4746, 4747, 4748, 4749, 4750, 7254, 7255, 7256, 7257, 7258,
+    7259, 7260, 7261, 7262, 7263, 7264, 7265, 7266, 7267, 7268, 7269, 7270,
+    7271, 7272, 7273, 7274, 7275, 7276, 7277, 7278, 7279, 7280, 7281, 7282,
+    7283, 7284, 7285, 7286, 7287, 7288, 7289, 7290, 7291, 7292, 7293, 7294,
+    7295, 7296, 7297, 9428, 9429, 9430, 9431, 9432, 9433,
+};
+constexpr uint32_t records1[] = {
+    0x005b2364, 0x0243adf1, 0x0281e3c3, 0x02aa6224, 0x0364f783, 0x03d0773e, 0x040d9564, 0x042133bf, 0x049ded47, 0x04dce959, 0x053464f4, 0x05feb687,
+    0x08916436, 0x091f1e67, 0x09ed7d7a, 0x0abab272, 0x0ba8c1db, 0x0c0ebbe3, 0x0cdb7b92, 0x0f7d4864, 0x124031c9, 0x126a958e, 0x128f14bb, 0x12c5413f,
+    0x14f64db2, 0x159e8adc, 0x16fad2e3, 0x17db0e75, 0x1872bd0e, 0x1a1c9614, 0x1f7edbfa, 0x1fbf5b37, 0x20461d57, 0x2083ce50, 0x20d29b50, 0x20e5ec55,
+    0x2296512d, 0x2367d2f8, 0x2783fa84, 0x2808aed0, 0x28876cc3, 0x29b57730, 0x29cf3579, 0x2a5cb458, 0x2a757bf4, 0x2bbdffa1, 0x2c28c90a, 0x2d75f7e8,
+    0x2defb8aa, 0x2e152f3d, 0x2e743773, 0x2e8d88d7, 0x2ef584f0, 0x2fb6845a, 0x31ac4457, 0x33113fcd, 0x33b8920d, 0x33e01129, 0x34178513, 0x35e24a83,
+    0x37089422, 0x370f18be, 0x3725c8d6, 0x3753fad0, 0x37d31a2f, 0x391f51dd, 0x3b50504b, 0x3b6ddae6, 0x3ce7871b, 0x3cf42471, 0x3cfe249c, 0x3d3c36d9,
+    0x3df520d7, 0x3eb85f4b, 0x3ef8e790, 0x3f5f6f77, 0x3fe28bf1, 0x4194d63c, 0x426421ac, 0x4314e728, 0x44e07959, 0x45282e15, 0x4546309d, 0x480280c1,
+    0x481b6ac1, 0x4a3c21c4, 0x4aef3f47, 0x4af841ac, 0x4ce5fba6, 0x4dc9f53e, 0x4e847ca7, 0x4f083e44, 0x4f5b394a, 0x4fdd72cd, 0x500a2c40, 0x506cc119,
+    0x514aae99, 0x5150dc58, 0x52cc008e, 0x52e74bdf, 0x5545d514, 0x55cd571a, 0x560b1020, 0x56214eef, 0x58f98b89, 0x5934dbd2, 0x595b8f81, 0x5a131600,
+    0x5a611e5c, 0x5b299511, 0x5b3fa61b, 0x5c3a1812, 0x5dc8e4fa, 0x601a6645, 0x603b6c32, 0x6083b1e3, 0x60c961c6, 0x620e6330, 0x6262fda7, 0x62aa6594,
+    0x634c99b7, 0x646aeb82, 0x648ea413, 0x6590f342, 0x660f76ba, 0x67392b3c, 0x6851b4ad, 0x6869b2ad, 0x6870407c, 0x68d8306e, 0x6a82ffa5, 0x6a8fffa8,
+    0x6ada2f4a, 0x6b9b7d4b, 0x6bede407, 0x6f588950, 0x7128b56f, 0x713b8ad3, 0x718105b2, 0x726b09c6, 0x729580e6, 0x743f88be, 0x763c93b5, 0x767d46a4,
+    0x76d8fafd, 0x7790d01b, 0x79110cb5, 0x798c9114, 0x79d380ee, 0x7b8b51a0, 0x7dc3ec63, 0x7f226de0, 0x7f37a11f, 0x7fb42458, 0x7fb69e80, 0x811b2cce,
+    0x84fc8ee3, 0x8781b75f, 0x8834aafc, 0x88b4ad24, 0x8970b320, 0x8a694f28, 0x8ab6400b, 0x8b062353, 0x8b1f40ca, 0x8b368006, 0x8bc4b69c, 0x8c543ec0,
+    0x8cdb4535, 0x8f8d031f, 0x91d97e3c, 0x921285fe, 0x9285cc47, 0x935a9052, 0x94797c10, 0x94a951ae, 0x9557c542, 0x95e98a8c, 0x966b0dcf, 0x986d9074,
+    0x99745327, 0x99b8d989, 0x9a10d81d, 0x9b1cce13, 0x9b7455fb, 0x9c320b81, 0x9d6a58cf, 0x9e1fdeef, 0x9e6fa0e4, 0x9ee2275d, 0x9f152003, 0xa19a6dd3,
+    0xa1a46a84, 0xa2b86003, 0xa31e6f88, 0xa429ed43, 0xa4e46583, 0xa5a834ed, 0xa680766c, 0xa701f41b, 0xa73caf72, 0xa7967aab, 0xa82c7454, 0xa87f5412,
+    0xa919f146, 0xaae47e24, 0xab0df65a, 0xab337461, 0xabc97a42, 0xaead8122, 0xaef7bd88, 0xaf207c43, 0xb1bbd312, 0xb1fdc4f4, 0xb46f05c0, 0xb64a8993,
+    0xb755f1bf, 0xb79a9640, 0xb8548fd7, 0xbb1c9b28, 0xbb229d80, 0xbb37d528, 0xbb9f12f8, 0xbbe05489, 0xbd551ae8, 0xbd6218c6, 0xbdcc5f9d, 0xbe4324e1,
+    0xc07924b9, 0xc0879f09, 0xc17463e1, 0xc49d2868, 0xc7042d1a, 0xc771fe7e, 0xc837c953, 0xc8d17b3b, 0xc95bb7a6, 0xca713791, 0xcb813e3d, 0xcb833508,
+    0xccc0fd8a, 0xcde4eee6, 0xcdef40cd, 0xce7c38b2, 0xce9bbd75, 0xceb83b6a, 0xcee94869, 0xcf7ec758, 0xd023baf5, 0xd0f3bc95, 0xd2c0c830, 0xd2c8c38b,
+    0xd2df44ec, 0xd37a8181, 0xd3de5256, 0xd5809bbb, 0xd6a2547f, 0xd6e3c981, 0xd6f5e6cf, 0xd7dd0966, 0xd8442026, 0xd9610f8e, 0xd9cdd19d, 0xdac0b894,
+    0xddc063db, 0xddd1d651, 0xdde7e0be, 0xddeedfa4, 0xde1ce250, 0xdf2c9f59, 0xe0691da2, 0xe144e1b7, 0xe188c624, 0xe322538e, 0xe367266e, 0xe3aa6a03,
+    0xe45f3978, 0xe4d3f0e2, 0xe6426966, 0xe7996c30, 0xe8603a60, 0xe8cbac23, 0xe9333672, 0xea27adfb, 0xea30608a, 0xea9f7fd8, 0xec123924, 0xed49f64d,
+    0xee56b97d, 0xee637758, 0xeefa4d92, 0xef133ce6, 0xf03f9962, 0xf042c491, 0xf141533c, 0xf180fdaf, 0xf225c3eb, 0xf2fa0f5e, 0xf5cc78e2, 0xf74f96c1,
+    0xf7bcd919, 0xf95a1e31, 0xf9cb19ac, 0xfa684e7c, 0xfaa84864, 0xfad156a2, 0xfb721aaa, 0xfba8541c, 0xfc10151d, 0xfcc02539, 0xfcfed8bd, 0xfeb1df3f,
+};
+constexpr uint16_t places1[] = {
+    2231, 2232, 2235, 2236, 2237, 2238, 2244, 4532, 4533, 4534, 4535, 4536,
+    4537, 4538, 4539, 4540, 4541, 4542, 4543, 4544, 4545, 4546, 4547, 4548,
+    4549, 4550, 4551, 4552, 4553, 4554, 4555, 4556, 4557, 4558, 4559, 4560,
+    4561, 4562, 4563, 4564, 4565, 4566, 4567, 4568, 4569, 4570, 4571, 4572,
+    4573, 4574, 4575, 4576, 4577, 4578, 4579, 4580, 4581, 4582, 4583, 4584,
+    4585, 4586, 4587, 4588, 4589, 4590, 4591, 4592, 4593, 4594, 4595, 4596,
+    4597, 4598, 4599, 4600, 4601, 4602, 4603, 4604, 4605, 4606, 4607, 4608,
+    4609, 4610, 4611, 4612, 4613, 4614, 4615, 4616, 4617, 4618, 4619, 4620,
+    4621, 4622, 4623, 4624, 4625, 4626, 4627, 4628, 6931, 6932, 6933, 6934,
+    6935, 6936, 6949, 6950, 6951, 6952, 6953, 6954, 6955, 6956, 6957, 6958,
+    6959, 6960, 6961, 6962, 6963, 6964, 6965, 6966, 6967, 6968, 6969, 6970,
+    6971, 6972, 6973, 6974, 6975, 6976, 6977, 6978, 6979, 6980, 6981, 6982,
+    6983, 6984, 6985, 6986, 6987, 6988, 6989, 6990, 6991, 6992, 6993, 6994,
+    6995, 6996, 6997, 6998, 6999, 7000, 7001, 7002, 7003, 7004, 7005, 7006,
+    7007, 7008, 7009, 7010, 7011, 7012, 7013, 7014, 7015, 7016, 7017, 7018,
+    7019, 7020, 7021, 7022, 7023, 7024, 7025, 7026, 7027, 7028, 7029, 7030,
+    7031, 7032, 7033, 7034, 7035, 7036, 7037, 7038, 7039, 7040, 7041, 7042,
+    7043, 7044, 7045, 7046, 7047, 7048, 7049, 7050, 7051, 7052, 7053, 7054,
+    7055, 7056, 7057, 7058, 7059, 7060, 7061, 7062, 7063, 7064, 7065, 7066,
+    7067, 7068, 7069, 7070, 7071, 7072, 7073, 7074, 7075, 7076, 7077, 7078,
+    7079, 7080, 7081, 7082, 7083, 7084, 7085, 7086, 7087, 7088, 7089, 7090,
+    7091, 7092, 7093, 7094, 7095, 7096, 7097, 7098, 7099, 7100, 7101, 7102,
+    7103, 7104, 7105, 7106, 7107, 7108, 7109, 7110, 7111, 7112, 7113, 7114,
+    7115, 7116, 7117, 7118, 7119, 7120, 7121, 7122, 7123, 7124, 7125, 7126,
+    7127, 7128, 7129, 7130, 7131, 7132, 7133, 7134, 7135, 7136, 7137, 7138,
+    7139, 7140, 7141, 7142, 7143, 7144, 7145, 7146, 7147, 7148, 7149, 7150,
+    7151, 7152, 7153, 7154, 7155, 8218, 8219, 8220, 8221, 8222, 8223, 8224,
+    8225, 8226, 8227, 8228, 8229, 8230, 8231, 8232, 8233, 8234, 8235, 8236,
+    8237, 8238, 8239, 8240, 8241, 8242, 8243, 9444, 9445, 9446, 9447, 9448,
+    9449, 9450, 9451, 9452, 9453, 9454, 9455, 9456, 9457, 9458, 9459, 9460,
+};
+constexpr uint32_t records2[] = {
+    0x00a61461, 0x00e3faed, 0x02681aeb, 0x0804243d, 0x0c7d9474, 0x0f801959, 0x1004b31e, 0x10253665, 0x11849c32, 0x11d42bd1, 0x13cb309f, 0x1742a7ae,
+    0x17f3440b, 0x1c6ab0de, 0x1eead3f0, 0x21cfbdf8, 0x2331ce8c, 0x2580d40a, 0x25d2deba, 0x25d64605, 0x2910cb4a, 0x2a396897, 0x2a6bd15c, 0x2eb05569,
+    0x3188dd62, 0x31dd5f33, 0x33e67ae1, 0x3561f2ec, 0x3ab370df, 0x3b3bf0c8, 0x3b3d099a, 0x3f1b873f, 0x40da97cf, 0x42399e2d, 0x44831d2e, 0x45280260,
+    0x489b8b8f, 0x48aa2474, 0x4b43aca1, 0x4e9e1664, 0x513dab83, 0x53bf9f87, 0x5403237e, 0x58df29ce, 0x590e4836, 0x5a793d1e, 0x5ac72fe6, 0x5ee33a4a,
+    0x61613bea, 0x62f65a14, 0x6343430a, 0x656fc2e7, 0x673f49f6, 0x6b2b50ae, 0x6c4760ba, 0x732bdf7f, 0x73cc7dae, 0x7548feb9, 0x7b43f0df, 0x7f9ff867,
+    0x803f939e, 0x83160f33, 0x84228624, 0x853d0705, 0x86e10a45, 0x92ed23b9, 0x961ac05c, 0x981cacbc, 0x9d43b602, 0x9f373af9, 0xa22a4c3b, 0xa2793d01,
+    0xa414c280, 0xa4fd5d19, 0xa5c0c92c, 0xa62a47cb, 0xa8b04f3f, 0xa8f9ce7e, 0xaaa1de4a, 0xad5ee3c4, 0xadaf57e1, 0xb08d5921, 0xb096fae6, 0xb2057729,
+    0xb3526483, 0xb44b60a5, 0xb450e52c, 0xb47a70db, 0xb7fb6da1, 0xb96088dd, 0xbccd72c1, 0xc2ddfdc2, 0xc4af9189, 0xc71ba453, 0xc9e48f43, 0xcb6a14b2,
+    0xcd0fa329, 0xd2c2a0ff, 0xd5743e02, 0xd5d541c6, 0xd67e3526, 0xd8714a9e, 0xd928b02f, 0xded946bc, 0xedf5d511, 0xefe5dda9, 0xf1966c36, 0xf62d8090,
+    0xf8136ba0, 0xfde58ff0, 0xfe0b043f, 0xfe7b7ad4,
+};
+constexpr uint16_t places2[] = {
+    1916, 1953, 1954, 1955, 1956, 1977, 2397, 2398, 2399, 2400, 2401, 2402,
+    2403, 2404, 2405, 2406, 2407, 2408, 2409, 2410, 2411, 2412, 2413, 2414,
+    2415, 2416, 2417, 2418, 2419, 2420, 2421, 2422, 2423, 2424, 2425, 2426,
+    2427, 2428, 2429, 2430, 2431, 2432, 2433, 2434, 2435, 2436, 2437, 2438,
+    2439, 2440, 2441, 2442, 2443, 2444, 2445, 2446, 2447, 2448, 2449, 2450,
+    2451, 2452, 2453, 2454, 2455, 2456, 2457, 2458, 2459, 2460, 2461, 2462,
+    2463, 2464, 2465, 2466, 2467, 2468, 2469, 2470, 2471, 2472, 2473, 2474,
+    2475, 2476, 2477, 2478, 2479, 2480, 2481, 2482, 2483, 2484, 2485, 2486,
+    2487, 2488, 2489, 2490, 2491, 2492, 2493, 2494, 2495, 2496, 2497, 2498,
+    2499, 2500, 2501, 2502, 2503, 2504, 2505, 2506, 2507, 2508, 6035, 6036,
+    6037, 6038, 6039, 6040, 6041, 6042, 6043, 6044, 6045, 6046, 6047, 7372,
+    7373, 9392, 9393, 9394, 9395,
+};
+constexpr uint32_t records3[] = {
+    0x1071ed60, 0x1da807d0, 0x2bf5a46b, 0x3d4045ec, 0x47795b72, 0x5de48844, 0x628d1199, 0x745fb53a, 0x793b3ef5, 0x8fb46be3, 0x9091e11e, 0xb447a889,
+    0xc67c4cf2, 0xec4e9896, 0xfa40c0fe,
+};
+constexpr uint16_t places3[] = {
+    2977, 2978, 2979, 2980, 2981, 2982, 2983, 2984, 2985, 2986, 2987, 2988,
+    2989, 2990, 2991,
+};
+constexpr uint32_t records4[] = {
+    0x1889000f, 0x2b73a5e4, 0x3d39c970, 0x59818da8, 0x8ac4522b, 0x998181d6, 0x9c16f4d0, 0xae5f1960, 0xc18ebfbf,
+};
+constexpr uint16_t places4[] = {
+    2992, 2993, 2994, 2995, 3301, 3302, 3303, 3304, 3305,
+};
+constexpr uint32_t records5[] = {
+    0x02a4a9ab, 0x03f119c2, 0x0cceccb8, 0x103f325e, 0x13495f7d, 0x1d3b4c56, 0x20600b35, 0x2cfdebdb, 0x3292af9a, 0x39df059d, 0x42fbd06c, 0x44bcd3c2,
+    0x4798a110, 0x552974c7, 0x567a773d, 0x5866552d, 0x59736bd0, 0x5d61cca2, 0x6b28682f, 0x751a8e9d, 0x7937bce7, 0xb24d97bb, 0xc01a3354, 0xd5795e0e,
+    0xd5b05e80, 0xe3ac8044, 0xe3cafab1, 0xe3e1fae3, 0xe82f9aa9, 0xe8f60507, 0xf4d8229b, 0xf4dc7b95, 0xf760a1dc, 0xf7d839fa,
+};
+constexpr uint16_t places5[] = {
+    6814, 6815, 6816, 6817, 6818, 6819, 6820, 6821, 6822, 6823, 6824, 6825,
+    6826, 6827, 6828, 6829, 6830, 6831, 6832, 6833, 6834, 6835, 6836, 6837,
+    6838, 6839, 6840, 6841, 6842, 6843, 6844, 7298, 7299, 7300, 7301, 7302,
+    7303, 7304, 7305, 9438, 9439, 9440,
+};
+constexpr uint32_t records6[] = {
+    0x009a853a, 0x01e9f88e, 0x0b71fac8, 0x11378613, 0x1227a854, 0x1b29ab11, 0x2f5562af, 0x308755cc, 0x40f2f6a3, 0x4e590c48, 0x4f74a2ed, 0x5e1fabd5,
+    0x75e0e07e, 0x79ac573f, 0x7ca5fd4f, 0x9785a3c7, 0xa133c66a, 0xa7da339a, 0xadbf8b5b, 0xb0e1c5a9, 0xb3c1eb86, 0xd4281d0b, 0xdd231e2b, 0xddc7ab2b,
+    0xde373129, 0xe219f40f, 0xf288d4ad, 0xf9a7d734,
+};
+constexpr uint16_t places6[] = {
+    4817, 4818, 4819, 4820, 4821, 4822, 4823, 4824, 4825, 4826, 4827, 4828,
+    4829, 4830, 4831, 4832, 4833, 7381, 7387, 7389, 7390, 7393, 7396, 7398,
+    7399,
+};
+constexpr uint32_t records7[] = {
+    0x05fc04c0, 0x143ba13f, 0x1666a6bd, 0x25a44538, 0x32b6de35, 0x33fbe1e7, 0x410b7ade, 0x5d7eb3c4, 0x7810e8e8, 0x7b5b708d, 0x8a720ed6, 0x981caa2b,
+    0xcf8a97de, 0xdd543371, 0xe1d23d95, 0xee0755ff, 0xfbb8f162,
+};
+constexpr uint16_t places7[] = {
+    4834, 4835, 4836, 4837, 4838, 4839, 4840, 4841, 7375, 7376, 7379, 7384,
+};
+constexpr uint32_t records8[] = {
+    0x0804243d, 0x3ab370df, 0x3b3d099a, 0x4b43aca1, 0x513dab83, 0x5403237e, 0x58df29ce, 0x83160f33, 0x981cacbc, 0xa62a47cb, 0xa8b04f3f, 0xb44b60a5,
+    0xc4af9189, 0xded946bc, 0xfe0b043f,
+};
+constexpr uint16_t places8[] = {
+    2448, 2449, 2450, 2451, 2452, 2453, 2454, 2455, 2456, 2457, 2458, 2459,
+    2460, 2461, 2462, 6035,
+};
+constexpr uint32_t records9[] = {
+    0x13cb309f, 0x2a6bd15c, 0x48aa2474, 0x656fc2e7, 0x92ed23b9, 0xa2793d01, 0xb08d5921, 0xb96088dd, 0xbccd72c1, 0xc9e48f43, 0xd928b02f, 0xedf5d511,
+    0xfe7b7ad4,
+};
+constexpr uint16_t places9[] = {
+    1916, 2463, 2464, 2465, 2466, 2467, 2468, 2469, 2470, 2471, 2472, 2473,
+    2474, 2475, 9393, 9394, 9395,
+};
+constexpr uint32_t records10[] = {
+    0x00e3faed, 0x2331ce8c, 0x3188dd62, 0x73cc7dae, 0x803f939e, 0x9d43b602, 0xa8f9ce7e, 0xad5ee3c4, 0xb450e52c, 0xb47a70db, 0xd5d541c6, 0xf1966c36,
+    0xf8136ba0,
+};
+constexpr uint16_t places10[] = {
+    2487, 2488, 2489, 2490, 2491, 2492, 2493, 2494, 2495, 2496, 2497, 2498,
+    2499,
+};
+constexpr uint32_t records11[] = {
+    0x00a61461, 0x1c6ab0de, 0x1eead3f0, 0x42399e2d, 0x5ac72fe6, 0x5ee33a4a, 0x6343430a, 0x7f9ff867, 0x86e10a45, 0xa4fd5d19, 0xaaa1de4a,
+};
+constexpr uint16_t places11[] = {
+    1954, 2476, 2477, 2478, 2479, 2480, 2481, 2482, 2483, 2484, 2485, 2486,
+    6036,
+};
+constexpr uint32_t records12[] = {
+    0x25d64605, 0x3f1b873f, 0x40da97cf, 0x53bf9f87, 0x5a793d1e, 0x62f65a14, 0x6b2b50ae, 0x853d0705, 0xcb6a14b2, 0xfde58ff0,
+};
+constexpr uint16_t places12[] = {
+    1953, 2397, 2398, 2399, 2400, 2401, 2402, 2403, 2404, 2405, 2406,
+};
+constexpr uint32_t records13[] = {
+    0x0c7d9474, 0x1004b31e, 0x31dd5f33, 0x3561f2ec, 0x45280260, 0x732bdf7f, 0xb7fb6da1, 0xd2c2a0ff, 0xd8714a9e,
+};
+constexpr uint16_t places13[] = {
+    2500, 2501, 2502, 2503, 2504, 2505, 2506, 2507, 2508, 6046, 6047,
+};
+constexpr uint32_t records14[] = {
+    0x1742a7ae, 0x2910cb4a, 0x2eb05569, 0x3b3bf0c8, 0x6c4760ba, 0x961ac05c, 0xa22a4c3b, 0xa5c0c92c, 0xc2ddfdc2,
+};
+constexpr uint16_t places14[] = {
+    2424, 2425, 2426, 2427, 2428, 2429, 2430, 2431, 2432,
+};
+constexpr uint32_t records15[] = {
+    0x10253665, 0x17f3440b, 0x21cfbdf8, 0x33e67ae1, 0x4e9e1664, 0x7b43f0df, 0xb2057729, 0xb3526483, 0xf62d8090,
+};
+constexpr uint16_t places15[] = {
+    1956, 2415, 2416, 2417, 2418, 2419, 2420, 2421, 2422, 2423, 6037, 6043,
+};
+constexpr uint32_t records16[] = {
+    0x02681aeb, 0x0f801959, 0x11849c32, 0x25d2deba, 0x2a396897, 0x489b8b8f, 0x673f49f6, 0xd67e3526,
+};
+constexpr uint16_t places16[] = {
+    1955, 2407, 2408, 2409, 2410, 2411, 2412, 2413, 2414, 6044,
+};
+constexpr uint32_t records17[] = {
+    0x11d42bd1, 0x590e4836, 0x7548feb9, 0x84228624, 0xa414c280, 0xadaf57e1, 0xb096fae6, 0xc71ba453,
+};
+constexpr uint16_t places17[] = {
+    2440, 2441, 2442, 2443, 2444, 2445, 2446, 2447, 6038, 7372,
+};
+constexpr uint32_t records18[] = {
+    0x2580d40a, 0x44831d2e, 0x61613bea, 0x9f373af9, 0xcd0fa329, 0xd5743e02, 0xefe5dda9,
+};
+constexpr uint16_t places18[] = {
+    2433, 2434, 2435, 2436, 2437, 2438, 2439, 6045, 9392,
+};
+constexpr FindKind kinds[] = {
+    {.name = "Cocaine Flamingos", .isWholeList = true, .records = records0, .entries = places0},
+    {.name = "Meteorites", .isWholeList = true, .records = records1, .entries = places1},
+    {.name = "Street Art", .isWholeList = true, .records = records2, .entries = places2},
+    {.name = "No Flusher Tags", .isWholeList = true, .records = records3, .entries = places3},
+    {.name = "Billboards and Murals", .isWholeList = true, .records = records4, .entries = places4},
+    {.name = "Luxury Watches", .isWholeList = true, .records = records5, .entries = places5},
+    {.name = "Styling magazines", .isWholeList = false, .records = records6, .entries = places6},
+    {.name = "Tattoo magazines", .isWholeList = false, .records = records7, .entries = places7},
+    {.name = "Container", .isWholeList = false, .records = records8, .entries = places8},
+    {.name = "Traffic Cone", .isWholeList = false, .records = records9, .entries = places9},
+    {.name = "Pallet", .isWholeList = false, .records = records10, .entries = places10},
+    {.name = "Bucket", .isWholeList = false, .records = records11, .entries = places11},
+    {.name = "Mattress", .isWholeList = false, .records = records12, .entries = places12},
+    {.name = "Chair", .isWholeList = false, .records = records13, .entries = places13},
+    {.name = "Fridge", .isWholeList = false, .records = records14, .entries = places14},
+    {.name = "Wheel", .isWholeList = false, .records = records15, .entries = places15},
+    {.name = "Tire", .isWholeList = false, .records = records16, .entries = places16},
+    {.name = "TV", .isWholeList = false, .records = records17, .entries = places17},
+    {.name = "Armchair", .isWholeList = false, .records = records18, .entries = places18},
+};
+// clang-format on
+
+} // namespace
+
+const ol::List<const FindKind> findKinds = kinds;

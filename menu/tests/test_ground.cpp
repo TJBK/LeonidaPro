@@ -123,6 +123,8 @@ struct World {
     int32_t has;
     bool hasBag;
     int32_t room = 1000; /* for loot */
+    int32_t moves;
+    bool staysSecond;
 } world;
 
 /* What Lucia and Jason have: the root has their weapons and a car, and a place that 1.28 put a bag in. */
@@ -142,6 +144,7 @@ static_assert(sizeof(Thing) == 0x48);
 constexpr uint32_t stuckSlot = 0x018917f9;
 constexpr uint32_t trunkSlot = 0x334bdc73;
 constexpr uint32_t backSlot = 0x2a0de6f6;
+constexpr uint32_t secondSlot = 0x42ed18b0;
 constexpr uint32_t characterInfo[4] = {0, 0, 0x4f31c2d3};
 constexpr uint32_t holderInfo[4] = {0, 0, 0xadd53a2d};
 constexpr int32_t manyItems = 70; /* a real character has more than 64 */
@@ -234,6 +237,27 @@ void startWithItems() {
     tree.car.children = tree.ofCar;
     tree.holder.children = tree.ofHolder;
     tree.holder.childCount = 0;
+    tree.worn.slot = backSlot;
+    tree.worn.id[1] = 301;
+    world.moves = 0;
+    test::put(
+        natives::inventoryMove, +[](NativeContext *context) {
+            const auto *const what = static_cast<const uint32_t *>(context->args[2].p);
+            const auto *const into = static_cast<const uint32_t *>(context->args[4].p);
+            CHECK_EQUAL(context->argumentCount, 7);
+            CHECK_EQUAL(what[1], 300U);
+            CHECK_EQUAL(what[3], 301U);
+            CHECK_EQUAL(context->args[3].u, 1U);
+            CHECK_EQUAL(into[1], 200U);
+            CHECK_EQUAL(static_cast<uint32_t>(context->args[5].u), backSlot);
+            CHECK(context->args[6].p != nullptr);
+            world.moves++;
+            if (!world.staysSecond) {
+                tree.worn.slot = backSlot;
+                tree.worn.id[1] = 302; /* a new id */
+            }
+            context->result[0].u = 1;
+        });
     tree.character.children = tree.ofCharacter;
     tree.character.childCount = manyItems;
     for (const Thing *&item : tree.ofCharacter) {
@@ -276,7 +300,7 @@ void startWithItems() {
         +[](uint32_t *request, const InventoryData * /*to*/, ItemId item, int64_t amount) {
             CHECK(item == someItem);
             world.gives++;
-            if (world.has + amount > world.room) { /* all or nothing */
+            if (world.has + amount > world.room || tree.worn.slot == secondSlot) { /* all or nothing */
                 *request = world.isSilent ? 0 : world.answer;
                 return;
             }
@@ -517,6 +541,7 @@ struct Shown {
     int32_t extras;
     int32_t orders;
     int32_t ties;
+    bool movesItem;     /* to the second place, as on the console */
     uint32_t worksWith; /* the flags of the order that the game follows */
 } shown;
 
@@ -564,6 +589,9 @@ void startWithInvisibleBag() {
             CHECK_EQUAL(words[13], 2U);
             shown.orders++;
             shown.isThere = words[0] == shown.worksWith;
+            if (shown.isThere && shown.movesItem) {
+                tree.worn.slot = secondSlot;
+            }
             context->result[0].u = 1;
         });
     test::put(
@@ -576,7 +604,7 @@ void startWithInvisibleBag() {
             CHECK_EQUAL(context->args[1].u, bagHandle.lo);
             CHECK_EQUAL(id[0], 0U); /* the halves are the other way round for scripts */
             CHECK_EQUAL(id[1], 300U);
-            CHECK_EQUAL(id[3], 301U);
+            CHECK_EQUAL(id[3], static_cast<uint32_t>(tree.worn.id[1]));
             shown.ties++;
         });
     test::putRest(needs<worn_bag::wornBagNeeds>);
@@ -593,8 +621,11 @@ void askForBag() {
 TEST(theGameHandsOutTheBagAtACar) {
     startWithInvisibleBag();
     parkCar(4);
+    using Stop = test::Recorded<natives::pedStopTasks>;
+    Stop::use();
     askForBag();
     second(6);
+    CHECK_EQUAL(Stop::count, 1); /* no walk to the trunk after it */
     CHECK_EQUAL(shown.extras, 1);
     CHECK_EQUAL(shown.orders, 1);
     CHECK_EQUAL(shown.ties, 1);
@@ -621,8 +652,11 @@ TEST(walksToTheTrunkWhenTheQuickWayFails) {
     startWithInvisibleBag();
     parkCar(4);
     shown.worksWith = 0;
+    using Stop = test::Recorded<natives::pedStopTasks>;
+    Stop::use();
     askForBag();
     second(12);
+    CHECK_EQUAL(Stop::count, 0); /* or the trunk stays open */
     CHECK_EQUAL(shown.orders, 2);
     CHECK_EQUAL(shown.ties, 1);
 }
@@ -709,4 +743,39 @@ TEST(saysWhenTheBagIsFull) {
     CHECK(outcome == giving::Outcome::Refused);
     CHECK_EQUAL(arrived, 0);
     CHECK_EQUAL(world.has, 14);
+}
+
+/* Seen on the console: the bag showed, but was in the second place, and the game refused all loot. */
+TEST(aBagInTheSecondPlaceGoesToTheFirst) {
+    startWithInvisibleBag();
+    parkCar(4);
+    shown.movesItem = true;
+    askForBag();
+    second(8);
+    CHECK_EQUAL(world.moves, 1);
+    CHECK_EQUAL(tree.worn.slot, backSlot);
+    CHECK_EQUAL(shown.ties, 2); /* also to the new id */
+    CHECK(!Player::current().inventory().stashBags().isSecond);
+    CHECK(test::game.help.find("on your back") != std::string::npos);
+}
+
+TEST(lootMendsABagInTheSecondPlace) {
+    startWithLoot();
+    wearBag();
+    tree.worn.slot = secondSlot;
+    CHECK(Player::current().inventory().stashBags().isSecond);
+    second(10);
+    CHECK_EQUAL(world.moves, 1);
+    CHECK_EQUAL(world.has, 2);
+    CHECK(test::game.help.find("Picked up") != std::string::npos);
+}
+
+TEST(aBagThatCannotBeMovedIsNoEndlessLoop) {
+    startWithLoot();
+    wearBag();
+    tree.worn.slot = secondSlot;
+    world.staysSecond = true;
+    second(20);
+    CHECK_EQUAL(world.moves, 1); /* once for each try to pick it up */
+    CHECK_EQUAL(world.has, 0);
 }

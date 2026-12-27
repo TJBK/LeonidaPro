@@ -17,7 +17,20 @@ int32_t listCount;
 int32_t chosenList;
 bool showsEach;
 
+/* For a list whose places are not all known by their records. */
+const FindKind *kindOf(const CatalogGroup &group) {
+    for (const FindKind &kind : findKinds) {
+        if (kind.isWholeList && sameText(kind.name, group.name)) {
+            return &kind;
+        }
+    }
+    return nullptr;
+}
+
 FindCount countIn(const CatalogGroup &group) {
+    if (const FindKind *kind = kindOf(group)) {
+        return countFinds(kind->records);
+    }
     FindCount count;
     for (const CatalogEntry &entry : group.entries) {
         if (hasFind(entry)) {
@@ -34,7 +47,7 @@ void readLists() {
     }
     for (const PlaceSection &section : placeSections) {
         for (const CatalogGroup &group : section.groups) {
-            bool isKept = false;
+            bool isKept = kindOf(group) != nullptr;
             for (const CatalogEntry &entry : group.entries) {
                 isKept = isKept || hasFind(entry);
             }
@@ -80,11 +93,14 @@ class Unlocker {
     void step() {
         while (list_ < end_) {
             const List<const CatalogEntry> entries = lists[list_]->entries;
-            while (entry_ < entries.size()) {
-                const CatalogEntry &entry = entries[entry_++];
+            const FindKind *const kind = kindOf(*lists[list_]);
+            const int32_t size = kind != nullptr ? kind->records.size() : entries.size();
+            while (entry_ < size) {
+                const int32_t index = entry_++;
                 const ScriptScope script; /* if there is one; marking also works without */
-                const Unlock result = unlockFind(entry, showsEach);
-                tell(entry, result);
+                const Unlock result =
+                    kind != nullptr ? unlockRecord(kind->records[index], showsEach) : unlockFind(entries[index], showsEach);
+                tell(kind != nullptr ? kind->name : entries[index].name, kind != nullptr ? index + 1 : 0, result);
                 if (result == Unlock::Done) {
                     if (++done_ >= most_) {
                         stop("Done.");
@@ -104,11 +120,16 @@ class Unlocker {
     }
 
     /* For the log. Most of a list may be found already, so that is left out. */
-    static void tell(const CatalogEntry &entry, Unlock result) {
+    static void tell(const char *name, int32_t number, Unlock result) {
         constexpr const char *results[] = {"done", "already", "skipped", "failed"};
         if (result != Unlock::Already) {
             char text[128];
-            TextWriter(text).append("unlock: ", entry.name, ": ", results[static_cast<int32_t>(result)]);
+            TextWriter out(text);
+            out.append("unlock: ", name);
+            if (number != 0) {
+                out.append(" ", number);
+            }
+            out.append(": ", results[static_cast<int32_t>(result)]);
             log(text);
         }
     }
