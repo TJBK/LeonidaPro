@@ -98,6 +98,12 @@ bool hasFrameAdvanced() {
     return true;
 }
 
+/* A feature may change them too, such as with a hotkey, and nothing tells when it did. */
+bool isTimeToSave() {
+    constexpr uint32_t framesBetween = 300;
+    return !navigation.isOpen() && frames % framesBetween == 0;
+}
+
 void saveSettings() {
     if (haveSettingsChanged()) {
         activeHost->shared->saveSettings(writeSettings);
@@ -293,7 +299,7 @@ void runFrame() {
     menuButtons.store(navigation.usedButtons());
 
     fitOffsets(config.theme);
-    if (closed || usedWheel) {
+    if (closed || usedWheel || isTimeToSave()) {
         saveSettings();
     }
 
