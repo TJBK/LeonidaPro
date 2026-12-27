@@ -52,25 +52,6 @@ bool isFound(const Node &node) {
     return memory::read<uint8_t>(node.state + stateAt) == found;
 }
 
-/* 0 when it has none. */
-uint32_t recordOf(const CatalogEntry &entry) {
-    int32_t first = 0;
-    int32_t end = allFinds.size();
-    while (first < end) {
-        const int32_t middle = first + ((end - first) / 2);
-        const Find &find = allFinds[middle];
-        if (find.entry == entry.id) {
-            return find.record;
-        }
-        if (find.entry < entry.id) {
-            first = middle + 1;
-        } else {
-            end = middle;
-        }
-    }
-    return 0;
-}
-
 /* Goes through the whole table again and again, a part in each frame. */
 class Watch {
   public:
@@ -175,6 +156,24 @@ bool findNode(uint32_t record, Node &found) {
 }
 
 } // namespace
+
+uint32_t recordOf(const CatalogEntry &entry) {
+    int32_t first = 0;
+    int32_t end = allFinds.size();
+    while (first < end) {
+        const int32_t middle = first + ((end - first) / 2);
+        const Find &find = allFinds[middle];
+        if (find.entry == entry.id) {
+            return find.record;
+        }
+        if (find.entry < entry.id) {
+            first = middle + 1;
+        } else {
+            end = middle;
+        }
+    }
+    return 0;
+}
 
 bool isFound(const CatalogEntry &entry) {
     Node node = {};

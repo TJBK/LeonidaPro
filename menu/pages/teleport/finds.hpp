@@ -28,6 +28,9 @@ bool isFound(const ol::CatalogEntry &entry);
 /* Whether the game keeps a record of what is there, as far as the menu knows. */
 bool hasFind(const ol::CatalogEntry &entry);
 
+/* The number of its record, or 0. */
+uint32_t recordOf(const ol::CatalogEntry &entry);
+
 struct FindCount {
     int32_t found = 0;
     int32_t all = 0; /* 0 while no save is loaded */

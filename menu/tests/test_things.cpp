@@ -3,12 +3,14 @@
 #include "game.hpp"
 #include "recorded.hpp"
 #include "items/items.hpp"
+#include "teleport/find_items.hpp"
 #include "teleport/finds.hpp"
 #include "teleport/place_list.hpp"
 
 #include "ol/ol.hpp"
 
 #include <cstring>
+#include <map>
 #include <vector>
 #include <set>
 #include <string>
@@ -463,4 +465,150 @@ TEST(unlocksAWholeKind) {
     CHECK_EQUAL(marks, 13);
     CHECK_EQUAL(countFinds(tagKind().records).found, 15);
     CHECK(test::game.help.find("Nothing is left here.") != std::string::npos);
+}
+
+/* --- Items of finds ---------------------------------------------------------------------------- */
+
+namespace {
+
+/* Seen on the console: 312 meteorites counted as found, but none could be sold. */
+struct Shop {
+    InventoryData bag;
+    uintptr_t component[4];
+    std::vector<Node> nodes;
+    std::vector<std::vector<uint64_t>> states;
+    std::vector<const Node *> buckets;
+    std::map<uint32_t, int32_t> has;
+    std::map<uint32_t, int32_t> coming; /* the game needs some frames */
+    int32_t room = 1000;                /* of one item */
+    int32_t most = 0;                   /* in one request */
+} shop;
+
+constexpr uint32_t refusedRequest = 0xffff;
+
+/* All finds of one kind, with so many of them found. */
+int32_t fillShop(SaleKind kind, int32_t found) {
+    fillForUnlock(mark);
+    shop = {};
+    std::vector<uint32_t> records;
+    for (const FindItem &find : findItems) {
+        if (find.kind == kind) {
+            records.push_back(find.record);
+        }
+    }
+    const uintptr_t *const functions = functionsOf;
+    shop.nodes.resize(records.size());
+    shop.states.assign(records.size(), std::vector<uint64_t>(5));
+    shop.buckets.resize(997);
+    const auto buckets = static_cast<uint32_t>(shop.buckets.size());
+    for (size_t i = 0; i < records.size(); i++) {
+        auto *const state = reinterpret_cast<uint8_t *>(shop.states[i].data());
+        std::memcpy(state, &functions, sizeof functions);
+        state[0x20] = static_cast<int32_t>(i) < found ? 5 : 0;
+        const Node *&bucket = shop.buckets[records[i] % buckets];
+        shop.nodes[i] = {.record = records[i], .unknown = 0, .state = state, .next = bucket};
+        bucket = &shop.nodes[i];
+    }
+    const void *const first = shop.buckets.data();
+    std::memcpy(data.manager + 0x48, &first, sizeof first);
+    std::memcpy(data.manager + 0x50, &buckets, sizeof buckets);
+    shop.component[3] = reinterpret_cast<uintptr_t>(&shop.bag);
+    test::put(addresses::noRequest, &refusedRequest);
+    test::put(addresses::inventoryOf, +[](uint32_t /*number*/) { return reinterpret_cast<uintptr_t>(shop.component); });
+    test::put(addresses::inventoryAmount, +[](const void * /*contents*/, ItemId item) { return shop.has[static_cast<uint32_t>(item)]; });
+    test::put(
+        addresses::inventoryGive, +[](uint32_t *request, const InventoryData * /*to*/, ItemId item, int64_t amount) {
+            const auto id = static_cast<uint32_t>(item);
+            const auto asked = static_cast<int32_t>(amount);
+            shop.most = asked > shop.most ? asked : shop.most;
+            const bool fits = shop.has[id] + shop.coming[id] + asked <= shop.room; /* all or nothing */
+            shop.coming[id] += fits ? asked : 0;
+            *request = fits ? 3 : refusedRequest;
+        });
+    return static_cast<int32_t>(records.size());
+}
+
+void play(int32_t frames) {
+    for (int32_t i = 0; i < frames; i++) {
+        test::game.clock += 16'667;
+        test::frame();
+        if (i % 10 == 9) {
+            for (auto &[item, amount] : shop.coming) {
+                shop.has[item] += amount;
+                amount = 0;
+            }
+        }
+    }
+}
+
+int32_t carried() {
+    int32_t all = 0;
+    for (const auto &[item, amount] : shop.has) {
+        all += amount;
+    }
+    return all;
+}
+
+} // namespace
+
+TEST(theItemsOfFindsAreSorted) {
+    CHECK_EQUAL(findItems.size(), 935);
+    for (int32_t i = 1; i < findItems.size(); i++) {
+        CHECK(findItems[i - 1].record < findItems[i].record);
+    }
+}
+
+TEST(givesTheMeteoritesThatCountAsFound) {
+    test::start("");
+    fillShop(SaleKind::Meteorite, 60);
+    shop.has[0x11fc3a9d] = 5; /* picked up themselves */
+    test::openMenu();
+    CHECK(test::choose("Unlock collectibles"));
+    CHECK(test::choose("Give me the meteorites"));
+    play(900);
+    CHECK_EQUAL(carried(), 60);
+    CHECK_EQUAL(shop.most, 25);
+    CHECK(test::game.help.find("Done. Items you got: 55.") != std::string::npos);
+    CHECK(test::choose("Give me the meteorites"));
+    play(200);
+    CHECK_EQUAL(carried(), 60); /* not twice */
+}
+
+TEST(fillsTheRoomThereIsForMeteorites) {
+    test::start("");
+    const int32_t all = fillShop(SaleKind::Meteorite, 1000);
+    shop.room = 99;
+    test::openMenu();
+    CHECK(test::choose("Unlock collectibles"));
+    CHECK(test::choose("Give me the meteorites"));
+    play(1500);
+    CHECK_EQUAL(shop.has[0x11fc3a9d], 99);
+    CHECK_EQUAL(carried(), 99 + 9); /* and the nine others */
+    CHECK_EQUAL(all, 314);
+    CHECK(test::game.help.find("No room for: 206. Sell some and press again.") != std::string::npos);
+}
+
+TEST(givesEachTreasureOnce) {
+    test::start("");
+    const int32_t all = fillShop(SaleKind::Treasure, 1000);
+    test::openMenu();
+    CHECK(test::choose("Unlock collectibles"));
+    CHECK(test::choose("Give me Kenton's treasures"));
+    play(1500);
+    CHECK_EQUAL(all, 41);
+    CHECK_EQUAL(carried(), 41);
+    CHECK_EQUAL(shop.has.size(), 41U);
+}
+
+TEST(unlockingAlsoGivesTheItem) {
+    test::start("unlock_shows_each=0");
+    const int32_t all = fillShop(SaleKind::Doubloon, 10);
+    test::openMenu();
+    CHECK(test::choose("Unlock collectibles"));
+    CHECK(test::choose("Unlock every list"));
+    CHECK(test::choose("Unlock every list"));
+    play(3000);
+    CHECK_EQUAL(countFinds().found, all - 1); /* one record is what the others are made from */
+    CHECK_EQUAL(carried(), all - 11);         /* those that were found before give nothing */
+    CHECK(test::game.help.find("Items to sell: 89.") != std::string::npos);
 }

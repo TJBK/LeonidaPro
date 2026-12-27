@@ -1,6 +1,7 @@
 #include "teleport/unlock.hpp"
 
 #include "common/second_press.hpp"
+#include "teleport/find_items.hpp"
 #include "teleport/finds.hpp"
 #include "teleport/place_list.hpp"
 
@@ -71,16 +72,22 @@ class Unlocker {
         list_ = first;
         end_ = end;
         most_ = most;
-        entry_ = done_ = skipped_ = 0;
+        entry_ = done_ = skipped_ = given_ = refused_ = 0;
         task_ = Scheduler::every({.seconds = showsEach ? 1.5F : 0.25F}, [] { unlocker.step(); });
         step();
     }
 
     void stop(const char *why) {
-        static char text[128];
+        static char text[192];
         task_.cancel();
         TextWriter out(text);
         out.append(why, " Unlocked: ", done_, ".");
+        if (given_ > 0) {
+            out.append(" Items to sell: ", given_, ".");
+        }
+        if (refused_ > 0) {
+            out.append(" No room for: ", refused_, ".");
+        }
         if (skipped_ > 0) {
             out.append(" Left out, because the game cannot mark them: ", skipped_, ".");
         }
@@ -102,6 +109,7 @@ class Unlocker {
                     kind != nullptr ? unlockRecord(kind->records[index], showsEach) : unlockFind(entries[index], showsEach);
                 tell(kind != nullptr ? kind->name : entries[index].name, kind != nullptr ? index + 1 : 0, result);
                 if (result == Unlock::Done) {
+                    giveItem(kind != nullptr ? kind->records[index] : recordOf(entries[index]));
                     if (++done_ >= most_) {
                         stop("Done.");
                     }
@@ -117,6 +125,13 @@ class Unlocker {
             entry_ = 0;
         }
         stop("Nothing is left here.");
+    }
+
+    /* Who finds one also gets the thing itself, to sell it. */
+    void giveItem(uint32_t record) {
+        const ItemGift gift = giveItemOf(record);
+        given_ += gift == ItemGift::Given ? 1 : 0;
+        refused_ += gift == ItemGift::Refused ? 1 : 0;
     }
 
     /* For the log. Most of a list may be found already, so that is left out. */
@@ -142,6 +157,8 @@ class Unlocker {
     int32_t most_ = 0;
     int32_t done_ = 0;
     int32_t skipped_ = 0;
+    int32_t given_ = 0;
+    int32_t refused_ = 0;
 };
 
 constinit Unlocker Unlocker::unlocker;
@@ -194,6 +211,14 @@ void writeCount(TextWriter &out) {
     out.append(count.found, " of ", count.all);
 }
 
+template <SaleKind kind> void give() {
+    if (Unlocker::one().isOn()) {
+        showHelp("Wait until the unlocking is done.");
+        return;
+    }
+    giveSaleItems(kind);
+}
+
 constexpr Setting settings[] = {{"unlock_shows_each", showsEach, true}};
 
 constexpr Item items[] = {
@@ -211,6 +236,19 @@ constexpr Item items[] = {
         .about("All lists above, one after the other. Press again to stop. May give trophies.")
         .needs(needs<unlockNeeds>),
     Toggle("Show the game's message for each", showsEach).about("Off is six times as fast."),
+    Section("Items of what counts as found"),
+    Action("Give me Kenton's treasures", give<SaleKind::Treasure>)
+        .about("Every one that counts as found and you do not carry, so that you can sell it. Also one that you sold before.")
+        .needs(needs<saleNeeds>),
+    Action("Give me the meteorites", give<SaleKind::Meteorite>)
+        .about("As many as count as found. When there is no room for all, sell them and press again.")
+        .needs(needs<saleNeeds>),
+    Action("Give me the gold doubloons", give<SaleKind::Doubloon>)
+        .about("As many as count as found. When there is no room for all, sell them and press again.")
+        .needs(needs<saleNeeds>),
+    Action("Give me the cards", give<SaleKind::Card>)
+        .about("Every one that counts as found and you do not carry. This may take some minutes. Press again to stop.")
+        .needs(needs<saleNeeds>),
 };
 
 } // namespace
@@ -221,6 +259,7 @@ const Feature unlockFeature = {
         [] {
             listCount = 0;
             chosenList = 0;
+            resetSaleItems();
         },
 };
 
