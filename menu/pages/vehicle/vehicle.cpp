@@ -283,6 +283,25 @@ void remove(const Vehicle &vehicle) {
 Vehicle lastMade;
 Vehicle lastTrailer;
 List<const VehiclePart> newParts; /* for the one that is loading */
+VehicleModel newModel;
+VehicleVariant newLook;
+
+/* So that the log says which one it was. */
+void logNew(VehicleResult result) {
+    const VehicleInfo *const info = infoOf(newModel);
+    const char *version = newLook.variant != 0 ? "not in the list" : "any";
+    for (const VehicleLook &look : looksOf(static_cast<uint64_t>(newModel))) {
+        if (look.variant.variant == newLook.variant && look.variant.detail == newLook.detail) {
+            version = look.name;
+        }
+    }
+    char text[160];
+    TextWriter(text).append("vehicle: ", info ? info->englishName : "unknown", ", version: ", version,
+                            result == VehicleResult::Made        ? ", made"
+                            : result == VehicleResult::NotLoaded ? ", NOT LOADED"
+                                                                 : ", REFUSED");
+    log(text);
+}
 
 bool isTrailer(const Vehicle &vehicle) {
     const VehicleInfo *const info = infoOf(static_cast<VehicleModel>(vehicle.model()));
@@ -298,6 +317,7 @@ void useNewTrailer(const Vehicle &trailer) {
 }
 
 void useNew(const Vehicle &vehicle, VehicleResult result) {
+    logNew(result);
     if (result != VehicleResult::Made) {
         showHelp(result == VehicleResult::NotLoaded ? "The game could not load it. Try again."
                                                     : "The game did not make it. There may be too many vehicles.");
@@ -540,6 +560,8 @@ void spawnVehicle(VehicleModel model, List<const VehiclePart> parts, const Vehic
     };
     if (requestVehicle(request, useNew)) {
         newParts = parts;
+        newModel = model;
+        newLook = look;
     } else {
         showHelp("Wait for the last one to appear.");
     }
