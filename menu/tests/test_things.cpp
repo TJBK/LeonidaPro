@@ -827,8 +827,10 @@ struct Piece {
     const uint32_t *info = nullptr;
     uint32_t slot = 0;
     uint32_t state = 0;
+    uint64_t unknown3 = 0;
+    int32_t place = 0;
 };
-static_assert(sizeof(Piece) == 0x48);
+static_assert(sizeof(Piece) == 0x58);
 static_assert(offsetof(Piece, info) == 0x38);
 
 constexpr uint32_t rootInfo[4] = {0, 0, 0x48c58e62};

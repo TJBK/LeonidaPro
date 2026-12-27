@@ -109,7 +109,16 @@ class PartWriter {
 
 /* --- The gun ------------------------------------------------------------------------------------ */
 
-/* What holds the parts of a gun: the item inside it that has slots. Without one, its `info` is 0. */
+/* Whether a weapon is closer at hand than another one. */
+bool isCloser(const OwnedItem &item, const OwnedItem &than) {
+    if (item.place == inHands || than.place == inHands) {
+        return than.place != inHands;
+    }
+    return item.place > inHands && than.place < inHands;
+}
+
+/* What holds the parts of a gun: the item inside it that has slots. Without one, its `info` is 0. Somebody can have the
+ * same gun several times, such as one in the hands and one in store, so this takes the one that is closest at hand. */
 OwnedItem holderOf(const Entity &owner, Weapon weapon) {
     OwnedItem holder = {};
     const InventoryData *all = Inventory(owner).data();
@@ -117,14 +126,20 @@ OwnedItem holderOf(const Entity &owner, Weapon weapon) {
         return holder;
     }
     const ItemCatalog catalog;
+    OwnedItem gun = {};
     visitItems(all->items, all->count, mostItems, [&](const OwnedItem &item) {
-        return itemOf(item) == static_cast<uint32_t>(weapon) && visitChildren(item, [&](const OwnedItem &child) {
-                   if (memory::read<ItemType>(catalog.find(itemOf(child)).type).slotCount == 0) {
-                       return false;
-                   }
-                   holder = child;
-                   return true;
-               });
+        if (itemOf(item) != static_cast<uint32_t>(weapon) || (gun.info != 0 && !isCloser(item, gun))) {
+            return false;
+        }
+        visitChildren(item, [&](const OwnedItem &child) {
+            if (memory::read<ItemType>(catalog.find(itemOf(child)).type).slotCount == 0) {
+                return false;
+            }
+            gun = item;
+            holder = child;
+            return true;
+        });
+        return false;
     });
     return holder;
 }

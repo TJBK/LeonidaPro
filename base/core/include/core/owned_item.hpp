@@ -21,12 +21,16 @@ struct OwnedItem {
     uintptr_t info;
     WeaponSlot slot;
     uint32_t state;
+    uint8_t unknown4[0x8];
+    int32_t place; /* on the body, or negative for a weapon that is not on it */
 };
 
 static_assert(offsetof(OwnedItem, id) == 0x20, "items must match the game");
 static_assert(offsetof(OwnedItem, info) == 0x38, "items must match the game");
+static_assert(offsetof(OwnedItem, place) == 0x50, "items must match the game");
 
 inline constexpr uint32_t inUse = 1; /* in the state of an item */
+inline constexpr int32_t inHands = 0; /* the place of an item */
 
 /* The item that it is one of, 0 when there is none. */
 inline uint32_t itemOf(const OwnedItem &owned) {

@@ -51,6 +51,19 @@ class FakeGun {
         connect();
     }
 
+    static constexpr int32_t inHands = 0;
+    static constexpr int32_t onBack = 9;
+    static constexpr int32_t inStore = -1;
+
+    /* The player gets another gun of the same kind, without parts, which the game lists first. */
+    void ownAnother(int32_t placeOfIt, int32_t placeOfThis) {
+        other_ = {.children = &otherHolderPointer_, .childCount = 1, .info = gun_.info, .place = placeOfIt};
+        otherHolder_.info = holder_.info;
+        gun_.place = placeOfThis;
+        guns_ = {&other_, &gun_};
+        connect();
+    }
+
     /* What is on the gun. */
     void wear(const std::vector<uint32_t> &parts) {
         worn_.clear();
@@ -144,6 +157,8 @@ class FakeGun {
         const uint32_t *info; /* the third number is the id of the item */
         WeaponSlot slot;
         uint32_t state;
+        uint64_t unknown3;
+        int32_t place;
     };
 
     static_assert(sizeof(Entry) == 0x68);
@@ -191,8 +206,8 @@ class FakeGun {
         gun_.children = &holderPointer_;
         gun_.childCount = 1;
         bag_.owner = inventoryId;
-        bag_.items = reinterpret_cast<uintptr_t>(&gunPointer_);
-        bag_.count = 1;
+        bag_.items = reinterpret_cast<uintptr_t>(guns_.data());
+        bag_.count = static_cast<uint32_t>(guns_.size());
 
         const void *entries = entries_.data();
         const auto count = static_cast<uint16_t>(entries_.size());
@@ -290,8 +305,11 @@ class FakeGun {
 
     Owned gun_ = {};
     Owned holder_ = {};
-    Owned *gunPointer_ = &gun_;
+    Owned other_ = {};
+    Owned otherHolder_ = {};
+    std::vector<Owned *> guns_ = {&gun_};
     Owned *holderPointer_ = &holder_;
+    Owned *otherHolderPointer_ = &otherHolder_;
     InventoryData bag_ = {};
     alignas(8) uint8_t component_[0x20] = {};
     alignas(8) uint8_t catalog_[0x120] = {};

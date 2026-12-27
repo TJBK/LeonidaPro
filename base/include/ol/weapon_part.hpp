@@ -70,7 +70,8 @@ const char *nameOf(const WeaponPart &part);
 /* What sets parts of the same name apart, such as polished or matt, or nullptr. */
 const char *finishOf(const WeaponPart &part);
 
-/* A gun that somebody carries. Get one with person.inventory().gun(weapon). */
+/* A gun that somebody carries. Get one with person.inventory().gun(weapon). Of several of the same kind, it is the one
+ * in the hands, or else one on the body. */
 class Gun {
   public:
     explicit constexpr Gun(const Entity &owner, Weapon weapon) : owner_(owner), weapon_(weapon) {}

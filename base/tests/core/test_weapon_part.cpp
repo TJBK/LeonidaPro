@@ -93,6 +93,28 @@ TEST(changesThePartsOfAGun) {
     CHECK(idsOf(gun.parts(worn)) == std::vector<uint32_t>({Scope}));
 }
 
+TEST(changesTheGunThatIsClosestAtHand) {
+    test::start();
+    Shop shop;
+    const Gun gun = gunOf(Weapon::KloseK17);
+    shop.gun.wear({Sight});
+
+    shop.gun.ownAnother(FakeGun::inStore, FakeGun::inHands);
+    CHECK_EQUAL(gun.partIn(rail).id, Sight);
+    CHECK(gun.fit(WeaponPart{.id = Brake, .slot = thread}));
+    CHECK(shop.gun.worn() == std::vector<uint32_t>({Sight, Brake}));
+
+    shop.gun.ownAnother(FakeGun::inStore, FakeGun::onBack);
+    CHECK_EQUAL(gun.partIn(rail).id, Sight);
+    shop.gun.ownAnother(FakeGun::onBack, FakeGun::inHands);
+    CHECK_EQUAL(gun.partIn(rail).id, Sight);
+
+    shop.gun.ownAnother(FakeGun::inHands, FakeGun::onBack);
+    CHECK(!gun.partIn(rail));
+    shop.gun.ownAnother(FakeGun::onBack, FakeGun::inStore);
+    CHECK(!gun.partIn(rail));
+}
+
 TEST(usesNewParts) {
     test::start();
     Shop shop;
