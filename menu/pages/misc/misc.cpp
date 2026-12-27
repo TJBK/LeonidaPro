@@ -1,6 +1,7 @@
 #include "misc/misc.hpp"
 
 #include "misc/frame_rate.hpp"
+#include "misc/resolution.hpp"
 #include "radio/radio_page.hpp"
 
 #include "world/secrets.hpp"
@@ -20,6 +21,12 @@ constexpr Item items[] = {
         .about("Takes away the limit of 30. Busy places still drop below 60.")
         .needs(needs<frameRateNeeds>),
     Info("Limit of the game now", writeLimit).needs(needs<frameRateNeeds>),
+    Choice("Resolution", chosenResolution, resolutionNames)
+        .icon(icons::screen)
+        .about("PS5 Pro: a smaller picture, which PSSR makes 4K. Works when the menu is sent BEFORE the game starts.")
+        .onChange(explainResolution)
+        .needs(needs<resolutionNeeds>),
+    Info("Drawn at", writeResolution).needs(needs<resolutionNeeds>),
     Section("HUD & map"),
     Submenu("Overlay Menu", overlayPage).icon(icons::screen),
     Submenu("Doors, safes and map", secretsPage).icon(icons::lock),

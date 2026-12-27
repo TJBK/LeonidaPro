@@ -70,6 +70,7 @@ struct FakeGfxState {
     double imageWidth = 64.0; /* what every image reports; 0 while loading */
     double textWidth = 100.0; /* and every text, unless letterWidth is set */
     double letterWidth = 0.0; /* of one letter in every text */
+    double sizeOfLetterWidth = 0.0; /* the font size it is for, or 0 when all are as wide */
     int32_t gradients = 0;    /* shapes filled with one by the last render */
     bool hasButtonIcons = true;
     std::vector<int32_t> buttonIcons; /* each time one gets a picture */

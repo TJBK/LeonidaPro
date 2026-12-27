@@ -1,6 +1,5 @@
 #include "ol/nearby.hpp"
 
-#include "core/objects.hpp"
 #include "ol/memory.hpp"
 #include "ol/player.hpp"
 #include "ol/vehicle.hpp"

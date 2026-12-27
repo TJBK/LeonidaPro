@@ -2,7 +2,7 @@
 
 #include "core/asset_table.hpp"
 #include "core/item_text.hpp"
-#include "core/objects.hpp"
+#include "ol/nearby.hpp"
 #include "core/part_names.hpp"
 #include "ol/game_text.hpp"
 #include "ol/memory.hpp"

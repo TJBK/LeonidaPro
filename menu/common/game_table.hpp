@@ -16,20 +16,13 @@ template <typename Slot> class GameTable {
 
     /* An empty slot when it is not there. */
     template <typename Key> [[nodiscard]] Slot find(Key key) const {
-        for (uint32_t i = 0; i < groups_; i++) {
-            const Group &group = at((static_cast<uint32_t>(key) >> 7U) + i);
-            bool isFull = true;
-            for (uint32_t slot = 0; slot < slotsPerGroup; slot++) {
-                if (group.tags[slot] == (key & 0x7fU) && group.slots[slot].key == key) {
-                    return group.slots[slot];
-                }
-                isFull = isFull && group.tags[slot] != empty;
-            }
-            if (!isFull) {
-                break;
-            }
-        }
-        return {};
+        const Slot *slot = search(key);
+        return slot ? *slot : Slot{};
+    }
+
+    /* Where that slot is, or 0. */
+    template <typename Key> [[nodiscard]] uintptr_t addressOf(Key key) const {
+        return reinterpret_cast<uintptr_t>(search(key));
     }
 
     template <typename Visit> void forEach(Visit visit) const {
@@ -44,6 +37,23 @@ template <typename Slot> class GameTable {
     }
 
   private:
+    template <typename Key> [[nodiscard]] const Slot *search(Key key) const {
+        for (uint32_t i = 0; i < groups_; i++) {
+            const Group &group = at((static_cast<uint32_t>(key) >> 7U) + i);
+            bool isFull = true;
+            for (uint32_t slot = 0; slot < slotsPerGroup; slot++) {
+                if (group.tags[slot] == (key & 0x7fU) && group.slots[slot].key == key) {
+                    return &group.slots[slot];
+                }
+                isFull = isFull && group.tags[slot] != empty;
+            }
+            if (!isFull) {
+                break;
+            }
+        }
+        return nullptr;
+    }
+
     static constexpr uint32_t slotsPerGroup = 16;
     static constexpr uint32_t mostGroups = 0x1000;
     static constexpr uint8_t empty = 0x80; /* and those above it are not in use either */

@@ -66,6 +66,12 @@ uint64_t modelOf(uintptr_t object);
  */
 bool isRemoved(uintptr_t object);
 
+/* Who made it, or 0: 1 to 5 is the life on the streets. */
+uint32_t originOf(uintptr_t object);
+
+/* The game's number for it, or 0. */
+uint32_t numberOf(uintptr_t object);
+
 /* Whether a mission made it. */
 bool isFromMission(uintptr_t object);
 

@@ -2,6 +2,7 @@
 
 #include "game.hpp"
 
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <numeric>
@@ -92,6 +93,10 @@ double textWidthOf(std::string_view html) {
         isTag = isTag || letter == '<';
         letters += isTag ? 0 : 1;
         isTag = isTag && letter != '>';
+    }
+    const size_t size = html.find("size=\"");
+    if (fakeGfx.sizeOfLetterWidth != 0.0 && size != std::string_view::npos) {
+        return letters * fakeGfx.letterWidth * std::atoi(html.data() + size + 6) / fakeGfx.sizeOfLetterWidth;
     }
     return letters * fakeGfx.letterWidth;
 }

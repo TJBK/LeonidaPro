@@ -3,6 +3,7 @@
 #include "ol/memory.hpp"
 #include "ol/player.hpp"
 #include "ol/vehicle.hpp"
+#include "ol/script.hpp"
 
 namespace ol {
 
@@ -99,6 +100,10 @@ void Person::stop() const {
 }
 
 void Person::followPlayer() const {
+    const ScriptScope script; /* without one this crashes */
+    if (!script) {
+        return;
+    }
     const auto crew = natives::playerCrew.call<Handle>(Player::current());
     if (crew == Handle{}) { /* the number of a crew may be 0, unlike that of a person */
         return;

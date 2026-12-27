@@ -1,6 +1,9 @@
 #include "weapons/weapons.hpp"
 
 #include "common/common.hpp"
+#include "weapons/drop.hpp"
+#include "weapons/ranges.hpp"
+#include "weapons/special.hpp"
 
 using namespace ol;
 
@@ -130,9 +133,16 @@ const char *gameNameOf(const CatalogEntry &entry) {
     return info ? nameOf(*info) : nullptr;
 }
 
-extern Page listPage;
+void chooseToDrop(const CatalogEntry &entry) {
+    if (const WeaponInfo *info = infoOf(entry)) {
+        dropWeapon(info->weapon, amountFor(*info));
+    }
+}
 
-void openList(const Page & /*page*/) {
+extern Page listPage;
+extern Page dropPage;
+
+void fillList(Page &page, void (*chosen)(const CatalogEntry &entry), const OffsetId *needed) {
     static Catalog catalog;
     int32_t used = 0;
     for (int32_t kind = 0; kind < weaponKinds; kind++) {
@@ -146,11 +156,18 @@ void openList(const Page & /*page*/) {
         groups[kind] = {
             .name = nameOf(static_cast<WeaponKind>(kind)), .icon = icons::gun, .entries = {&entries[first], used - first}};
     }
-    catalog = {.groups = groups, .choose = choose, .needs = needs<Inventory::weaponNeeds>, .gameNameOf = gameNameOf};
-    catalog.open(listPage);
+    catalog = {.groups = groups, .choose = chosen, .needs = needed, .gameNameOf = gameNameOf};
+    catalog.open(page);
 }
 
-Page listPage = {.title = "All weapons", .opened = openList};
+Page listPage = {.title = "All weapons",
+                 .opened = [](const Page & /*page*/) { fillList(listPage, choose, needs<Inventory::weaponNeeds>); }};
+
+Page dropPage = {.title = "Put on the ground",
+                 .opened = [](const Page & /*page*/) { fillList(dropPage, chooseToDrop, needs<dropNeeds>); }};
+
+extern Page specialPage;
+Page specialPage = {.title = "Special weapons", .opened = [](const Page & /*page*/) { openSpecialWeapons(specialPage); }};
 
 /* --- The page ---------------------------------------------------------------------------------- */
 
@@ -163,10 +180,19 @@ constexpr Setting settings[] = {
 constexpr Item items[] = {
     Section("Get weapons"),
     Submenu("All weapons", listPage).icon(icons::gunCabinet).about("Cross gives you one, or takes it in your hands."),
+    Submenu("Special weapons", specialPage)
+        .about("Guns of characters, and those that are found or won. Drop your ordinary one of that type first.")
+        .needs(needs<weaponVariantNeeds, Inventory::weaponNeeds>),
     Action("Give all guns", [] { GivesAll::all().start(true); }).needs(needs<Inventory::weaponNeeds>),
     Action("Give all guns and tools", [] { GivesAll::all().start(false); }).needs(needs<Inventory::weaponNeeds>),
     Action("Give a parachute", [] { Player::current().inventory().giveItem(ItemId::Parachute); })
         .needs(needs<Inventory::itemNeeds>),
+    Section("On the ground"),
+    Submenu("Put a weapon on the ground", dropPage)
+        .about("You get it, take it in your hands and drop it. One that you carry already is dropped too."),
+    Action("Drop the weapon in my hands", dropWeaponInHands).needs(needs<dropNeeds>),
+    Section("Shooting ranges"),
+    Submenu("Gold medals", rangesPage).icon(icons::crosshair).about("At Griffin and at Rodgers Ranch."),
     Section("Aiming"),
     Submenu("Aimbot and recoil", aimbotPage).icon(icons::crosshair),
     Section("Ammo"),

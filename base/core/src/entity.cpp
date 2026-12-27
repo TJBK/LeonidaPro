@@ -2,10 +2,9 @@
 
 #include "ol/angle.hpp"
 
-#include "core/objects.hpp"
+#include "ol/nearby.hpp"
 #include "ol/game.hpp"
 #include "ol/memory.hpp"
-#include "ol/nearby.hpp"
 #include "ol/player.hpp"
 #include "ol/ray.hpp"
 #include "ol/vehicle.hpp"

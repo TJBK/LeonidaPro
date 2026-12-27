@@ -1,7 +1,9 @@
 #include "ol/inventory.hpp"
 
+#include "core/inventory_change.hpp"
 #include "core/item_catalog.hpp"
-#include "core/objects.hpp"
+#include "ol/nearby.hpp"
+#include "core/owned_item.hpp"
 #include "core/request.hpp"
 #include "ol/memory.hpp"
 
@@ -107,6 +109,159 @@ Gun Inventory::gun(Weapon weapon) const {
 
 uint64_t modelOf(ItemId item) {
     return ItemCatalog().find(static_cast<uint32_t>(item)).model;
+}
+
+bool goesInBag(ItemId item) {
+    return addresses::itemCatalog.isKnown() && ItemCatalog().find(static_cast<uint32_t>(item)).group == ItemGroup::Loot;
+}
+
+namespace {
+
+/* Of every look. */
+constexpr uint32_t bags[] = {static_cast<uint32_t>(ItemId::StashBag), 0x0f8b3aa4, 0x1d37d4e9, 0x352a05e1, 0x48af2ceb,
+                                 0x5e735873, 0x7b719277, 0x8f43b903, 0x970d49ae, 0xae2777e2, 0xbd1414a3, 0xcaf9b06e,
+                                 0xdffcda74, 0xeac6f008, 0xfae51158};
+
+bool isBag(uint32_t item) {
+    // NOLINTNEXTLINE(readability-use-anyofallof): there is no standard library here
+    for (const uint32_t bag : bags) {
+        if (bag == item) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Everything of Lucia and Jason is in one tree. Its root has a place for a bag that is NOT the one on their back: version
+ * 1.28 put bags there, which nobody sees and the game does not count. */
+constexpr uint32_t rootItem = 0x48c58e62;
+constexpr uint32_t characterItem = 0x4f31c2d3; /* in the root, one for each of them */
+constexpr uint32_t bagHolderItem = 0xadd53a2d; /* in a character. It has places for two bags */
+constexpr auto backSlot = static_cast<WeaponSlot>(0x2a0de6f6); /* in the holder; the other place is 0x42ed18b0 */
+constexpr auto stuckSlot = static_cast<WeaponSlot>(0x018917f9);
+
+/* Goes up from what they carry to an item of this kind. Without info when they are not in that tree. */
+OwnedItem ownerOf(const InventoryData *all, uint32_t kind) {
+    constexpr int32_t mostSteps = 8;
+    if (!all || all->count == 0) {
+        return {};
+    }
+    auto item = memory::read<OwnedItem>(memory::readPointer(all->items));
+    for (int32_t i = 0; i < mostSteps && item.parent != 0 && itemOf(item) != kind; i++) {
+        item = memory::read<OwnedItem>(item.parent);
+    }
+    return item.info != 0 && itemOf(item) == kind ? item : OwnedItem{};
+}
+
+OwnedItem rootOf(const InventoryData *all) {
+    return ownerOf(all, rootItem);
+}
+
+/* What holds the bags on their back, without info when it is not known. A character has more than 64 items. */
+OwnedItem bagHolderOf(const InventoryData *all) {
+    const OwnedItem character = ownerOf(all, characterItem);
+    OwnedItem found = {};
+    visitItems(character.children, character.childCount, mostItems, [&](const OwnedItem &item) {
+        if (itemOf(item) != bagHolderItem) {
+            return false;
+        }
+        found = item;
+        return true;
+    });
+    return found;
+}
+
+int32_t bagsIn(const OwnedItem &holder) {
+    int32_t bags = 0;
+    visitChildren(holder, [&](const OwnedItem &item) {
+        bags += isBag(itemOf(item)) ? 1 : 0;
+        return false;
+    });
+    return bags;
+}
+
+/* Without info when there is none. */
+OwnedItem stuckBag(const OwnedItem &root) {
+    OwnedItem found = {};
+    visitChildren(root, [&](const OwnedItem &item) {
+        if (item.slot != stuckSlot || !isBag(itemOf(item))) {
+            return false;
+        }
+        found = item;
+        return true;
+    });
+    return found;
+}
+
+struct BagSearch {
+    StashBags found;
+    int32_t left = 4000; /* items to look at */
+};
+
+void searchBags(const OwnedItem &in, int32_t depth, BagSearch &search) {
+    visitItems(in.children, in.childCount, mostItems, [&](const OwnedItem &item) {
+        if (isBag(itemOf(item))) {
+            search.found.all++;
+            search.found.slot = static_cast<uint32_t>(item.slot);
+        } else if (depth > 0 && item.childCount > 0) {
+            searchBags(item, depth - 1, search);
+        }
+        return --search.left <= 0;
+    });
+}
+
+} // namespace
+
+StashBags Inventory::stashBags() const {
+    constexpr int32_t depth = 6; /* a bag in a trunk is at 5 */
+    const InventoryData *all = data();
+    const OwnedItem root = rootOf(all);
+    BagSearch search;
+    searchBags(root, depth, search);
+    search.found.isStuck = stuckBag(root).info != 0;
+    search.found.worn = bagsIn(bagHolderOf(all));
+    return search.found;
+}
+
+Handle Inventory::wornBag() const {
+    Handle found = {};
+    visitChildren(bagHolderOf(data()), [&](const OwnedItem &item) {
+        if (!isBag(itemOf(item))) {
+            return false;
+        }
+        found = __builtin_bit_cast(Handle, scriptIdOf(item));
+        return true;
+    });
+    return found;
+}
+
+bool Inventory::giveStashBag() const {
+    const OwnedItem holder = bagHolderOf(data());
+    if (holder.info == 0 || bagsIn(holder) > 0) {
+        return false;
+    }
+    InventoryChange change(owner_);
+    change.add(static_cast<uint32_t>(ItemId::StashBag), holder, backSlot);
+    return change.commit();
+}
+
+bool Inventory::removeStuckBag() const {
+    const OwnedItem bag = stuckBag(rootOf(data()));
+    if (bag.info == 0 || bag.childCount > 0) {
+        return false;
+    }
+    InventoryChange change(owner_);
+    change.remove(bag);
+    return change.commit();
+}
+
+bool Inventory::hasStashBag() const {
+    for (const uint32_t bag : bags) {
+        if (amountOf(static_cast<ItemId>(bag)) > 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 int32_t Inventory::amountOf(ItemId item) const {

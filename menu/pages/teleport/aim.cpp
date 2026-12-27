@@ -24,7 +24,10 @@ void Aim::start(const Vec3 &place) {
 }
 
 int8_t Aim::push(Axis &axis, float off, bool isCheck) {
-    constexpr float close = 1.5F * degree;
+    constexpr float close = 1.0F * degree;
+    constexpr float slow = 1.0F * degree; /* in the time between two checks */
+    constexpr float more = 12.0F;
+    constexpr float mostExtra = 60.0F;
     constexpr float worse = 2.0F * degree;
     constexpr float least = 42.0F; /* less than that does nothing in many games */
     constexpr float most = 105.0F;
@@ -34,12 +37,17 @@ int8_t Aim::push(Axis &axis, float off, bool isCheck) {
         if (size > __builtin_fabsf(axis.before) + worse) {
             axis.isInverted = !axis.isInverted;
         }
+        if ((off > 0.0F) != (axis.before > 0.0F)) { /* too far */
+            axis.extra /= 2.0F;
+        } else if (size > close && size > __builtin_fabsf(axis.before) - slow) {
+            axis.extra = clamp(axis.extra + more, 0.0F, mostExtra);
+        }
         axis.before = off;
     }
     if (size < close) {
         return 0;
     }
-    const float amount = clamp(size * perRadian, least, most);
+    const float amount = clamp((size * perRadian) + axis.extra, least, most);
     return static_cast<int8_t>((off > 0.0F) == axis.isInverted ? amount : -amount);
 }
 

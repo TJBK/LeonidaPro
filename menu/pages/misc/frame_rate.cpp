@@ -16,6 +16,19 @@ constexpr float usualStep = 1.0F / 30.0F;
 constexpr float ourStep = 0.000333F; /* seconds; the game has the same number right before it */
 constexpr float longestStep = 0.1F;
 
+/* How many times the screen refreshes for each frame. This is what the game really waits for: 2 at 60 Hz, 4 at 120 Hz. */
+constexpr uint8_t usualRefreshes = 2;
+constexpr uint8_t usualRefreshesAt120 = 4;
+uint8_t refreshesBefore; /* 0 while it is the game's own */
+
+/* For the log: how often the game put its own values back. */
+struct Watch {
+    int32_t frames = 0;
+    int32_t times = 0;
+    int32_t steps = 0;
+    int32_t refreshes = 0;
+} watch;
+
 /* What the game had before, to give it back. */
 uint32_t timeBefore = usualTime;
 float stepBefore = usualStep;
@@ -41,10 +54,56 @@ bool isStep(float step) {
     return isOurs(step) || (step > ourStep && step <= longestStep);
 }
 
+uint8_t readRefreshes() {
+    return menu::addresses::frameRefreshes.isKnown() ? memory::read<uint8_t>(menu::addresses::frameRefreshes.get()) : 0;
+}
+
+void writeRefreshes(uint8_t refreshes) {
+    memory::write<uint8_t>(menu::addresses::frameRefreshes.get(), refreshes);
+}
+
+/* Half as many. Anything but the two usual values is left alone. */
+void halveRefreshes() {
+    const uint8_t refreshes = readRefreshes();
+    if (refreshes == refreshesBefore / 2 && refreshesBefore != 0) {
+        return;
+    }
+    if (refreshes == usualRefreshes || refreshes == usualRefreshesAt120) {
+        refreshesBefore = refreshes;
+        writeRefreshes(refreshes / 2);
+        watch.refreshes++;
+    }
+}
+
+void giveBackRefreshes(bool isLeftOver) {
+    const uint8_t refreshes = readRefreshes();
+    if (refreshesBefore != 0 && refreshes == refreshesBefore / 2) {
+        writeRefreshes(refreshesBefore);
+    } else if (isLeftOver && refreshesBefore == 0 && refreshes == usualRefreshes / 2) {
+        writeRefreshes(usualRefreshes);
+    }
+    refreshesBefore = 0;
+}
+
+/* Once after switching on: whether the values stay. */
+void report() {
+    constexpr int32_t after = 300;
+    if (++watch.frames != after) {
+        return;
+    }
+    char text[160];
+    TextWriter(text)
+        .append("frame rate: refreshes for a frame were ", static_cast<int32_t>(refreshesBefore), ", now ")
+        .append(static_cast<int32_t>(readRefreshes()), "; set in 300 frames: refreshes ", watch.refreshes)
+        .append(", time ", watch.times, ", step ", watch.steps);
+    log(text);
+}
+
 /* The step goes first and comes back last, so that no frame is too long for it. */
 void raise(uint32_t time, float step) {
     if (!isOurs(step)) {
         stepBefore = step;
+        watch.steps++;
         if (!memory::write<float>(menu::addresses::shortestStep.get(), ourStep)) {
             return;
         }
@@ -52,10 +111,15 @@ void raise(uint32_t time, float step) {
     if (time != ourTime) {
         timeBefore = time;
         memory::write<uint32_t>(menu::addresses::frameTime.get(), ourTime);
+        watch.times++;
     }
+    halveRefreshes();
+    report();
 }
 
 void giveBack(uint32_t time, float step) {
+    watch = {};
+    giveBackRefreshes(isOurs(step));
     if (!isOurs(step)) {
         return;
     }
@@ -98,6 +162,8 @@ const Feature frameRateFeature = {
         [] {
             timeBefore = usualTime;
             stepBefore = usualStep;
+            refreshesBefore = 0;
+            watch = {};
         },
     .background = update,
 };

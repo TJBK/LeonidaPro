@@ -1,6 +1,7 @@
 #include "world/world.hpp"
 
 #include "common/common.hpp"
+#include "world/density.hpp"
 #include "world/snow.hpp"
 
 using namespace ol;
@@ -81,6 +82,12 @@ constexpr Item items[] = {
     Section("Snow"),
     Choice("Snowfall", snowfall, snowfallNames).needs(needs<snowfallNeeds>).about("In any weather and any season."),
     Toggle("Snow on the ground", snowyGround).needs(needs<snowyGroundNeeds>).about("Covers the ground around you."),
+    Section("Streets"),
+    Number("Traffic", trafficPercent, densityRange, "%")
+        .icon(icons::car)
+        .needs(needs<trafficDensityNeeds>)
+        .about("Less than 100% gives the console less to do. It takes a moment until it shows."),
+    Number("People", peoplePercent, densityRange, "%").icon(icons::people).needs(needs<peopleDensityNeeds>),
     Section("Time"),
     Info("Now", writeTime).icon(icons::clock).needs(needs<World::timeNeeds>),
     Action("One hour later", [] { World::addHours(1); }).needs(needs<World::timeNeeds>),

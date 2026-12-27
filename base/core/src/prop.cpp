@@ -1,11 +1,13 @@
 #include "ol/prop.hpp"
 
-#include "core/objects.hpp"
+#include "ol/nearby.hpp"
 #include "core/spawn.hpp"
 #include "ol/entity.hpp"
 #include "ol/game.hpp"
 #include "ol/memory.hpp"
-#include "ol/nearby.hpp"
+#include "ol/log.hpp"
+#include "ol/text.hpp"
+#include "ol/script.hpp"
 
 namespace ol {
 
@@ -89,6 +91,7 @@ class PropSpawner {
             return;
         }
         if (frameNumber() - started_ > waitFrames) {
+            reportFailure();
             finish({});
         } else if (step_ == Step::LoadingModel && isModelLoaded(request_.model)) {
             if (create()) {
@@ -111,6 +114,17 @@ class PropSpawner {
         step_ = Step::Idle;
         rememberMade(prop);
         ready_(prop);
+    }
+
+    void reportFailure() const {
+        char text[96];
+        TextWriter out(text);
+        out.append(step_ == Step::LoadingModel ? "object: its model did not load: " : "object: made, but not found: ");
+        for (int32_t shift = 60; shift >= 0; shift -= 4) {
+            const char digit[] = {"0123456789abcdef"[(request_.model >> shift) & 0xfU], '\0'};
+            out.append(digit);
+        }
+        log(text);
     }
 
     /* Whether an object has the model and place of the request. */
@@ -167,6 +181,7 @@ bool PropSpawner::create() {
     if (!make || !nextNumber || !queue || isQueueFull(queue)) {
         return false;
     }
+    const ScriptScope script; /* the game may drop an object that is no script's */
     rememberAlike();
     const Vec3 &position = request_.position;
     const Vec3 ahead = request_.forward;
@@ -191,7 +206,11 @@ bool PropSpawner::create() {
     };
     nextNumber(&options.number);
     __builtin_memset(result, 0, sizeof result);
-    return make(queue, &options, nullptr, options.extras, result, {}) >= 0;
+    const int32_t answer = make(queue, &options, nullptr, options.extras, result, {});
+    char text[80];
+    TextWriter(text).append("object: asked for by script ", static_cast<int32_t>(options.number), ", answer ", answer);
+    log(text);
+    return answer >= 0;
 }
 
 PropSpawner spawner;

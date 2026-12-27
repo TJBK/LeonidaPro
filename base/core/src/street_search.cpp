@@ -25,6 +25,7 @@ void StreetSearch::start(const Vec3 &middle, float height, float from, float cle
                          bool isSmall) {
     isSmall_ = isSmall;
     isFar_ = false;
+    isArt_ = false;
     isOnFloor_ = isOnFloor;
     from_ = from;
     clearance_ = clearance;
@@ -36,6 +37,13 @@ void StreetSearch::start(const Vec3 &middle, float height, float from, float cle
     step_ = 0;
     known_ = 0;
     street_ = 0.0F;
+}
+
+void StreetSearch::startArt(float height) {
+    constexpr float least = 0.6F; /* over the floor, or the ground itself is in the way */
+    isArt_ = true;
+    artRound_ = 0;
+    artHeight_ = height > middle_.z + least ? height : middle_.z + least;
 }
 
 Vec3 StreetSearch::placeOf(const Vec3 &middle, int32_t line, int32_t step) {
@@ -162,6 +170,63 @@ StreetSearch::State StreetSearch::findView() {
     return State::Looking;
 }
 
+/* From there, nothing is in the way up to this far from the thing. */
+bool StreetSearch::showsArt(int32_t line, int32_t step, float tolerance) const {
+    constexpr float sameHeight = 2.5F;
+    const Sample &sample = samples_[line][step];
+    const Sample &next = samples_[line][step + 1];
+    if (!sample.isKnown || !next.isKnown || sample.height <= dry || __builtin_fabsf(next.height - sample.height) > flat ||
+        __builtin_fabsf(sample.height - middle_.z) > sameHeight) {
+        return false;
+    }
+    Vec3 eye = placeOf(middle_, line, step);
+    eye.z = sample.height + 1.0F + eyes;
+    const Vec3 art = {.x = middle_.x, .y = middle_.y, .z = artHeight_};
+    RayEnd end;
+    if (!castRay(eye, art, RayKind::World, Player::current(), end)) {
+        return true; /* not known, so do not insist */
+    }
+    return !end.hit || end.position.distance(art) < tolerance;
+}
+
+/* One distance per frame. The thing is seen from all the lines in front of its wall, so the middle one of them faces
+ * it. A thin wall can look like the thing from behind, so first only what is seen clearly counts. */
+StreetSearch::State StreetSearch::findArtView() {
+    constexpr int32_t distances[] = {1, 0, 2};
+    constexpr int32_t each = sizeof distances / sizeof distances[0];
+    constexpr float tolerances[] = {0.35F, 1.0F};
+    constexpr int32_t rounds = each * static_cast<int32_t>(sizeof tolerances / sizeof tolerances[0]);
+    if (artRound_ >= rounds) {
+        isArt_ = false; /* something big, or behind a fence: any view of it will do */
+        return State::Looking;
+    }
+    const int32_t step = distances[artRound_ % each];
+    const float tolerance = tolerances[artRound_ / each];
+    artRound_++;
+    bool isSeen[lines];
+    for (int32_t line = 0; line < lines; line++) {
+        isSeen[line] = showsArt(line, step, tolerance);
+    }
+    int32_t longest = 0;
+    int32_t best = 0;
+    for (int32_t first = 0; first < lines; first++) {
+        int32_t length = 0;
+        while (length < lines && isSeen[(first + length) % lines]) {
+            length++;
+        }
+        if (length > longest) {
+            longest = length;
+            best = length == lines ? 0 : (first + ((length - 1) / 2)) % lines;
+        }
+    }
+    if (longest == 0) {
+        return State::Looking;
+    }
+    spot_ = placeOf(middle_, best, step);
+    spot_.z = samples_[best][step].height;
+    return State::Beside;
+}
+
 /* On a tiny island hardly anything is dry, so the highest ground around the thing has to do. */
 StreetSearch::State StreetSearch::findShallowView(int32_t round) {
     constexpr int32_t distances[] = {1, 2, 0};
@@ -209,6 +274,9 @@ StreetSearch::State StreetSearch::findNear() {
 }
 
 StreetSearch::State StreetSearch::finish() {
+    if (isArt_) {
+        return findArtView();
+    }
     if (isFar_) {
         return findNear();
     }

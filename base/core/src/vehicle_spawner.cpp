@@ -1,8 +1,7 @@
-#include "core/objects.hpp"
+#include "ol/nearby.hpp"
 #include "core/spawn.hpp"
 #include "ol/angle.hpp"
 #include "ol/game.hpp"
-#include "ol/nearby.hpp"
 #include "ol/vehicle.hpp"
 
 namespace ol {

@@ -12,49 +12,28 @@ int32_t height;    /* metres */
 int32_t distance;  /* metres */
 int32_t turnSpeed; /* degrees per second */
 
-/* A camera of the game's scripts, which shows the world instead of the normal one. */
-class ScriptCamera {
-  public:
-    /* Returns false when the game has none left. */
-    bool create() {
-        constexpr uint32_t scripted = 0x19286a9;
-        if (!menu::natives::cameraCreate.isKnown()) {
-            return false;
-        }
-        number_ = menu::natives::cameraCreate.call<int32_t>(scripted, 0);
-        return true;
-    }
+/* The camera level, looking up by `pitch` and turned by `yaw`. */
+CameraPose turned(const Vec3 &position, float pitch, float yaw) {
+    return {
+        .right = {.x = cos(yaw), .y = sin(yaw)},
+        .forward = {.x = -sin(yaw) * cos(pitch), .y = cos(yaw) * cos(pitch), .z = sin(pitch)},
+        .up = {.x = sin(yaw) * sin(pitch), .y = -cos(yaw) * sin(pitch), .z = cos(pitch)},
+        .position = position,
+    };
+}
 
-    void show() const {
-        menu::natives::cameraActivate.call(number_, true);
-        render(true);
-    }
-
-    void destroy() const {
-        render(false);
-        menu::natives::cameraDestroy.call(number_, 1);
-    }
-
-    void setPosition(const Vec3 &position) const { menu::natives::cameraSetPosition.call(number_, position, 0); }
-
-    void setRotation(float pitch, float yaw) const {
-        constexpr int32_t turnOrder = 2;
-        menu::natives::cameraSetRotation.call(number_, Vec3{.x = pitch, .z = yaw}, turnOrder, 0);
-    }
-
-    /* These follow the player by themselves. */
-    void attachAbove(const Player &player, float above) const {
-        menu::natives::cameraAttach.call(number_, player, Vec3{.z = above}, false);
-    }
-    void lookAt(const Player &player, float above) const {
-        menu::natives::cameraLookAt.call(number_, player, Vec3{.z = above}, true);
-    }
-
-  private:
-    static void render(bool on) { menu::natives::cameraRender.call(on, 0, 0, true, 0, 0); }
-
-    int32_t number_ = 0;
-};
+/* The same, looking at a place that is not straight above or below. */
+CameraPose lookingAt(const Vec3 &position, const Vec3 &target) {
+    const Vec3 forward = (target - position).normalized();
+    const Vec3 flat = forward.horizontal().normalized();
+    const float level = forward.dot(flat);
+    return {
+        .right = {.x = flat.y, .y = -flat.x},
+        .forward = forward,
+        .up = {.x = -flat.x * forward.z, .y = -flat.y * forward.z, .z = level},
+        .position = position,
+    };
+}
 
 /* Between -1 and 1. */
 float tilt(int32_t stick) {
@@ -71,57 +50,62 @@ class ViewChanger {
     void update(View wanted) {
         if (wanted != shown_) {
             close();
-            open(wanted);
+            if (wanted != View::None) {
+                open(wanted);
+            }
         }
-        if (shown_ != View::None) {
-            stayAwake();
+        if (shown_ == View::None) {
+            return;
         }
+        stayAwake();
         if (shown_ == View::Free) {
             fly();
+        } else if (shown_ == View::TopDown) {
+            hover();
         } else if (shown_ == View::Orbit) {
             circle();
         } else if (shown_ == View::Wardrobe) {
             admire();
         }
-    }
-
-    void changeHeight() const {
-        if (shown_ == View::TopDown) {
-            camera_.attachAbove(Player::current(), static_cast<float>(height));
+        if (shown_ != View::None) {
+            checkPicture();
         }
     }
 
   private:
     /* It starts where the normal camera is. */
     void open(View wanted) {
-        constexpr float down = -89.0F * degree;
-        constexpr float lookHeight = 0.5F; /* metres above the middle of the player */
-        if (wanted == View::None) {
-            return;
-        }
         const Player player = Player::current();
         const Vec3 forward = cameraForward();
         place_ = cameraPosition();
         pitch_ = 0.0F;
         yaw_ = headingOf(forward.x, forward.y);
-        if (!camera_.create()) {
-            return;
-        }
         shown_ = wanted;
-        camera_.setPosition(place_);
-        if (wanted == View::TopDown) {
-            camera_.attachAbove(player, static_cast<float>(height));
-            camera_.setRotation(down, 0.0F);
-        } else if (wanted == View::Orbit) {
-            camera_.lookAt(player, lookHeight);
-        } else if (wanted == View::Wardrobe) {
+        frames_ = 0;
+        if (wanted == View::Wardrobe) {
             yaw_ = freeSideOf(player);
             zoom_ = 0.0F;
-            freeze(player);
-        } else {
+        }
+        if (wanted == View::Wardrobe || wanted == View::Free) {
             freeze(player);
         }
-        camera_.show();
+    }
+
+    /* The game may be showing another camera than the one that this changes. */
+    void checkPicture() {
+        constexpr int32_t enough = 90;
+        if (frames_ > enough || ++frames_ != enough) {
+            return;
+        }
+        const uint32_t shown = posesShown();
+        char text[96];
+        TextWriter(text).append("camera: view ", static_cast<int32_t>(shown_), " was drawn ", shown, " times in ", enough);
+        log(text);
+        if (shown == 0) {
+            close();
+            stopViews();
+            showHelp("The game does not use its normal camera right now. Try again on foot.");
+        }
     }
 
     /* The game shows its own idle camera when nobody touches the controller for half a minute. */
@@ -144,7 +128,7 @@ class ViewChanger {
         if (shown_ == View::None) {
             return;
         }
-        camera_.destroy();
+        endPose();
         natives::focusClear.call();
         if (frozen_.handle()) {
             frozen_.setFrozen(false);
@@ -163,15 +147,13 @@ class ViewChanger {
         yaw_ = withinTurn(yaw_ - (tilt(input.rightStick.x) * turn));
         pitch_ = clamp(pitch_ - (tilt(input.rightStick.y) * turn), -steepest, steepest);
 
-        const Vec3 forward = {.x = -sin(yaw_) * cos(pitch_), .y = cos(yaw_) * cos(pitch_), .z = sin(pitch_)};
-        const Vec3 right = {.x = cos(yaw_), .y = sin(yaw_)};
-        Vec3 direction = (forward * -tilt(input.leftStick.y)) + (right * tilt(input.leftStick.x));
+        const CameraPose now = turned(place_, pitch_, yaw_);
+        Vec3 direction = (now.forward * -tilt(input.leftStick.y)) + (now.right * tilt(input.leftStick.x));
         direction.z += input.isHeld(buttons::r1) ? 1.0F : 0.0F;
         direction.z -= input.isHeld(buttons::l1) ? 1.0F : 0.0F;
         place_ += direction * (speed * (input.isHeld(buttons::l3) ? fast : 1.0F) * frameSeconds());
 
-        camera_.setPosition(place_);
-        camera_.setRotation(pitch_, yaw_);
+        showPose(turned(place_, pitch_, yaw_));
         /* The world is only loaded around the point the game thinks the player looks from. */
         natives::sceneFocus.call(place_, Vec3{});
         if (input.isPressed(buttons::square)) {
@@ -181,12 +163,21 @@ class ViewChanger {
         }
     }
 
+    /* North is up. */
+    static void hover() {
+        constexpr float down = -89.0F * degree;
+        const Vec3 above = {.z = static_cast<float>(height)};
+        showPose(turned(Player::current().position() + above, down, 0.0F));
+    }
+
     void circle() {
-        constexpr float above = 1.0F; /* metres above the middle of the player */
+        constexpr float above = 1.0F;      /* metres above the middle of the player */
+        constexpr float lookHeight = 0.5F; /* the same */
         const auto radius = static_cast<float>(distance);
         yaw_ = withinTurn(yaw_ + (static_cast<float>(turnSpeed) * degree * frameSeconds()));
         const Vec3 offset = {.x = cos(yaw_) * radius, .y = sin(yaw_) * radius, .z = above};
-        camera_.setPosition(Player::current().position() + offset);
+        const Vec3 middle = Player::current().position();
+        showPose(lookingAt(middle + offset, middle + Vec3{.z = lookHeight}));
     }
 
     /* Metres from the middle of the player to a camera on this side, before something is in the way. */
@@ -229,18 +220,18 @@ class ViewChanger {
         const float wanted = farthest + ((nearest - farthest) * zoom_);
         const float radius = clamp(roomBehindCamera(player, yaw_), nearest, wanted);
         const float height = faceHeight * zoom_;
-        camera_.setPosition(player.position() + (sideOf(yaw_) * radius) + Vec3{.z = height});
-        camera_.lookAt(player, height);
+        const Vec3 target = player.position() + Vec3{.z = height};
+        showPose(lookingAt(target + (sideOf(yaw_) * radius), target));
     }
 
     static constexpr float farthest = 2.6F; /* metres from the player in the wardrobe */
     static constexpr float nearest = 0.7F;
 
-    ScriptCamera camera_;
     Vec3 place_;
     float pitch_ = 0.0F;
     float yaw_ = 0.0F;
     float zoom_ = 0.0F; /* 0 to 1 */
+    int32_t frames_ = 0; /* since it opened */
     Player frozen_;
     View shown_ = View::None;
 };
@@ -284,30 +275,27 @@ void chooseView(const Item &item) {
     }
 }
 
-constexpr auto cameraNeeds =
-    listOf<menu::natives::cameraCreate, menu::natives::cameraDestroy, menu::natives::cameraRender,
-           menu::natives::cameraActivate, menu::natives::cameraSetPosition, natives::cameraPosition,
-           addresses::cameraForward>;
+constexpr auto cameraNeeds = listOf<cameraHookNeeds, natives::cameraPosition, addresses::cameraForward>;
 
 constexpr Item items[] = {
     Toggle("Free cam (Square: land there)", freeCam)
         .onChange(chooseView)
-        .needs(needs<cameraNeeds, menu::natives::cameraSetRotation, natives::sceneFocus, Player::teleportNeeds>)
+        .needs(needs<cameraNeeds, natives::sceneFocus, Player::teleportNeeds>)
         .about("Left stick moves, right stick turns, R1 up, L1 down, L3 fast; you stay"),
     Toggle("Top-down cam", topDown)
         .onChange(chooseView)
-        .needs(needs<cameraNeeds, menu::natives::cameraSetRotation, menu::natives::cameraAttach>)
+        .needs(needs<cameraNeeds>)
         .about("Looks at you from straight above"),
-    Number("Top-down height (m)", height, heightRange).onChange([] { views.changeHeight(); }),
+    Number("Top-down height (m)", height, heightRange),
     Toggle("Orbit cam (360)", orbit)
         .onChange(chooseView)
-        .needs(needs<cameraNeeds, menu::natives::cameraLookAt>)
+        .needs(needs<cameraNeeds>)
         .about("The camera circles around you"),
     Number("Orbit distance (m)", distance, distanceRange),
     Number("Orbit speed (deg/s)", turnSpeed, speedRange).about("Less than 0 turns the other way"),
     Toggle("Look at yourself (right stick)", wardrobeCam)
         .onChange(chooseView)
-        .needs(needs<cameraNeeds, menu::natives::cameraLookAt, rayNeeds>)
+        .needs(needs<cameraNeeds, rayNeeds>)
         .about("Shows you from the front. The stick turns the camera and zooms in."),
 };
 

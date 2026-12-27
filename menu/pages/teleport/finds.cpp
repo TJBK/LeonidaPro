@@ -71,6 +71,95 @@ uint32_t recordOf(const CatalogEntry &entry) {
     return 0;
 }
 
+/* Goes through the whole table again and again, a part in each frame. */
+class Watch {
+  public:
+    void update(void (*found)(uint32_t record)) {
+        constexpr uint32_t bucketsEach = 64;
+        constexpr int32_t mostAtOnce = 3; /* more come with a save */
+        const Table all = table();
+        if (all.count == 0 || all.buckets != buckets_ || all.count != count_) {
+            restart(all);
+            return;
+        }
+        for (uint32_t i = 0; i < bucketsEach && bucket_ < all.count; i++) {
+            visitBucket(all, bucket_++, [&](const Node &node) {
+                if (isFound(node)) {
+                    see(node.record);
+                }
+                return false;
+            });
+        }
+        if (bucket_ < all.count) {
+            return;
+        }
+        const bool isPlayed = isReady_ && fresh_ <= mostAtOnce;
+        const int32_t fresh = fresh_;
+        uint32_t records[mostAtOnce] = {};
+        for (int32_t i = 0; i < mostAtOnce; i++) {
+            records[i] = freshRecords_[i];
+        }
+        if (isReady_ && seen_ != known_) { /* something is not found any more: another save */
+            restart(all);
+            return;
+        }
+        known_ += fresh_;
+        isReady_ = true;
+        bucket_ = 0;
+        seen_ = fresh_ = 0;
+        for (int32_t i = 0; isPlayed && i < fresh; i++) {
+            found(records[i]);
+        }
+    }
+
+    void restart(const Table &all) {
+        buckets_ = all.buckets;
+        count_ = all.count;
+        bucket_ = 0;
+        known_ = seen_ = fresh_ = 0;
+        isReady_ = false;
+        for (uint32_t &record : records_) {
+            record = 0;
+        }
+    }
+
+  private:
+    static constexpr uint32_t places = 4096;
+
+    void see(uint32_t record) {
+        for (uint32_t i = 0; i < places; i++) {
+            uint32_t &place = records_[(record + i) % places];
+            if (place == record) {
+                seen_++;
+                return;
+            }
+            if (place == 0) {
+                constexpr int32_t mostKnown = 3000; /* the game has 1642 */
+                if (known_ + fresh_ < mostKnown) {
+                    place = record;
+                    if (fresh_ < static_cast<int32_t>(sizeof freshRecords_ / sizeof freshRecords_[0])) {
+                        freshRecords_[fresh_] = record;
+                    }
+                    fresh_++;
+                }
+                return;
+            }
+        }
+    }
+
+    uintptr_t buckets_ = 0;
+    uint32_t count_ = 0;
+    uint32_t bucket_ = 0;
+    int32_t known_ = 0;
+    int32_t seen_ = 0; /* of the known ones, in this round */
+    int32_t fresh_ = 0;
+    bool isReady_ = false;
+    uint32_t freshRecords_[3] = {};
+    uint32_t records_[places] = {};
+};
+
+constinit Watch watch;
+
 /* False when the game has none. */
 bool findNode(const CatalogEntry &entry, Node &found) {
     const uint32_t record = recordOf(entry);
@@ -110,11 +199,17 @@ FindCount countFinds() {
     return count;
 }
 
+void watchFinds(void (*found)(uint32_t record)) {
+    watch.update(found);
+}
+
+void resetFindWatch() {
+    watch.restart({});
+}
+
 Unlock unlockFind(const CatalogEntry &entry, bool showsMessage) {
-    using IsHidden = bool(uintptr_t state);
     using Mark = void(uintptr_t state, uint32_t amount, uint32_t showsMessage);
-    constexpr uintptr_t hiddenAt = 2 * sizeof(uintptr_t); /* in its class's table of functions */
-    constexpr uintptr_t markAt = 16 * sizeof(uintptr_t);
+    constexpr uintptr_t markAt = 16 * sizeof(uintptr_t); /* in its class's table of functions */
     constexpr uintptr_t statusAt = 0x20;
     constexpr uint8_t foundBit = 1;
     Node node = {};
@@ -132,12 +227,12 @@ Unlock unlockFind(const CatalogEntry &entry, bool showsMessage) {
     }
     /* Only a function that is known to be the right one is called. */
     const uintptr_t functions = memory::readPointer(node.state);
-    const uintptr_t mark = functions != 0 ? memory::readPointer(functions + markAt) : 0;
-    if (mark == 0 || (mark != menu::addresses::findMark.get() && mark != menu::addresses::findMarkCounted.get())) {
+    const auto mark = functions != 0 ? memory::read<uintptr_t>(functions + markAt) : 0; /* readPointer takes no code */
+    if (mark == 0) {
         return Unlock::Failed;
     }
-    if (reinterpret_cast<IsHidden *>(memory::readPointer(functions + hiddenAt))(node.state)) {
-        return Unlock::Hidden;
+    if (mark != menu::addresses::findMark.get() && mark != menu::addresses::findMarkCounted.get()) {
+        return Unlock::Skipped;
     }
     reinterpret_cast<Mark *>(mark)(node.state, 1, showsMessage ? 1 : 0);
     return (memory::read<uint8_t>(node.state + statusAt) & foundBit) != 0 ? Unlock::Done : Unlock::Failed;

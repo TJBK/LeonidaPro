@@ -45,7 +45,10 @@ class Teleport {
         origin_ = moved_.position();
         target_ = target;
         isSmall_ = arrival == Arrival::NearView;
-        arrival_ = isSmall_ ? Arrival::View : arrival;
+        isArt_ = arrival == Arrival::ArtView;
+        artHeight_ = target.z;
+        target_.z += isArt_ ? aboveGround : 0.0F;
+        arrival_ = isSmall_ ? Arrival::View : isArt_ ? Arrival::ViewOnFloor : arrival;
         floor_ = floor;
         isUnderRoof_ = false;
         started_ = frameNumber();
@@ -116,6 +119,9 @@ class Teleport {
                 constexpr float toAWall = 3.0F;
                 surface_ = height;
                 street_.start(target_, height, from(), toAWall, arrival_ == Arrival::View, isUnderRoof_, isSmall_);
+                if (isArt_ && isUnderRoof_) {
+                    street_.startArt(artHeight_);
+                }
                 search_ = Search::Looking;
                 searches_++;
             }
@@ -337,6 +343,8 @@ class Teleport {
     uint32_t searchStarted_ = 0;
     int32_t searches_ = 0;
     bool isSmall_ = false;
+    bool isArt_ = false;
+    float artHeight_ = 0.0F;
     bool isBeside_ = false; /* next to the middle and not in it */
     Vec3 middle_;
     Floor floor_ = Floor::Street;

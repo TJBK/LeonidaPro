@@ -10,10 +10,21 @@
 namespace ol {
 
 /* The hash of something that is not a weapon. */
-enum class ItemId : uint32_t { None = 0, Parachute = 0x2874ce7 };
+enum class ItemId : uint32_t { None = 0, Parachute = 0x2874ce7, StashBag = 0x8c703474 };
 
 /* What it looks like as an object in the world, or 0 when it has no model. Needs addresses::itemCatalog. */
 uint64_t modelOf(ItemId item);
+
+/* Drugs and jewelry only have a place inside a stash bag. Needs addresses::itemCatalog. */
+bool goesInBag(ItemId item);
+
+/* The stash bags of Lucia and Jason, also those in trunks and homes. */
+struct StashBags {
+    int32_t all = 0;
+    int32_t worn = 0;  /* on the back of this one */
+    uint32_t slot = 0; /* where the last one of them is */
+    bool isStuck = false; /* whether one is in the wrong place that version 1.28 used */
+};
 
 /* What the game keeps about it. */
 struct InventoryData;
@@ -45,6 +56,21 @@ class Inventory {
 
     /* Returns false when the game refuses it, as when there is no room. */
     bool giveItem(ItemId item, int32_t amount = 1) const;
+
+    /* Of any look, also one that they do not wear. */
+    [[nodiscard]] bool hasStashBag() const;
+
+    /* An empty one, on the back; with giveItem it would land in a trunk. It arrives some frames later. Returns false when
+     * there is one on the back, or the game refuses. */
+    [[nodiscard]] bool giveStashBag() const;
+
+    [[nodiscard]] StashBags stashBags() const;
+
+    /* The id of the bag on their back as scripts have it, or nothing. */
+    [[nodiscard]] Handle wornBag() const;
+
+    /* Some frames later it is gone. Returns false when there is none, it has something in it, or the game refuses. */
+    [[nodiscard]] bool removeStuckBag() const;
 
     /* nullptr when they have none. */
     [[nodiscard]] InventoryData *data() const;

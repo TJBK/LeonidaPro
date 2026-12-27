@@ -2,7 +2,6 @@
 #include "fake_wardrobe.hpp"
 #include "game.hpp"
 #include "recorded.hpp"
-#include "items/item_pickups.hpp"
 #include "items/items.hpp"
 #include "teleport/finds.hpp"
 #include "teleport/place_list.hpp"
@@ -10,6 +9,7 @@
 #include "ol/ol.hpp"
 
 #include <cstring>
+#include <vector>
 #include <set>
 #include <string>
 
@@ -109,7 +109,8 @@ TEST(marksWhatWasFound) {
     fillFinds();
     test::openMenu();
     CHECK(test::choose("Teleport"));
-    CHECK(test::choose("Mark what I have found"));
+    CHECK(test::choose("Check marks"));
+    CHECK(test::choose("Update the check marks"));
     test::frames(2);
     CHECK(test::game.help.find("The game counts 2 of 4 finds.") != std::string::npos);
 }
@@ -121,16 +122,14 @@ TEST(staysOnTheFeet) {
     SetFlag::use();
     CanFall::use();
     test::frames(3);
-    CHECK(SetFlag::count > 0);
-    CHECK_EQUAL(SetFlag::args[2].i, 0x419);
-    CHECK_EQUAL(SetFlag::args[3].u, 1);
+    CHECK(CanFall::count > 0);
     CHECK_EQUAL(CanFall::args[2].u, 0);
     test::openMenu();
     CHECK(test::choose("Player"));
     CHECK(test::choose("No ragdoll"));
     test::frames(3);
-    CHECK_EQUAL(SetFlag::args[3].u, 0);
     CHECK_EQUAL(CanFall::args[2].u, 1);
+    CHECK_EQUAL(SetFlag::count, 0); /* it takes the focus away */
 }
 
 TEST(everyItemIsListedOnce) {
@@ -182,7 +181,6 @@ namespace {
 int32_t marks;
 uint32_t lastAmount;
 uint32_t lastShown;
-bool isHiddenNow;
 bool isStubborn;
 
 void mark(uint8_t *state, uint32_t amount, uint32_t shows) {
@@ -200,8 +198,10 @@ void strange(uint8_t * /*state*/, uint32_t /*amount*/, uint32_t /*shows*/) {
     marks += 1000;
 }
 
-bool isHidden(const uint8_t * /*state*/) {
-    return isHiddenNow;
+/* The game asks with a second argument, so the menu must not call this. */
+bool isOfKind(const uint8_t * /*state*/, uint32_t /*kind*/) {
+    marks += 1000;
+    return true;
 }
 
 uintptr_t functionsOf[21];
@@ -209,8 +209,8 @@ uintptr_t functionsOf[21];
 void fillForUnlock(void (*markFunction)(uint8_t *, uint32_t, uint32_t)) {
     fillFinds();
     marks = 0;
-    isHiddenNow = isStubborn = false;
-    functionsOf[2] = reinterpret_cast<uintptr_t>(isHidden);
+    isStubborn = false;
+    functionsOf[2] = reinterpret_cast<uintptr_t>(isOfKind);
     functionsOf[16] = reinterpret_cast<uintptr_t>(markFunction);
     const uintptr_t *const functions = functionsOf;
     for (auto &state : data.states) {
@@ -227,6 +227,12 @@ TEST(theGameItselfMarksAFind) {
     CHECK(unlockFind(*entryOf(1), true) == Unlock::Failed); /* a game without the addresses */
     for (auto *function : {mark, markCounted}) {
         fillForUnlock(function);
+        /* On the console these are in the game's code, which cannot be read. */
+        const auto one = reinterpret_cast<uintptr_t>(mark);
+        const auto other = reinterpret_cast<uintptr_t>(markCounted);
+        test::game.host.imageBase = one < other ? one : other;
+        test::put(addresses::codeEnd, reinterpret_cast<const uint8_t *>((one < other ? other : one) + 1));
+        CHECK(memory::readPointer(reinterpret_cast<uintptr_t>(&functionsOf[16])) == 0);
         CHECK(unlockFind(*entryOf(1), true) == Unlock::Done);
         CHECK_EQUAL(marks, 1);
         CHECK_EQUAL(lastAmount, 1U);
@@ -238,13 +244,14 @@ TEST(theGameItselfMarksAFind) {
         CHECK_EQUAL(marks, 1);
         CHECK(unlockFind(*entryOf(3), false) == Unlock::Done);
         CHECK_EQUAL(lastShown, 0U);
+        test::put(addresses::codeEnd, static_cast<const uint8_t *>(nullptr));
     }
 }
 
 TEST(neverCallsAFunctionItDoesNotKnow) {
     test::start("");
     fillForUnlock(strange);
-    CHECK(unlockFind(*entryOf(1), true) == Unlock::Failed);
+    CHECK(unlockFind(*entryOf(1), true) == Unlock::Skipped);
     CHECK_EQUAL(marks, 0);
     fillForUnlock(mark);
     std::memset(data.states[1], 0, 8);
@@ -252,13 +259,9 @@ TEST(neverCallsAFunctionItDoesNotKnow) {
     CHECK_EQUAL(marks, 0);
 }
 
-TEST(leavesHiddenFindsAloneAndSeesWhenItFailed) {
+TEST(seesWhenItFailed) {
     test::start("");
     fillForUnlock(mark);
-    isHiddenNow = true;
-    CHECK(unlockFind(*entryOf(1), true) == Unlock::Hidden);
-    CHECK_EQUAL(marks, 0);
-    isHiddenNow = false;
     isStubborn = true;
     CHECK(unlockFind(*entryOf(1), true) == Unlock::Failed);
 }
@@ -267,8 +270,7 @@ TEST(unlocksOneAndThenEverything) {
     test::start("unlock_shows_each=0");
     fillForUnlock(mark);
     test::openMenu();
-    CHECK(test::choose("Teleport"));
-    CHECK(test::choose("Unlock what can be found (test)"));
+    CHECK(test::choose("Unlock collectibles"));
     CHECK(test::choose("Unlock the next one"));
     const int32_t first = marks;
     CHECK(first <= 1);
@@ -290,8 +292,7 @@ TEST(stopsAtTheFirstThatFails) {
     fillForUnlock(mark);
     isStubborn = true;
     test::openMenu();
-    CHECK(test::choose("Teleport"));
-    CHECK(test::choose("Unlock what can be found (test)"));
+    CHECK(test::choose("Unlock collectibles"));
     CHECK(test::choose("Unlock every list"));
     CHECK(test::choose("Unlock every list"));
     test::frames(200);
@@ -299,53 +300,67 @@ TEST(stopsAtTheFirstThatFails) {
     CHECK(test::game.help.find("did not accept") != std::string::npos);
 }
 
-/* --- Pickups ----------------------------------------------------------------------------------- */
+namespace {
 
-TEST(putsAnItemOnTheGround) {
-    using Create = test::Recorded<menu::natives::pickupCreate>;
-    using Loaded = test::Recorded<natives::modelLoaded>;
-    using Request = test::Recorded<natives::modelRequest>;
-    using Release = test::Recorded<natives::modelRelease>;
-    const ItemPickup &pickup = itemPickups[0];
-    test::start("");
-    Create::use();
-    Loaded::use();
-    Request::use();
-    Release::use();
-    pickupWay = 0;
-    dropItem(pickup.item);
-    test::frames(20);
-    CHECK_EQUAL(Create::count, 0); /* not before the model is there */
-    Loaded::result = 1;
-    test::frames(10);
-    CHECK_EQUAL(Create::count, 1);
-    CHECK_EQUAL(Release::count, 1);
-    CHECK_EQUAL(static_cast<uint32_t>(Create::args[0].u), pickup.pickup);
-    CHECK_EQUAL(Create::args[4].i, 1);
-    CHECK_EQUAL(Create::args[6].u, pickup.model);
-    CHECK_EQUAL(static_cast<uint32_t>(Create::args[7].u), 0U);
-    CHECK_EQUAL(static_cast<uint32_t>(Create::args[11].u), 0U);
-    for (const int32_t way : {1, 2}) {
-        pickupWay = way;
-        dropItem(pickup.item);
-        test::frames(10);
-        CHECK_EQUAL(static_cast<uint32_t>(Create::args[way == 1 ? 11 : 7].u), pickup.item);
-        CHECK_EQUAL(static_cast<uint32_t>(Create::args[way == 1 ? 7 : 11].u), 0U);
+std::vector<uint32_t> seenFinds;
+
+void watch(int32_t frames) {
+    for (int32_t i = 0; i < frames; i++) {
+        watchFinds([](uint32_t record) { seenFinds.push_back(record); });
     }
-    pickupWay = 0;
-    dropItem(12345);
-    test::frames(10);
-    CHECK_EQUAL(Create::count, 3);
 }
 
-TEST(givesUpWhenTheModelNeverLoads) {
-    using Create = test::Recorded<menu::natives::pickupCreate>;
-    using Loaded = test::Recorded<natives::modelLoaded>;
+} // namespace
+
+TEST(noticesWhatIsFoundWhilePlaying) {
     test::start("");
-    Create::use();
-    Loaded::use();
-    dropItem(itemPickups[0].item);
-    test::frames(400);
-    CHECK_EQUAL(Create::count, 0);
-    CHECK_EQUAL(test::game.help, "The game could not load it. Try again.");
+    seenFinds.clear();
+    resetFindWatch();
+    fillFinds();
+    constexpr int32_t round = (static_cast<int32_t>(bucketCount) / 64) + 2;
+    watch(3 * round);
+    CHECK_EQUAL(seenFinds.size(), 0U); /* found before */
+    data.states[1][0x20] = 5;
+    watch(3 * round);
+    CHECK_EQUAL(seenFinds.size(), 1U);
+    CHECK(!seenFinds.empty() && seenFinds[0] == allFinds[1].record);
+    data.states[0][0x20] = 0; /* another save, which has one that this one did not have */
+    data.states[3][0x20] = 5;
+    watch(3 * round);
+    CHECK_EQUAL(seenFinds.size(), 1U);
+    data.states[0][0x20] = 5;
+    watch(3 * round);
+    CHECK_EQUAL(seenFinds.size(), 2U);
+    data.managerAt = nullptr;
+    watch(5);
+    CHECK_EQUAL(seenFinds.size(), 2U);
+}
+
+/* As many as the game keeps records of, at least. */
+TEST(theListsOfCollectiblesAreComplete) {
+    constexpr struct {
+        const char *name;
+        int32_t fewest;
+    } lists[] = {{"Landmarks", 31},       {"Curiosities", 35},   {"Sculptures and Statues", 23}, {"Street Art", 112},
+                 {"No Flusher Tags", 15}, {"Gold Doubloons", 99}, {"Cocaine Flamingos", 125},     {"Meteorites", 312},
+                 {"Luxury Watches", 39},  {"Unique Weapons", 138}, {"Basketball Hoops", 101},     {"Kenton's Treasures", 50},
+                 {"Stunt Jumps", 130},    {"Playlists", 7},       {"Messages in Bottles", 6}};
+    int32_t found = 0;
+    int32_t cards = 0;
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            for (const auto &list : lists) {
+                if (std::strcmp(group.name, list.name) == 0) {
+                    found++;
+                    CHECK(group.entries.size() >= list.fewest);
+                }
+            }
+            cards += std::strcmp(section.name, "Collectible Cards") == 0 ? group.entries.size() : 0;
+            for (const CatalogEntry &entry : group.entries) {
+                CHECK(entry.id < 12'288); /* room for its check mark */
+            }
+        }
+    }
+    CHECK_EQUAL(found, static_cast<int32_t>(sizeof lists / sizeof lists[0]));
+    CHECK(cards >= 484);
 }

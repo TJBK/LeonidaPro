@@ -26,6 +26,10 @@ struct DoorWish {
 };
 
 void setWish(DoorId door, bool decides, bool isLocked) {
+    const ScriptScope script; /* without one this can crash */
+    if (!script) {
+        return;
+    }
     constexpr bool isImportant = true; /* the other kind loses against the locks of missions */
     menu::natives::doorSetLocked.call(door, isImportant, decides, isLocked, !decides);
 }

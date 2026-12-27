@@ -4,9 +4,11 @@
 #include "clothes/clothes.hpp"
 #include "common/common.hpp"
 #include "fitness/fitness.hpp"
+#include "items/ground.hpp"
 #include "items/items.hpp"
 #include "misc/frame_rate.hpp"
 #include "misc/misc.hpp"
+#include "misc/resolution.hpp"
 #include "money/money.hpp"
 #include "people/people.hpp"
 #include "player/player.hpp"
@@ -16,8 +18,11 @@
 #include "teleport/unlock.hpp"
 #include "vehicle/garage.hpp"
 #include "vehicle/vehicle.hpp"
+#include "weapons/drop.hpp"
+#include "weapons/ranges.hpp"
 #include "weapons/recoil.hpp"
 #include "weapons/weapons.hpp"
+#include "world/density.hpp"
 #include "world/secrets.hpp"
 #include "world/snow.hpp"
 #include "world/world.hpp"
@@ -43,6 +48,8 @@ void turnAllOff() {
     moves::stop();
     resetCamera();
     snowfall = 0;
+    trafficPercent = densityRange.max;
+    peoplePercent = densityRange.max;
     showHelp("Everything is off.");
 }
 
@@ -54,6 +61,9 @@ constexpr Item items[] = {
     Submenu("Clothes and looks", clothesPage).icon(icons::hanger),
     Submenu("Vehicles", vehiclePage).icon(icons::car),
     Submenu("Teleport", teleportPage).icon(icons::pin),
+    Submenu("Unlock collectibles", unlockPage)
+        .icon(icons::lock)
+        .about("The game marks them as found, and you stay where you are. Cannot be undone."),
     Submenu("Money", moneyPage).icon(icons::moneyBox),
     Submenu("People", peoplePage).icon(icons::people),
     Submenu("World", worldPage).icon(icons::umbrella),
@@ -71,9 +81,10 @@ constexpr Page mainPage = {.title = "Main Menu", .items = items};
 const Feature *const features[] = {
     &playerFeature, &weaponsFeature, &vehicleFeature, &teleportFeature,   &moneyFeature,
     &peopleFeature, &worldFeature,   &chaosFeature,   &quickWheelFeature, &overlayFeature,
-    &fitnessFeature, &itemsFeature,  &movesFeature,   &secretsFeature,
+    &fitnessFeature, &itemsFeature,  &ground::feature, &dropFeature, &rangesFeature, &movesFeature,   &secretsFeature,
     &unlockFeature, &garageFeature, &radioFeature, &aimbotFeature, &recoilFeature, &snowFeature,
     &cameraFeature, &playerCameraFeature, &crashCameraFeature, &shakeFeature, &frameRateFeature,
+    &resolutionFeature, &densityFeature, &frameLogFeature,
 };
 
 } // namespace

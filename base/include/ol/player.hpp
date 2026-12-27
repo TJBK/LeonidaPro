@@ -23,6 +23,7 @@ enum class Arrival : uint8_t {
     View,    /* like Beside, but always some metres away and with a view of what is there */
     NearView,    /* the same for something small, which has no street of its own */
     ViewOnFloor, /* like View, on the floor at the position, such as in a room */
+    ArtView,     /* like ViewOnFloor, for something at exactly this position on a wall: in front of it */
     Inside,  /* on a floor at the position, below the roof, or else like Beside */
 };
 

@@ -69,7 +69,7 @@ class Unlocker {
         TextWriter out(text);
         out.append(why, " Unlocked: ", done_, ".");
         if (skipped_ > 0) {
-            out.append(" Left out, because the game hides them now: ", skipped_, ".");
+            out.append(" Left out, because the game cannot mark them: ", skipped_, ".");
         }
         showHelp(out.text());
     }
@@ -82,7 +82,9 @@ class Unlocker {
             const List<const CatalogEntry> entries = lists[list_]->entries;
             while (entry_ < entries.size()) {
                 const CatalogEntry &entry = entries[entry_++];
+                const ScriptScope script; /* if there is one; marking also works without */
                 const Unlock result = unlockFind(entry, showsEach);
+                tell(entry, result);
                 if (result == Unlock::Done) {
                     if (++done_ >= most_) {
                         stop("Done.");
@@ -93,12 +95,22 @@ class Unlocker {
                     stop("The game did not accept one, so this stops here.");
                     return;
                 }
-                skipped_ += result == Unlock::Hidden ? 1 : 0;
+                skipped_ += result == Unlock::Skipped ? 1 : 0;
             }
             list_++;
             entry_ = 0;
         }
         stop("Nothing is left here.");
+    }
+
+    /* For the log. Most of a list may be found already, so that is left out. */
+    static void tell(const CatalogEntry &entry, Unlock result) {
+        constexpr const char *results[] = {"done", "already", "skipped", "failed"};
+        if (result != Unlock::Already) {
+            char text[128];
+            TextWriter(text).append("unlock: ", entry.name, ": ", results[static_cast<int32_t>(result)]);
+            log(text);
+        }
     }
 
     static Unlocker unlocker;
@@ -164,12 +176,12 @@ void writeCount(TextWriter &out) {
 constexpr Setting settings[] = {{"unlock_shows_each", showsEach, true}};
 
 constexpr Item items[] = {
-    Section("Test: save your game in another slot first"),
+    Section("Save your game in another slot first"),
     Choice("List", chosenList, listNames),
     Info("Found", writeCount).needs(needs<menu::addresses::discoverables>),
     Action("Unlock the next one", unlockNext)
         .icon(icons::lock)
-        .about("Start with this. The game should show its own message.")
+        .about("Only the next one in this list. The game shows its own message.")
         .needs(needs<unlockNeeds>),
     Action("Unlock this whole list", unlockList)
         .about("One after the other. Press again to stop. May give trophies.")
@@ -192,7 +204,7 @@ const Feature unlockFeature = {
 };
 
 const Page unlockPage = {
-    .title = "Unlock what can be found",
+    .title = "Unlock collectibles",
     .items = items,
     .opened = [](const Page & /*page*/) { readLists(); },
     .hasFixedRows = true,

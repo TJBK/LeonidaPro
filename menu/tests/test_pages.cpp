@@ -179,6 +179,7 @@ TEST(bookmarksAreKept) {
     startWith("");
     test::openMenu();
     CHECK(test::choose("Teleport"));
+    CHECK(test::choose("My places"));
     CHECK(test::shows(">Empty<") || test::select("Saved"));
     CHECK(test::choose("Save where I am"));
     test::press(test::openCombo);
@@ -191,6 +192,7 @@ TEST(bookmarksAreKept) {
     Move::use();
     test::openMenu();
     CHECK(test::choose("Teleport"));
+    CHECK(test::choose("My places"));
     CHECK(test::choose("Go there"));
     test::frames(400);
     CHECK(Move::count >= 1);
@@ -213,7 +215,7 @@ TEST(placesAreInTheWorld) {
             }
         }
     }
-    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69);
+    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886);
     CHECK_EQUAL(static_cast<int32_t>(places.size()), total);
 }
 
@@ -314,6 +316,7 @@ TEST(scansComeOneAfterTheOther) {
         });
     test::openMenu();
     CHECK(test::choose("Teleport"));
+    CHECK(test::choose("Phone scans (WAiNK)"));
     for (int32_t i = 0; i < 2; i++) {
         const ScanTarget &target = scanLists[1][i];
         CHECK(test::choose("Next one"));
@@ -331,6 +334,7 @@ TEST(scansComeOneAfterTheOther) {
     test::putRest(needs<Player::teleportNeeds>);
     test::openMenu();
     CHECK(test::choose("Teleport"));
+    CHECK(test::choose("Phone scans (WAiNK)"));
     CHECK(test::select("Now"));
     CHECK(test::shows(scanLists[1][1].name));
 }
@@ -362,8 +366,10 @@ TEST(anyListGoesOnFromTheLastPlace) {
         });
     test::openMenu();
     CHECK(test::choose("Teleport"));
+    CHECK(test::choose("Go through a list"));
     CHECK(test::choose("Next place")); /* nothing to go on from */
     CHECK_EQUAL(Move::count, 0);
+    test::press(buttons::circle);
     CHECK(test::choose("Places and collectibles"));
     CHECK(test::choose(section->name));
     CHECK(test::choose((std::string(chosen->name) + " (" + std::to_string(chosen->entries.size()) + ")").c_str()));
@@ -379,6 +385,7 @@ TEST(anyListGoesOnFromTheLastPlace) {
     Move::use();
     test::openMenu();
     CHECK(test::choose("Teleport"));
+    CHECK(test::choose("Go through a list"));
     CHECK(test::select("Reached"));
     CHECK(test::shows(chosen->name));
     CHECK(test::choose("Next place"));
@@ -447,10 +454,13 @@ TEST(whatIsDoneIsMarkedAndSkipped) {
     openList("Messages in Bottles (6)");
     CHECK(test::choose(bottles->entries[1].name));
     goBack();
-    CHECK(test::choose("Mark this place as done, or not"));
+    CHECK(test::choose("Go through a list"));
+    CHECK(test::choose("Mark this place"));
+    test::press(buttons::circle);
     openList("Messages in Bottles (1 of 6)");
     CHECK(test::choose(bottles->entries[0].name));
     goBack();
+    CHECK(test::choose("Go through a list"));
     CHECK(test::choose("Next place"));
     test::frames(100);
     CHECK((Move::argument<Vec3>(2) - spotOf(bottles->entries[2])).horizontalLength() < 5.0F);
@@ -497,7 +507,9 @@ TEST(aListCollectsItself) {
         for (int32_t i = 0; i < 3; i++) {
             test::press(buttons::circle);
         }
-        CHECK(test::choose("Start or stop collecting"));
+        CHECK(test::choose("Go through a list"));
+        CHECK(test::choose("Collect by itself"));
+        CHECK(test::choose("Start or stop"));
         test::frames(100);
         const int32_t before = arrivals;
         CHECK_EQUAL(test::frame() & buttons::triangle, 0U); /* waits for the menu */
@@ -570,6 +582,7 @@ struct Phone {
             isUp = !isUp;
             openings++;
         }
+        isUp = isUp && (seen & buttons::circle) == 0;
         const float scannedBefore = scanning;
         scanning = isUp && isAimed && (seen & buttons::r1) != 0 ? scanning + each : 0.0F;
         scans += scannedBefore < 1.5F && scanning >= 1.5F ? 1 : 0;
@@ -599,7 +612,6 @@ void startScanning(const char *settings, bool isInverted) {
     test::put(
         natives::entityMove, +[](NativeContext *context) {
             std::memcpy(&walker, &context->args[2], sizeof walker);
-            phone.isUp = false; /* it does not stay in the hand */
         });
     test::put(
         natives::entityPosition, +[](NativeContext *context) { std::memcpy(context->result, &walker, sizeof walker); });
@@ -611,6 +623,7 @@ void startScanning(const char *settings, bool isInverted) {
         });
     test::openMenu();
     CHECK(test::choose("Teleport"));
+    CHECK(test::choose("Phone scans (WAiNK)"));
     CHECK(test::choose("Scan with my phone"));
     test::press(test::openCombo);
 }
@@ -645,18 +658,20 @@ TEST(thePhoneScansWithTheMenusHelp) {
         runScan(10);
         runScan(2, buttons::r1);
         runScan(90);
-        test::press(buttons::circle); /* the player wants something else */
+        runScan(2, buttons::circle); /* the player wants something else */
         CHECK(test::game.help.find("Press R1 to go on") != std::string::npos);
         CHECK_EQUAL(runScan(300), 0);
+        runScan(20, Phone::button);
+        runScan(10);
         runScan(2, buttons::r1);
         for (int32_t i = 0; i < 700 && test::game.help.find("Next one in") == std::string::npos; i++) {
             runScan(1);
         }
         CHECK(phone.scans > 0);
         const int32_t before = phone.scans;
-        runScan(400); /* the next one: the menu opens the app now, and waits for R1 */
+        runScan(400); /* the next one: the menu does not close the app, and waits for R1 */
         CHECK((walker - middleOfScan(1)).horizontalLength() < 20.0F);
-        CHECK_EQUAL(phone.openings, 2);
+        CHECK_EQUAL(phone.openings, 2); /* both by the player: it is still open */
         CHECK(phone.isUp);
         CHECK_EQUAL(phone.scans, before);
         runScan(2, buttons::r1);
@@ -667,12 +682,12 @@ TEST(thePhoneScansWithTheMenusHelp) {
 
 TEST(thePhoneScansAWholeListByItself) {
     startScanning("teleport_scan_kind=1\nteleport_scan_wait=1\nteleport_phone_button=1\n", false);
-    for (int32_t i = 0; i < 1900 && (phone.openings < 3 || phone.scans < 3); i++) {
+    for (int32_t i = 0; i < 1900 && phone.scans < 7; i++) {
         runScan(1);
     }
     CHECK((walker - middleOfScan(2)).horizontalLength() < 20.0F);
-    CHECK_EQUAL(phone.openings, 3); /* the teleport closed it each time */
-    test::press(buttons::circle);
+    CHECK_EQUAL(phone.openings, 1);
+    runScan(2, buttons::circle); /* closes the app too */
     CHECK(test::game.help.find("leave the buttons alone") != std::string::npos);
     const int32_t before = phone.scans;
     runScan(500);
@@ -681,7 +696,7 @@ TEST(thePhoneScansAWholeListByItself) {
 
 /* The game keeps a record of the first curiosity. */
 TEST(aScanCountsWhenTheGameSaysSo) {
-    for (const bool worksOnlyLater : {false, true}) {
+    for (const bool wasOpen : {false, true}) { /* before the menu came, so the button closes it at first */
         constexpr uint32_t bucketCount = 1;
         struct {
             uint32_t record;
@@ -710,20 +725,67 @@ TEST(aScanCountsWhenTheGameSaysSo) {
         std::memcpy(manager + 0x48, &buckets, sizeof buckets);
         std::memcpy(manager + 0x50, &bucketCount, sizeof bucketCount);
         test::put(menu::addresses::discoverables, &managerAt);
-        constexpr int32_t firstTry = 540; /* the way, the phone, turning and three looks take that long */
-        runScan(worksOnlyLater ? firstTry : 0);
-        const int32_t before = phone.scans;
-        CHECK_EQUAL(before > 0, worksOnlyLater);
-        for (int32_t i = 0; i < 400 && phone.scans == before; i++) {
+        phone.isUp = wasOpen;
+        for (int32_t i = 0; i < 1000 && phone.scans == 0; i++) {
             runScan(1);
         }
-        CHECK(phone.scans > before);
-        CHECK_EQUAL(phone.openings, 1); /* it tries once more, and sees that the phone is up */
+        CHECK(phone.scans > 0);
+        CHECK_EQUAL(phone.openings, wasOpen ? 2 : 1);
         state[0x20] = 5;
         runScan(3);
         CHECK(test::game.help.find("Scanned.") != std::string::npos);
         test::put(menu::addresses::discoverables, static_cast<void **>(nullptr));
     }
+}
+
+/* The game's record of the first curiosity says that it is found, also when the player wants nothing skipped. */
+TEST(aScanNeverGoesToWhatIsDone) {
+    static struct {
+        uint32_t record;
+        uint32_t unknown;
+        void *state;
+        void *next;
+    } node;
+    static uint8_t state[0x30];
+    static const void *bucket = &node;
+    static const void *buckets = &bucket;
+    static uint8_t manager[0x60];
+    static const void *managerAt = manager;
+    constexpr uint32_t bucketCount = 1;
+    startWith("");
+    node = {};
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            for (const CatalogEntry &entry : group.entries) {
+                const Vec3 way = spotOf(entry) - Vec3{.x = scanLists[1][0].x, .y = scanLists[1][0].y};
+                for (const Find &find : allFinds) {
+                    node.record = way.horizontalLength() < 0.1F && find.entry == entry.id ? find.record : node.record;
+                }
+            }
+        }
+    }
+    CHECK(node.record != 0);
+    node.state = state;
+    state[0x20] = 5;
+    std::memcpy(manager + 0x48, &buckets, sizeof buckets);
+    std::memcpy(manager + 0x50, &bucketCount, sizeof bucketCount);
+    startScanning("teleport_scan_kind=1\nteleport_scan_wait=1\nteleport_phone_button=1\nteleport_skips=0\n", false);
+    test::put(menu::addresses::discoverables, &managerAt);
+    runScan(200);
+    CHECK((walker - middleOfScan(1)).horizontalLength() < 20.0F);
+    test::put(menu::addresses::discoverables, static_cast<void **>(nullptr));
+}
+
+TEST(artIsLookedAtAtItsOwnHeight) {
+    startScanning("teleport_scan_kind=5\nteleport_scan_wait=1\nteleport_phone_button=1\n", false);
+    const Vec3 art = {.x = scanLists[5][0].x, .y = scanLists[5][0].y, .z = 9.0F};
+    for (int32_t i = 0; i < 400 && test::game.help.find("Opening WAiNK") == std::string::npos; i++) {
+        runScan(1);
+    }
+    CHECK(test::game.help.find("Opening WAiNK") != std::string::npos);
+    CHECK((walker - art).horizontalLength() < 12.1F);
+    runScan(230);
+    CHECK(camera.off({.x = art.x, .y = art.y, .z = scanLists[5][0].z > 4.6F ? scanLists[5][0].z : 4.6F}) < 0.15F);
 }
 
 TEST(aTriedSpotIsUsedAndFacesTheThing) {
@@ -765,7 +827,7 @@ TEST(aDescribedFloorIsKept) {
         }
     }
     CHECK_EQUAL(roofs, 8);
-    CHECK_EQUAL(floors, 4);
+    CHECK_EQUAL(floors, 3);
 }
 
 TEST(teleportsToTheWaypoint) {
@@ -861,4 +923,71 @@ TEST(settingsKeysAreUnique) {
             CHECK(keys.insert(setting.key()).second);
         }
     }
+}
+
+/* A book swap: its record is not known, so the place where the player is gets the mark. */
+TEST(aFindWithoutALinkMarksWhereThePlayerIs) {
+    struct {
+        uint32_t record;
+        uint32_t unknown;
+        void *state;
+        void *next;
+    } node = {.record = 0x12345678, .unknown = 0, .state = nullptr, .next = nullptr};
+    constexpr uint32_t bucketCount = 1;
+    uint8_t state[0x30] = {};
+    const void *bucket = &node;
+    const void *buckets = &bucket;
+    uint8_t manager[0x60] = {};
+    const void *managerAt = manager;
+    node.state = state;
+    std::memcpy(manager + 0x48, &buckets, sizeof buckets);
+    std::memcpy(manager + 0x50, &bucketCount, sizeof bucketCount);
+    startWith("");
+    test::putRest(needs<Player::teleportNeeds>);
+    test::put(menu::addresses::discoverables, &managerAt);
+    const CatalogGroup *swaps = nullptr;
+    for (const CatalogGroup &group : placeSections[0].groups) {
+        swaps = std::string(group.name) == "Book Swaps" ? &group : swaps;
+    }
+    CHECK(swaps != nullptr);
+    walker = {};
+    test::put(
+        natives::entityMove, +[](NativeContext *context) { std::memcpy(&walker, &context->args[2], sizeof walker); });
+    test::put(
+        natives::entityPosition, +[](NativeContext *context) { std::memcpy(context->result, &walker, sizeof walker); });
+    test::put(
+        natives::surfaceHeight, +[](NativeContext *context) {
+            constexpr float height = 4.0F;
+            std::memcpy(context->args[3].p, &height, sizeof height);
+            context->result[0].u = 1;
+        });
+    const auto openList = [&](const std::string &counts) {
+        CHECK(test::choose("Places and collectibles"));
+        CHECK(test::choose("Collecting"));
+        CHECK(test::choose(("Book Swaps (" + counts + ")").c_str()));
+    };
+    const auto goBack = [] {
+        for (int32_t i = 0; i < 3; i++) {
+            test::press(buttons::circle);
+        }
+    };
+    const std::string all = std::to_string(swaps->entries.size());
+    test::openMenu();
+    CHECK(test::choose("Teleport"));
+    openList(all);
+    CHECK(test::choose(swaps->entries[1].name));
+    for (int32_t i = 0; i < 600; i++) {
+        test::game.clock += 33'333;
+        test::frame();
+    }
+    goBack();
+    openList(all); /* visited is not found */
+    goBack();
+    test::press(test::openCombo);
+    CHECK(test::game.saved.find("teleport_visited=") != std::string::npos);
+    walker = spotOf(swaps->entries[1]) + Vec3{.x = 2.0F};
+    state[0x20] = 5;
+    test::frames(5);
+    test::openMenu();
+    openList("1 of " + all);
 }

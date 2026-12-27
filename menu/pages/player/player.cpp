@@ -39,11 +39,8 @@ EntitySwitch protection(isProtected, [](const Entity &entity, bool on) { entity.
 bool isBraced;     /* only for a moment */
 uint32_t bracedAt; /* the frame, while it lasts */
 bool isSteady;     /* for one of the two reasons */
-EntitySwitch upright(isSteady, [](const Entity &entity, bool on) {
-    constexpr int32_t neverFallsOver = 0x419; /* a flag for the same, for the falls that the other one leaves */
-    menu::natives::pedCanRagdoll.call(entity, !on);
-    natives::pedSetFlag.call(entity, neverFallsOver, on);
-});
+/* Not the flag 0x419 for the same: with it on, the focus went to 0. */
+EntitySwitch upright(isSteady, [](const Entity &entity, bool on) { menu::natives::pedCanRagdoll.call(entity, !on); });
 EntitySwitch breath(endlessBreath, [](const Entity &entity, bool on) {
     constexpr float long_ = 100000.0F; /* seconds */
     constexpr float normal = -1.0F;
@@ -285,7 +282,7 @@ constexpr Item items[] = {
     Toggle("No fall damage", safeFalls).needs(needs<Entity::invincibleNeeds, natives::entityHeight>),
     Toggle("No ragdoll", staysUpright)
         .about("Hits, crashes and falls do not knock you over.")
-        .needs(needs<menu::natives::pedCanRagdoll, natives::pedSetFlag>),
+        .needs(needs<menu::natives::pedCanRagdoll>),
     Toggle("Endless stamina", endlessStamina).needs(needs<menu::natives::pedFillStamina>),
     Toggle("Endless focus", endlessFocus)
         .about("Keeps the special ability full.")

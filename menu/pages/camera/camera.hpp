@@ -10,6 +10,25 @@ extern const ol::Feature shakeFeature;
 extern const ol::Page cameraPage;
 extern const ol::Feature cameraFeature;
 
+/* Where a view looks from, and which way. The sides are one metre long. */
+struct CameraPose {
+    ol::Vec3 right;
+    ol::Vec3 forward;
+    ol::Vec3 up;
+    ol::Vec3 position;
+};
+
+/* The game's own camera shows this instead of the player, until endPose(). Set it in every frame. */
+void showPose(const CameraPose &pose);
+void endPose();
+
+/* How many pictures have shown a pose since the first showPose(). */
+uint32_t posesShown();
+
+/* What changing the game's own camera takes. */
+inline constexpr auto cameraHookNeeds =
+    ol::listOf<menu::addresses::gameCamera, menu::addresses::gameCameraClass, menu::values::gameCameraView>;
+
 /* Field of view, first person and the camera behind vehicles */
 extern const ol::Page playerCameraPage;
 extern const ol::Feature playerCameraFeature;

@@ -138,6 +138,7 @@
     "sound_buffers":      { "address": "0xe05f198", "note": "pointer; at 0x28 a pointer to buffers of 256 floats" },
     "sound_clock":        { "address": "0xead7f80", "note": "pointer; at 0x1548 how often sounds were made" },
 
+    "render_scales":      { "address": "0x9e17350", "note": "four floats: how much smaller the game draws before the picture is made bigger, by mode; read once at the start" },
     "frame_index":        { "address": "0xe9d36e8", "note": "0 or 1, changes once per frame" },
     "frame_drawn":        { "address": "0xe9d36ec", "note": "the frame_index of the frame that is being drawn" },
     "draw_lists":         { "address": "0xc6a6a40", "note": "what scripts draw, one list for each frame_index" },
@@ -202,6 +203,9 @@
     "object_create":   { "address": "0x1ba1cb0", "note": "queues an object" },
     "object_queue":    { "address": "0xda1ba00", "note": "pointer to the queue" },
     "object_number":   { "address": "0x541750", "note": "gives out the next number for one" },
+    "script_threads":  { "address": "0xe8629e0", "note": "pointer to the game's own scripts, 16 pointers" },
+    "script_thread_class":  { "address": "0xa70cb70", "note": "the table with their functions" },
+    "script_context_class": { "address": "0xa70ccf0", "note": "the same for what a thread knows about its script" },
     "entity_delete":   "0x2efe530",
     "vehicle_data":    { "address": "0x410570", "note": "from the id of a vehicle to its data, or 0" },
     "vehicle_riders":  { "address": "0x401320", "note": "from the id of a vehicle to who sits in it, or 0" },

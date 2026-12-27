@@ -151,12 +151,23 @@ constexpr CatalogEntry list4[] = {
     {.name = "Wallet", .id = 0x396f1939},
 };
 
+constexpr CatalogEntry list5[] = {
+    {.name = "Marked Bills ($180)", .id = 0xfaef2a6a},
+    {.name = "Marked Bills ($360)", .id = 0x4d394efd},
+    {.name = "Marked Bills ($900)", .id = 0x0e75d177},
+    {.name = "Marked Bills ($1,800)", .id = 0x38aa25df},
+    {.name = "Marked Bills ($3,600)", .id = 0x20b875fc},
+    {.name = "Cash Stacks", .id = 0x661b9048},
+    {.name = "Gold", .id = 0xb6fb86ed},
+};
+
 constexpr CatalogGroup groups[] = {
     {.name = "Health and boosts", .icon = icons::heart, .entries = list0},
     {.name = "Food and drink", .icon = icons::chest, .entries = list1},
     {.name = "Tools and gadgets", .icon = icons::toolbox, .entries = list2},
     {.name = "Drugs", .icon = icons::bolt, .entries = list3},
     {.name = "Jewelry and valuables", .icon = icons::moneyBox, .entries = list4},
+    {.name = "Marked bills and cash", .icon = icons::moneyBox, .entries = list5},
 };
 // clang-format on
 

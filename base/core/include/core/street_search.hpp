@@ -16,6 +16,9 @@ class StreetSearch {
      * `needsView`, a spot in the middle itself is not good enough. */
     void start(const Vec3 &middle, float height, float from, float clearance, bool needsView, bool isOnFloor, bool isSmall);
 
+    /* After start(), for something on a wall: `height` is the thing's own. Only a spot in front of it is good then. */
+    void startArt(float height);
+
     /* Looks at a few places. Call it once per frame until it is not Looking any more. */
     State update();
 
@@ -44,6 +47,8 @@ class StreetSearch {
     bool choose(float clearance);
     State finish();
     State findView();
+    State findArtView();
+    [[nodiscard]] bool showsArt(int32_t line, int32_t step, float tolerance) const;
     State findShallowView(int32_t round);
     State findNear();
     [[nodiscard]] bool sees(const Vec3 &place) const;
@@ -63,6 +68,9 @@ class StreetSearch {
     bool isFar_ = false;   /* the street is, so it looks for something nearer */
     Vec3 farSpot_;
     int32_t round_ = 0; /* of looking for a view */
+    bool isArt_ = false;
+    float artHeight_ = 0.0F;
+    int32_t artRound_ = 0;
     bool isFound_ = false; /* a spot in shallow water, so far */
 };
 

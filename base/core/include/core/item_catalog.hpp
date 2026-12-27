@@ -13,6 +13,7 @@ enum class ItemGroup : uint32_t {
     Look = 0x2740fceb,       /* of a gun */
     Garment = 0xc2286f01,    /* in one colour */
     Body = 0xb9b40a57,       /* hair, tattoos, nails and so on */
+    Loot = 0xfe403402,       /* drugs and jewelry, for a stash bag */
 };
 
 /* An item in the game's catalog, where they are sorted by id. */

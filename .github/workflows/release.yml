@@ -1,5 +1,6 @@
 # Builds and tests LeonidaPro. On the default branch it also makes a GitHub release for a version in menu/VERSION
-# that has none yet, so raising the version is all that a release needs.
+# that has none yet, so raising the version is all that a release needs. What changed comes from the push: the title and summary of the pull
+# request that was merged, or else the messages of the commits.
 #
 # This file has to be in .github/workflows/ at the top of the repository. The project itself may be in any folder.
 name: LeonidaPro
@@ -128,6 +129,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -148,13 +150,31 @@ jobs:
             exit 0
           fi
           (cd release && sha256sum --check "LeonidaPro-v$VERSION.elf.sha256")
-          cat > notes.md <<EOF
+
+          # Only read as data, as anybody can write these texts.
+          format='gsub("\r"; "") | split("\n") | "### " + .[0] + "\n\n" + (.[1:] | join("\n") | gsub("^\\s+|\\s+$"; ""))'
+          changes=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/pulls" --jq "
+            [.[] | select(.merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")][0] // empty
+            | .title + \"\n\" + (.body // \"\") | $format") || changes=""
+          if [ -z "$changes" ]; then
+            changes=$(jq -r "
+              [.commits[]?.message] as \$all
+              | [\$all[] | select(test(\"^Merge (pull request|branch|remote-tracking branch|tag) \") | not)] as \$own
+              | (if (\$own | length) > 0 then \$own else \$all[-1:] end)
+              | map($format) | join(\"\n\n\")" "$GITHUB_EVENT_PATH")
+          fi
+          if [ -z "$changes" ]; then # started by hand
+            changes=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq ".commit.message | $format")
+          fi
+          printf '## Changes\n\n%s\n\n## How to use\n\n' "${changes:0:60000}" > notes.md
+          cat >> notes.md <<EOF
           For PS5 story mode, \`PPSA01547\` and \`PPSA38500\`, game versions \`01.002.001\` and \`01.003.001\`.
 
           Send \`LeonidaPro-v$VERSION.elf\` to port 9021 and open the menu with **R3 + D-pad Right**. Use no other menu at the same time, and back up your save first.
 
           SHA-256: \`$(cut -d' ' -f1 "release/LeonidaPro-v$VERSION.elf.sha256")\`
           EOF
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
           options=()
           if [ "$PRERELEASE" = true ]; then options+=(--prerelease); fi
           gh release create "$tag" release/* --target "$GITHUB_SHA" --title "LeonidaPro $VERSION" \

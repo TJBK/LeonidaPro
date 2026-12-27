@@ -159,14 +159,14 @@ Sensor fan(fanSpeed, {.fair = 60, .poor = 85});
 
 struct Place {
     float x;
-    float y; /* of the first line; for one at the bottom, where it ends */
+    float y; /* of the first line; for one at the bottom, where the first line ends */
     Align align;
-    bool goesUp;
+    bool goesUp; /* it is at the bottom */
 };
 
 constexpr const char *placeNames[] = {"Beside the minimap", "Top left", "Top middle", "Top right", "Bottom right",
                                       nullptr};
-constexpr float width = 760.0F;
+constexpr float width = 1100.0F;
 constexpr float margin = 60.0F;
 constexpr Place places[] = {
     {.x = 688.0F, .y = 1820.0F, .align = Align::Left, .goesUp = true},
@@ -184,17 +184,23 @@ constexpr int32_t normalSize = 1;
 int32_t chosenPlace;
 int32_t chosenSize = normalSize;
 
-/* Puts one line after the other, without gaps for those that are switched off. */
+/* Puts one line below the other, without gaps for those that are switched off. The first one stays where it is while the
+ * rest fits below it; then all of them move up. */
 class Stack {
   public:
     void start() {
         place_ = places[chosenPlace];
         scale_ = scales[chosenSize];
-        y_ = place_.y;
+        const float all = used_; /* of the last frame; a new line is in its place one frame later */
+        const float bottom = stageHeight - margin;
+        y_ = place_.goesUp ? place_.y - (firstLine * scale_) : place_.y;
+        y_ = y_ + all > bottom ? bottom - all : y_;
+        y_ = y_ < margin ? margin : y_;
+        used_ = 0.0F;
     }
 
     void add(List<const TextSpan> spans, float height = 50.0F) {
-        constexpr int32_t mostSpans = 4;
+        constexpr int32_t mostSpans = 8;
         TextSpan scaled[mostSpans];
         const int32_t used = spans.size() < mostSpans ? spans.size() : mostSpans;
         for (int32_t i = 0; i < used; i++) {
@@ -229,16 +235,20 @@ class Stack {
     }
 
   private:
+    static constexpr float firstLine = 68.0F; /* the frame rate */
+
     float take(float height) {
         const float step = height * scale_;
-        const float top = place_.goesUp ? y_ - step : y_;
-        y_ = place_.goesUp ? top : y_ + step;
+        const float top = y_;
+        y_ += step;
+        used_ += step;
         return top;
     }
 
     Place place_ = places[0];
     float scale_ = 1.0F;
     float y_ = 0.0F;
+    float used_ = 0.0F; /* by all the lines so far */
 };
 
 Stack stack;
@@ -262,46 +272,50 @@ uint32_t colorOf(int32_t rate) {
     return rate * 3 >= limit * 2 ? fair : poor;
 }
 
+/* The rate, the time of a frame, the 1% low and the slowest frame, all in one line. */
 void drawRate() {
     const int32_t rate = meter.rate();
+    const int32_t low = meter.low();
     char number[16];
     char unit[32];
+    char lowNumber[16];
+    char slowest[32];
     TextWriter numberText(number);
     TextWriter unitText(unit);
-    unitText.append("  FPS");
+    TextWriter lowText(lowNumber);
+    TextWriter slowestText(slowest);
     if (rate > 0) {
         numberText.append(rate);
     } else {
         numberText.append("--");
     }
+    unitText.append(" FPS");
     if (showFrameTime && rate > 0) {
         unitText.append("  ").appendFixed(meter.milliseconds(), 1).append(" ms");
     }
-    const TextSpan spans[] = {
-        {.text = number, .size = 46, .color = colorOf(rate)},
-        {.text = unit, .size = 26, .color = plain},
-    };
-    stack.add(spans, 68.0F);
-}
-
-void drawLows() {
-    const int32_t low = meter.low();
-    char number[16];
-    char slowest[32];
-    TextWriter numberText(number);
-    TextWriter slowestText(slowest);
     if (low > 0) {
-        numberText.append(low);
-        slowestText.append("   SLOWEST  ").appendFixed(meter.slowest(), 1).append(" ms");
+        lowText.append(low);
+        slowestText.append("   SLOWEST ").appendFixed(meter.slowest(), 1).append(" ms");
     } else {
-        numberText.append("--");
+        lowText.append("--");
     }
-    const TextSpan spans[] = {
-        {.text = "1% LOW  ", .size = 26, .color = plain},
-        {.text = number, .size = 32, .color = colorOf(low)},
-        {.text = slowest, .size = 26, .color = plain},
-    };
-    stack.add(spans);
+    TextSpan spans[5];
+    int32_t used = 0;
+    if (showRate) {
+        spans[used++] = {.text = number, .size = 46, .color = colorOf(rate)};
+        spans[used++] = {.text = unit, .size = 26, .color = plain};
+    }
+    if (showLows) {
+        spans[used++] = {.text = showRate ? "   1% LOW " : "1% LOW ", .size = 26, .color = plain};
+        spans[used++] = {.text = lowNumber, .size = showRate ? 26 : 32, .color = colorOf(low)};
+        spans[used++] = {.text = slowest, .size = 26, .color = plain};
+    }
+    if (low <= 0 && showLows) {
+        used--; /* no slowest one yet */
+    }
+    if (used > 0) {
+        stack.add({spans, used}, showRate ? 68.0F : 50.0F);
+    }
 }
 
 /* A bar for each of the last frames, the newest on the right. A line shows how long one may take. */
@@ -354,16 +368,42 @@ void writePercent(TextWriter &out, int32_t percent) {
     out.append(percent, " %");
 }
 
-void drawSensor(Sensor &sensor, const char *name, void (*write)(TextWriter &out, int32_t value)) {
-    sensor.update();
-    char number[16];
-    TextWriter out(number);
-    if (sensor.value() > 0) {
-        write(out, sensor.value());
-    } else {
-        out.append("--");
+/* Those that are on, in one line: "CPU 60 °C | GPU 58 °C | FAN 40 %". */
+void drawSensors() {
+    struct Reading {
+        Sensor &sensor;
+        const char *name;
+        const char *nameAfterOther;
+        bool isShown;
+        void (*write)(TextWriter &out, int32_t value);
+    };
+    const Reading readings[] = {
+        {cpu, "CPU ", "  |  CPU ", showCpu, writeDegrees},
+        {chip, "GPU ", "  |  GPU ", showChip, writeDegrees},
+        {fan, "FAN ", "  |  FAN ", showFan, writePercent},
+    };
+    char numbers[count(readings)][16];
+    TextSpan spans[2 * count(readings)];
+    int32_t used = 0;
+    for (int32_t i = 0; i < count(readings); i++) {
+        const Reading &reading = readings[i];
+        if (!reading.isShown) {
+            continue;
+        }
+        reading.sensor.update();
+        TextWriter out(numbers[i]);
+        if (reading.sensor.value() > 0) {
+            reading.write(out, reading.sensor.value());
+        } else {
+            out.append("--");
+        }
+        const char *const name = used > 0 ? reading.nameAfterOther : reading.name;
+        spans[used++] = {.text = name, .size = 26, .color = plain};
+        spans[used++] = {.text = numbers[i], .size = 26, .color = reading.sensor.color()};
     }
-    stack.add(name, number, sensor.color());
+    if (used > 0) {
+        stack.add({spans, used}, 44.0F);
+    }
 }
 
 /* --- The world ------------------------------------------------------------------------------- */
@@ -441,27 +481,19 @@ constexpr auto graphNeeds = needs<menu::natives::drawBar>;
 constexpr auto timeNeeds = needs<World::timeNeeds>;
 constexpr auto nearNeeds = needs<nearbyNeeds>;
 
+bool showOverlay = true; /* off hides all of it and leaves the other switches as they are */
+
 void draw() {
+    if (!showOverlay) {
+        return;
+    }
     const Player player = Player::current();
     stack.start();
-    if (showRate) {
-        drawRate();
-    }
-    if (showLows) {
-        drawLows();
-    }
+    drawRate();
     if (showGraph && areKnown(graphNeeds)) {
         drawGraph();
     }
-    if (showChip) {
-        drawSensor(chip, "GPU  ", writeDegrees);
-    }
-    if (showCpu) {
-        drawSensor(cpu, "CPU  ", writeDegrees);
-    }
-    if (showFan) {
-        drawSensor(fan, "FAN  ", writePercent);
-    }
+    drawSensors();
     if (showNearby && areKnown(nearNeeds)) {
         drawNearby();
     }
@@ -477,6 +509,7 @@ void draw() {
 }
 
 constexpr Setting settings[] = {
+    {"overlay", showOverlay, true},
     {"fps", showRate, false},
     {"frame_time", showFrameTime, false},
     {"fps_lows", showLows, false},
@@ -494,6 +527,8 @@ constexpr Setting settings[] = {
 };
 
 constexpr Item items[] = {
+    Toggle("Show the overlay", showOverlay)
+        .about("Off hides everything that is switched on below. Your choices stay, so On brings them all back."),
     Section("Frame rate"),
     Toggle("FPS", showRate).about("How many pictures the game shows in each second. Green is close to its limit."),
     Toggle("Frame time (ms)", showFrameTime).about("How long one picture takes. Only shown together with FPS."),

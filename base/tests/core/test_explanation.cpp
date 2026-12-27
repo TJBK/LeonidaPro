@@ -24,7 +24,7 @@ constexpr Page page = {.title = "Page", .items = items};
 /* Shows the page with the cursor on a row, and renders it. */
 class ShownPage {
   public:
-    ShownPage() : navigation_(page, 8, test::openCombo) {
+    explicit ShownPage(const Page &shown = page) : navigation_(shown, 8, test::openCombo) {
         fakeGfx.letterWidth = 10.0;
         press(test::openCombo);
         movie_.render(FakeMovie::readyRenders + 1);
@@ -180,4 +180,26 @@ TEST(explanationsNeverCoverTheMenu) {
             }
         }
     }
+}
+
+TEST(aLongChoiceIsMadeSmallerBeforeItsNameGoes) {
+    static int32_t index;
+    static constexpr const char *names[] = {"Short", "A list with quite a long name in it", nullptr};
+    static constexpr Item choices[] = {Choice("List", index, names)};
+    static constexpr Page choicePage = {.title = "Page", .items = choices};
+    test::startWithoutHud();
+    index = 0;
+    ShownPage shown(choicePage);
+    CHECK_EQUAL(fieldsWith("Short").size(), 1U);
+    const std::string html = fieldsWith("Short").at(0)->html;
+    fakeGfx.sizeOfLetterWidth = std::atoi(html.c_str() + html.find("size=\"") + 6);
+    fakeGfx.letterWidth = 20.0;
+    index = 1;
+    shown.render();
+    CHECK_EQUAL(fieldsWith(">A list with quite a long name in it<").size(), 1U);
+    CHECK(fieldsWith(">A list with").at(0)->html.find("size=\"" + std::to_string(static_cast<int32_t>(fakeGfx.sizeOfLetterWidth)) + "\"") ==
+          std::string::npos);
+    fakeGfx.letterWidth = 200.0; /* no size is small enough */
+    shown.render();
+    CHECK(fieldsWith("A list with").empty());
 }

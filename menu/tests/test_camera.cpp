@@ -138,24 +138,28 @@ TEST(staysInFirstPersonOnFoot) {
 
 namespace {
 
-using Create = test::Recorded<menu::natives::cameraCreate>;
-using Destroy = test::Recorded<menu::natives::cameraDestroy>;
-using Render = test::Recorded<menu::natives::cameraRender>;
-using Place = test::Recorded<menu::natives::cameraSetPosition>;
 using Focus = test::Recorded<natives::sceneFocus>;
 using NoFocus = test::Recorded<natives::focusClear>;
 using Freeze = test::Recorded<natives::entityFreeze>;
 
 Vec3 looksAt;
 
+FakeCamera *shownBy;
+
+/* As the game does it: the menu first, then the camera. */
+void play(int32_t frames = 1) {
+    for (int32_t i = 0; i < frames; i++) {
+        test::frame();
+        shownBy->update();
+    }
+}
+
+bool isNear(const Vec3 &a, const Vec3 &b) { return a.distance(b) < 0.05F; }
+
 void openViews() {
     looksAt = {.y = 1.0F};
     test::start();
-    Create::use();
-    Create::result = 9;
-    Destroy::use();
-    Render::use();
-    Place::use();
+    shownBy = &FakeCamera::use();
     Focus::use();
     NoFocus::use();
     Freeze::use();
@@ -163,8 +167,7 @@ void openViews() {
     test::put(
         natives::cameraPosition,
         +[](NativeContext *context) { std::memcpy(context->result, &fake::playerPosition, sizeof(Vec3)); });
-    test::putRest(needs<menu::natives::cameraActivate, menu::natives::cameraSetRotation, menu::natives::cameraAttach,
-                        menu::natives::cameraLookAt, Player::teleportNeeds>);
+    test::putRest(needs<Player::teleportNeeds, rayNeeds>);
     test::openMenu();
     CHECK(test::choose("Camera"));
     CHECK(test::choose("Free, top-down and orbit camera"));
@@ -175,40 +178,67 @@ void openViews() {
 TEST(theFreeCameraStartsAndGivesEverythingBack) {
     openViews();
     CHECK(test::choose("Free cam (Square: land there)"));
-    test::frame();
-    CHECK_EQUAL(Create::count, 1);
-    CHECK_EQUAL(Render::args[0].u, 1);
+    play();
+    CHECK(!shownBy->isNormal());
+    CHECK(isNear(shownBy->position, fake::playerPosition));
+    CHECK(isNear(shownBy->forward, {.y = 1.0F}));
+    CHECK(isNear(shownBy->up, {.z = 1.0F}));
+    CHECK_EQUAL(shownBy->fieldOfView, FakeCamera::normalField);
     CHECK_EQUAL(Freeze::args[2].u, 1);
     CHECK(Focus::count > 0);
 
     CHECK(test::choose("Free cam (Square: land there)"));
-    test::frame();
-    CHECK_EQUAL(Render::args[0].u, 0);
-    CHECK_EQUAL(Destroy::count, 1);
-    CHECK_EQUAL(Destroy::args[0].i, 9);
+    play();
+    CHECK(shownBy->isNormal());
+    CHECK_EQUAL(shownBy->position.x, 5.0F);
     CHECK_EQUAL(Freeze::args[2].u, 0);
     CHECK_EQUAL(NoFocus::count, 1);
+}
+
+TEST(looksDownFromAbove) {
+    openViews();
+    CHECK(test::choose("Top-down cam"));
+    play(200);
+    CHECK(!shownBy->isNormal());
+    CHECK(isNear(shownBy->position, fake::playerPosition + Vec3{.z = 30.0F}));
+    CHECK(shownBy->forward.z < -0.99F);
+    CHECK(shownBy->up.y > 0.99F);
+    CHECK(isNear(shownBy->right, {.x = 1.0F}));
+}
+
+TEST(circlesAroundThePlayer) {
+    openViews();
+    CHECK(test::choose("Orbit cam (360)"));
+    for (int32_t i = 0; i < 100; i++) {
+        test::game.clock += 33'333;
+        play();
+        const Vec3 way = fake::playerPosition + Vec3{.z = 0.5F} - shownBy->position;
+        CHECK(isNear(shownBy->forward, way.normalized()));
+        CHECK(shownBy->up.z > 0.9F);
+        const Vec3 &r = shownBy->right;
+        const Vec3 &f = shownBy->forward;
+        const Vec3 up = {.x = (r.y * f.z) - (r.z * f.y), .y = (r.z * f.x) - (r.x * f.z), .z = (r.x * f.y) - (r.y * f.x)};
+        CHECK(isNear(shownBy->up, up));
+    }
 }
 
 TEST(onlyOneViewIsOnAtATime) {
     openViews();
     CHECK(test::choose("Free cam (Square: land there)"));
-    test::frame();
+    play();
     CHECK(test::choose("Top-down cam"));
-    test::frame();
-    CHECK_EQUAL(Create::count, 2);
-    CHECK_EQUAL(Destroy::count, 1);
+    play();
+    CHECK(shownBy->forward.z < -0.99F);
     CHECK_EQUAL(Freeze::args[2].u, 0); /* the player can walk below it */
     resetCamera();
-    test::frame();
-    CHECK_EQUAL(Destroy::count, 2);
-    CHECK_EQUAL(Render::args[0].u, 0);
+    play();
+    CHECK(shownBy->isNormal());
 }
 
 TEST(turningEverythingOffAlsoEndsTheViews) {
     openViews();
     CHECK(test::choose("Orbit cam (360)"));
-    test::frame();
+    play();
     test::press(test::openCombo);
     test::openMenu();
     test::press(buttons::circle);
@@ -216,7 +246,15 @@ TEST(turningEverythingOffAlsoEndsTheViews) {
     test::press(buttons::circle);
     test::openMenu();
     CHECK(test::choose("Turn everything off"));
-    test::frame();
-    CHECK_EQUAL(Destroy::count, 1);
-    CHECK_EQUAL(Render::args[0].u, 0);
+    play();
+    CHECK(shownBy->isNormal());
+}
+
+TEST(saysWhenTheGameShowsAnotherCamera) {
+    openViews();
+    CHECK(test::choose("Free cam (Square: land there)"));
+    test::frames(100);
+    CHECK(shownBy->isNormal());
+    CHECK_EQUAL(Freeze::args[2].u, 0);
+    CHECK(test::game.help.find("does not use its normal camera") != std::string::npos);
 }

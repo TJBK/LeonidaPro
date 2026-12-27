@@ -490,3 +490,69 @@ TEST(aWallIsNoGoodForAView) {
     travel(thing, Arrival::View);
     CHECK(placedAt().y < thing.y - 1.0F);
 }
+
+namespace {
+
+/* Where the way from one place to the other enters the house of startHouse(), or false. */
+bool entersHouse(const Vec3 &from, const Vec3 &to, Vec3 &where) {
+    constexpr float half = 20.0F;
+    const Vec3 start = from - target;
+    const Vec3 way = to - from;
+    float first = 0.0F;
+    float last = 1.0F;
+    const float starts[] = {start.x, start.y};
+    const float ways[] = {way.x, way.y};
+    for (int32_t i = 0; i < 2; i++) {
+        if (__builtin_fabsf(ways[i]) < 0.0001F) {
+            if (__builtin_fabsf(starts[i]) > half) {
+                return false;
+            }
+            continue;
+        }
+        const float a = (-half - starts[i]) / ways[i];
+        const float b = (half - starts[i]) / ways[i];
+        first = __builtin_fmaxf(first, __builtin_fminf(a, b));
+        last = __builtin_fminf(last, __builtin_fmaxf(a, b));
+    }
+    where = from + (way * first);
+    return first <= last;
+}
+
+} // namespace
+
+/* On the south wall, below the edge of the roof: seen from the sky, the roof is what is there. */
+TEST(standsInFrontOfArtOnAWall) {
+    startHouse();
+    Heading::use();
+    static RayEnd found;
+    test::put(
+        natives::rayStart, +[](NativeContext *context) {
+            Vec3 from;
+            Vec3 to;
+            std::memcpy(&from, context->args, sizeof from);
+            std::memcpy(&to, static_cast<const void *>(&context->args[2]), sizeof to);
+            found = {};
+            found.hit = entersHouse(from, to, found.position);
+            context->result[0].i = 1;
+        });
+    test::put(
+        natives::rayResult, +[](NativeContext *context) {
+            const int32_t hit = found.hit ? 1 : 0;
+            std::memcpy(context->args[1].p, &hit, sizeof hit);
+            std::memcpy(context->args[2].p, &found.position, sizeof found.position);
+            context->result[0].i = 2;
+        });
+    const Vec3 art = {.x = target.x + 3.0F, .y = target.y - 19.9F, .z = 6.6F};
+    travel(art, Arrival::ArtView);
+    const Vec3 way = art - placedAt();
+    CHECK(__builtin_fabsf(way.horizontalLength() - 8.0F) < 0.1F);
+    CHECK(way.y > 7.0F); /* in front of it, not along the wall */
+    CHECK(__builtin_fabsf(placedAt().z - 6.0F) < 0.01F);
+    CHECK(__builtin_fabsf(Heading::argument<float>(2) - (withinTurn(headingOf(way.x, way.y)) / degree)) < 0.1F);
+
+    /* Nothing is known of what is in the way, or there is no floor: still somewhere near it. */
+    startHouse();
+    travel(target + Vec3{.x = 90.0F, .z = 200.0F}, Arrival::ArtView);
+    CHECK((placedAt() - target - Vec3{.x = 90.0F}).horizontalLength() < 20.1F);
+    CHECK(__builtin_fabsf(placedAt().z - 6.0F) < 0.01F);
+}

@@ -27,6 +27,7 @@
 #include "ol_loader/log.hpp"
 #include "ol_loader/verify.hpp"
 #include "ol_loader/wait.hpp"
+#include "ol_loader/direct_memory.hpp"
 #include "ol_version.hpp"
 
 extern "C" {
@@ -151,22 +152,36 @@ class CoreMailbox {
   private:
     static constexpr uint32_t pollsBetweenReadings = 40;
 
-    /* Not again after a write that was refused. */
+    /* Newer systems refuse the usual way of writing to a running game, so there is a second one. */
+    [[nodiscard]] bool tell(size_t place, int32_t value) const {
+#ifdef OL_CHECK_ONLY
+        return process_.write(shared_ + place, bytesOf(value));
+#else
+        return process_.write(shared_ + place, bytesOf(value)) || writeDirectly(process_, shared_ + place, bytesOf(value));
+#endif
+    }
+
+    /* Not again after a write that was refused more than once: the game may change the page between two looks. */
     void tellReadings() {
         constexpr int32_t firstSensor = 0;
+        constexpr int32_t mostRefused = 5;
         int32_t cpu = 0;
         int32_t chip = 0;
-        if (sceKernelGetCpuTemperature(&cpu) == 0 &&
-            !process_.write(shared_ + offsetof(SharedBlock, cpuTemperature), bytesOf(cpu))) {
+        const bool hasCpu = sceKernelGetCpuTemperature(&cpu) == 0;
+        const bool hasChip = sceKernelGetSocSensorTemperature(firstSensor, &chip) == 0;
+        const std::optional<int32_t> fan = readFanSpeed();
+        const bool isTold = (!hasCpu || tell(offsetof(SharedBlock, cpuTemperature), cpu)) &&
+                            (!hasChip || tell(offsetof(SharedBlock, chipTemperature), chip)) &&
+                            (!fan || tell(offsetof(SharedBlock, fanSpeed), *fan));
+        if (isTold && !hasTold_) {
+            log("readings: CPU ", hasCpu ? cpu : 0, ", chip ", hasChip ? chip : 0, ", fan ", fan.value_or(0),
+                " percent; 0 is not known");
+            hasTold_ = true;
+        }
+        refused_ = isTold ? 0 : refused_ + 1;
+        if (refused_ >= mostRefused) {
             log("readings: the system does not let the loader write, so the menu gets no temperatures");
             canTell_ = false;
-            return;
-        }
-        if (sceKernelGetSocSensorTemperature(firstSensor, &chip) == 0) {
-            static_cast<void>(process_.write(shared_ + offsetof(SharedBlock, chipTemperature), bytesOf(chip)));
-        }
-        if (const auto fan = readFanSpeed()) {
-            static_cast<void>(process_.write(shared_ + offsetof(SharedBlock, fanSpeed), bytesOf(*fan)));
         }
     }
 
@@ -230,6 +245,8 @@ class CoreMailbox {
     uint32_t settingsSeen_ = 0;
     uint32_t polls_ = 0;
     bool canTell_ = true;
+    bool hasTold_ = false;
+    int32_t refused_ = 0;
 };
 
 /* A waiting loader is easy to send twice, and two of them would both patch the game. The lock goes

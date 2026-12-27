@@ -19,6 +19,7 @@ class Aim {
   private:
     struct Axis {
         float before = 0.0F; /* how far it was off some frames ago */
+        float extra = 0.0F;  /* for when the camera hardly turns */
         bool isInverted = false;
     };
 

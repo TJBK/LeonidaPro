@@ -21,7 +21,7 @@ struct CatalogGroup {
 
 struct Catalog {
     static constexpr int32_t mostGroups = 51;
-    static constexpr int32_t mostEntries = 400; /* in one group */
+    static constexpr int32_t mostEntries = 800; /* in one group */
 
     List<const CatalogGroup> groups;
     void (*choose)(const CatalogEntry &entry) = nullptr;

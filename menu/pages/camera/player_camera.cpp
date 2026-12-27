@@ -52,7 +52,7 @@ class CameraHook {
             return;
         }
         const auto now = memory::read<uintptr_t>(camera);
-        const bool isWanted = percent != normalFieldOfView || view != 0;
+        const bool isWanted = percent != normalFieldOfView || view != 0 || pose_ != 0;
         if (now != normal && !isCopy(now)) {
             return;
         }
@@ -62,6 +62,21 @@ class CameraHook {
             memory::write<uintptr_t>(camera, normal);
         }
     }
+
+    /* The camera may read the last one while this writes the next. */
+    static void show(const CameraPose &pose) {
+        const int32_t now = __atomic_load_n(&pose_, __ATOMIC_ACQUIRE);
+        if (now == 0) {
+            __atomic_store_n(&shown_, 0U, __ATOMIC_RELEASE);
+        }
+        const int32_t next = now == 1 ? 2 : 1;
+        poses_[next - 1] = pose;
+        __atomic_store_n(&pose_, next, __ATOMIC_RELEASE);
+    }
+
+    static void end() { __atomic_store_n(&pose_, 0, __ATOMIC_RELEASE); }
+
+    static uint32_t shown() { return __atomic_load_n(&shown_, __ATOMIC_ACQUIRE); }
 
   private:
     using Finish = void(void *camera);
@@ -99,7 +114,27 @@ class CameraHook {
         normalFinish_(camera);
         auto &view = *reinterpret_cast<GameView *>(static_cast<uint8_t *>(camera) + menu::values::gameCameraView.get());
         widen(view);
-        move(view);
+        if (const int32_t pose = __atomic_load_n(&pose_, __ATOMIC_ACQUIRE); pose != 0) {
+            apply(view, poses_[pose - 1]);
+        } else {
+            move(view);
+        }
+    }
+
+    /* Leaves the fourth number of each as it is. */
+    static void put(Vec3 &to, const Vec3 &from) {
+        to.x = from.x;
+        to.y = from.y;
+        to.z = from.z;
+    }
+
+    static void apply(GameView &view, const CameraPose &pose) {
+        put(view.right, pose.right);
+        put(view.forward, pose.forward);
+        put(view.up, pose.up);
+        put(view.position, pose.position);
+        shift_ = {};
+        __atomic_fetch_add(&shown_, 1U, __ATOMIC_RELAXED);
     }
 
     static void widen(GameView &view) {
@@ -127,6 +162,9 @@ class CameraHook {
     static inline int32_t percent_ = normalFieldOfView;
     static inline int32_t view_;
     static inline Shift shift_;
+    static inline CameraPose poses_[2];
+    static inline int32_t pose_; /* 1 or 2 is one of them, 0 is none */
+    static inline uint32_t shown_;
 };
 
 /* --- First person ---------------------------------------------------------------------------- */
@@ -169,18 +207,16 @@ constexpr Setting settings[] = {
     {"first_person_in_vehicles", firstPersonInVehicles, false},
 };
 
-constexpr auto hookNeeds =
-    listOf<menu::addresses::gameCamera, menu::addresses::gameCameraClass, menu::values::gameCameraView>;
 constexpr const OffsetId *firstPersonNeeds =
     needs<menu::natives::firstPersonOn, menu::natives::firstPersonSet, menu::natives::gameCameraShown>;
 
 constexpr Item items[] = {
     Number("Field of view", fieldOfView, fieldRange, "%")
-        .needs(needs<hookNeeds>)
+        .needs(needs<cameraHookNeeds>)
         .about("More shows you more of what is around you; 100 % is normal"),
     Action("Reset field of view", [] { fieldOfView = normalFieldOfView; }),
     Choice("Driving camera", drivingView, drivingViewNames)
-        .needs(needs<hookNeeds, menu::natives::firstPersonOn, natives::pedVehicle>)
+        .needs(needs<cameraHookNeeds, menu::natives::firstPersonOn, natives::pedVehicle>)
         .about("Where the camera is while you drive"),
     Toggle("First person on foot", firstPersonOnFoot)
         .needs(firstPersonNeeds)
@@ -194,6 +230,18 @@ constexpr Item items[] = {
 };
 
 } // namespace
+
+void showPose(const CameraPose &pose) {
+    CameraHook::show(pose);
+}
+
+void endPose() {
+    CameraHook::end();
+}
+
+uint32_t posesShown() {
+    return CameraHook::shown();
+}
 
 void resetPlayerCamera() {
     fieldOfView = normalFieldOfView;

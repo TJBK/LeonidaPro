@@ -25,10 +25,17 @@ struct FindCount {
 
 FindCount countFinds();
 
+/* Call it in every frame. Calls `found` for each record that the game marks as found from now on, about a second later.
+ * What was found before, or comes with a save that is loaded, does not count. */
+void watchFinds(void (*found)(uint32_t record));
+
+/* Starts over: the next look only learns what is found already. */
+void resetFindWatch();
+
 enum class Unlock : uint8_t {
     Done,
     Already, /* it was found before, or the game keeps no record of it */
-    Hidden,  /* the game does not let anybody find it yet */
+    Skipped, /* the game has no function to mark this kind */
     Failed,  /* it is not what the menu expects, or it is still not found */
 };
 
