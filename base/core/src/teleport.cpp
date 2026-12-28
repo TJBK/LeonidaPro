@@ -63,6 +63,13 @@ class Teleport {
 
     [[nodiscard]] bool isRunning() const { return isRunning_; }
 
+    /* A frozen player still falls on firmware 14.42, and some seconds of that kill. */
+    void stopFall() const {
+        if (isRunning_ && natives::entitySetVelocity.isKnown()) {
+            moved_.setVelocity({});
+        }
+    }
+
   private:
     void waitForFloor(uint32_t waited) {
         float height = 0.0F;
@@ -105,6 +112,7 @@ class Teleport {
 
     void finish() {
         place();
+        stopFall();
         moved_.setFrozen(false);
         natives::sceneStop.call();
         natives::focusClear.call();
@@ -138,6 +146,7 @@ bool Player::isTeleporting() {
 }
 
 void updateTeleport() {
+    teleporter.stopFall();
     teleporter.update();
 }
 

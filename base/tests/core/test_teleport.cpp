@@ -82,6 +82,23 @@ TEST(takesTheVehicleAlong) {
     CHECK_EQUAL(Place::args[0].u, 0x101);
 }
 
+/* A frozen player still falls on firmware 14.42. */
+TEST(doesNotFallWhileTheWorldLoads) {
+    using Velocity = test::Recorded<natives::entitySetVelocity>;
+    start();
+    Velocity::use();
+    CHECK(Player::teleport(target, Arrival::Ground));
+    test::frames(10);
+    CHECK_EQUAL(Velocity::count, 10);
+    CHECK_EQUAL(Velocity::argument<Vec3>(2).z, 0.0F);
+    isWorldLoaded = true;
+    test::frames(10);
+    CHECK(!Player::isTeleporting());
+    const int32_t before = Velocity::count;
+    test::frames(5);
+    CHECK_EQUAL(Velocity::count, before);
+}
+
 TEST(doesNotWaitForeverForTheGround) {
     start();
     CHECK(Player::teleport(target, Arrival::Ground));
