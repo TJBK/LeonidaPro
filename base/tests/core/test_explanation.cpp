@@ -118,6 +118,52 @@ TEST(aLongExplanationGetsTwoLines) {
     CHECK_EQUAL(fieldsWith(">Cars drive over water and people walk on it<").size(), 1U);
 }
 
+/* The rows are 700 wide, with a small mark before the name. */
+TEST(aLongNameStaysInItsRow) {
+    static constexpr Item names[] = {
+        Info("Short", nullptr).mark(1),
+        Info("A name that is a little too long", nullptr).mark(1),
+        Info("Here is one that is so long that it has to move <along>", nullptr).mark(1),
+        Submenu("Here is a page with so long a name that it has to move", page),
+    };
+    static constexpr Page longNames = {.title = "Names", .items = names};
+    test::startWithoutHud();
+    ShownPage shown(longNames);
+    const std::string html = fieldsWith(">Short<").at(0)->html;
+    const int32_t size = std::atoi(html.c_str() + html.find("size=\"") + 6);
+    CHECK(fieldsWith(">Short<").at(0)->numbers.at("x") - fieldsWith(">Here is a page").at(0)->numbers.at("x") < 40.0);
+
+    fakeGfx.sizeOfLetterWidth = size;
+    fakeGfx.letterWidth = 22.0;
+    config.theme.width = 680; /* measures again */
+    shown.render();
+    CHECK(fieldsWith(">Short<").at(0)->html.find("size=\"" + std::to_string(size) + "\"") != std::string::npos);
+    const std::string smaller = fieldsWith(">A name that is a little too long<").at(0)->html;
+    CHECK(std::atoi(smaller.c_str() + smaller.find("size=\"") + 6) < size);
+    CHECK_EQUAL(fieldsWith("...<").size(), 2U);
+    CHECK(fieldsWith("...<").at(0)->html.find(">Here is one that is so long") != std::string::npos);
+
+    shown.press(buttons::padDown);
+    shown.press(0);
+    shown.press(buttons::padDown);
+    shown.press(0);
+    CHECK_EQUAL(fieldsWith("...<").size(), 1U);
+    CHECK_EQUAL(fieldsWith(">Here is one that is so long that it has to move &lt;along&gt;<").size(), 1U);
+    for (int32_t i = 0; i < 60; i++) {
+        shown.render();
+    }
+    CHECK(fieldsWith(">Here is one").empty());
+    bool isEndShown = false;
+    bool isStartShown = false;
+    for (int32_t i = 0; i < 400; i++) {
+        shown.render();
+        CHECK_EQUAL(fieldsWith("along&gt;<").size(), 1U); /* it never moves past its end */
+        isStartShown = isStartShown || (isEndShown && !fieldsWith(">Here is one").empty());
+        isEndShown = isEndShown || fieldsWith(">Here is one").empty();
+    }
+    CHECK(isStartShown);
+}
+
 TEST(aTextThatIsMuchTooLongIsMadeSmaller) {
     test::startWithoutHud();
     ShownPage shown;

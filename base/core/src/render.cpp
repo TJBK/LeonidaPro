@@ -27,7 +27,13 @@ constexpr float textSize = 34.0F;
 constexpr float headingSize = 32.0F;
 constexpr float paddingLeft = 13.7F;
 constexpr float paddingRight = 17.1F;
-constexpr float labelAfterIcon = 72.5F;
+constexpr float labelAfterIcon = 66.0F;
+constexpr float labelAfterMark = 48.0F;
+constexpr float iconSize = 42.75F;
+constexpr float iconMiddle = 36.7F;
+constexpr float markSize = 28.0F;
+constexpr float markMiddle = 27.0F;
+constexpr float submenuArrow = 45.0F; /* what it takes at the right end */
 constexpr float edgeThickness = 2.45F; /* of a bar */
 
 /* Text for one text field. */
@@ -81,8 +87,134 @@ int32_t fontSize(const Panel &panel, float size) {
     return static_cast<int32_t>(panel.content * size);
 }
 
+/* A name that is too long for its row gets a little smaller. When that is not enough, its end is left out, and in the
+ * selected row it moves along. It measures only when something changed, not in each render. */
+class LongLabel {
+  public:
+    void place(const gfx::Text &field, const Box &row, const TextSpan &span, bool isMoving);
+
+  private:
+    [[nodiscard]] bool fits(const gfx::Text &field, const TextSpan &span) const;
+    void fit(const gfx::Text &field, const TextSpan &span);
+    void cut(const gfx::Text &field, TextSpan span);
+    void move(const gfx::Text &field, const Box &row, TextSpan span);
+    [[nodiscard]] int32_t after(int32_t letter) const;
+
+    char text_[sizeof(ViewRow::label)] = {};
+    char short_[sizeof(ViewRow::label) + 4] = {}; /* with the dots */
+    float room_ = 0.0F;
+    int32_t wanted_ = 0; /* the size that it would like to have */
+    TextFont font_ = {};
+    int32_t size_ = 0;
+    bool isCut_ = false;
+    int32_t first_ = 0; /* the letter that it has moved to */
+    bool isAtEnd_ = false;
+    int32_t renders_ = 0; /* since it moved */
+};
+
+/* The engine leaves some room at both ends of a field. */
+bool LongLabel::fits(const gfx::Text &field, const TextSpan &span) const {
+    constexpr float ends = 5.0F;
+    field.place(Html(Align::Left, span).text(), {.width = room_, .height = static_cast<float>(span.size) * 2.0F});
+    return field.textWidth() + ends <= room_;
+}
+
+/* The start of the next letter, which can be more than one byte. */
+int32_t LongLabel::after(int32_t letter) const {
+    letter++;
+    while ((static_cast<uint8_t>(text_[letter]) & 0xC0U) == 0x80U) {
+        letter++;
+    }
+    return letter;
+}
+
+/* As many letters as there is room for. */
+void LongLabel::cut(const gfx::Text &field, TextSpan span) {
+    int32_t starts[sizeof text_];
+    int32_t letters = 0;
+    for (int32_t at = 0; text_[at] != '\0'; at = after(at)) {
+        starts[letters++] = at;
+    }
+    span.text = short_;
+    const auto shorten = [&](int32_t kept) {
+        int32_t end = starts[kept];
+        while (end > 0 && text_[end - 1] == ' ') {
+            end--;
+        }
+        TextWriter out(short_);
+        for (int32_t i = 0; i < end; i++) {
+            out.append(text_[i]);
+        }
+        out.append("...");
+    };
+    int32_t good = 0;
+    int32_t bad = letters;
+    while (bad - good > 1) {
+        const int32_t middle = (good + bad) / 2;
+        shorten(middle);
+        (fits(field, span) ? good : bad) = middle;
+    }
+    shorten(good);
+}
+
+void LongLabel::fit(const gfx::Text &field, const TextSpan &span) {
+    constexpr float sizes[] = {1.0F, 0.9F, 0.8F};
+    TextSpan smaller = span;
+    isCut_ = false;
+    for (const float part : sizes) {
+        smaller.size = size_ = static_cast<int32_t>(static_cast<float>(span.size) * part);
+        if (fits(field, smaller)) {
+            return;
+        }
+    }
+    isCut_ = text_[0] != '\0';
+    if (isCut_) {
+        cut(field, smaller);
+    }
+}
+
+/* Letter by letter, with a rest at both ends. */
+void LongLabel::move(const gfx::Text &field, const Box &row, TextSpan span) {
+    constexpr int32_t rest = 45; /* renders */
+    constexpr int32_t step = 5;
+    renders_++;
+    if (renders_ >= (first_ == 0 || isAtEnd_ ? rest : step)) {
+        renders_ = 0;
+        first_ = isAtEnd_ ? 0 : after(first_);
+        span.text = &text_[first_];
+        isAtEnd_ = first_ != 0 && fits(field, span);
+    }
+    span.text = &text_[first_];
+    field.place(Html(Align::Left, span).text(), row);
+}
+
+void LongLabel::place(const gfx::Text &field, const Box &row, const TextSpan &span, bool isMoving) {
+    if (room_ != row.width || wanted_ != span.size || font_ != span.font || !sameText(text_, span.text)) {
+        TextWriter(text_).append(span.text);
+        room_ = row.width;
+        wanted_ = span.size;
+        font_ = span.font;
+        fit(field, span);
+        isMoving = false; /* from the start */
+    }
+    TextSpan shown = span;
+    shown.size = size_;
+    const Box line = textLine(row, size_);
+    if (isCut_ && isMoving) {
+        shown.text = text_;
+        move(field, line, shown);
+        return;
+    }
+    first_ = 0;
+    isAtEnd_ = false;
+    renders_ = 0;
+    shown.text = isCut_ ? short_ : text_;
+    field.place(Html(Align::Left, shown).text(), line);
+}
+
 /* The objects of one row. */
 struct RowObjects {
+    LongLabel longLabel;
     gfx::Text label;
     gfx::Text value;
     gfx::Image iconBack;
@@ -130,9 +262,9 @@ void showIcon(gfx::Image &image, uint32_t texture, const Box &box) {
 }
 
 void RowObjects::updateIcon(const Panel &panel, const Box &box, const Icon &look) {
-    const float size = panel.content * 42.75F;
+    const float size = panel.content * (look.isMark != 0 ? markSize : iconSize);
     const Box place = {
-        .x = box.x + (panel.scale * 36.7F) - (size * 0.5F),
+        .x = box.x + (panel.scale * (look.isMark != 0 ? markMiddle : iconMiddle)) - (size * 0.5F),
         .y = box.y + ((box.height - size) * 0.5F),
         .width = size,
         .height = size,
@@ -231,17 +363,22 @@ void RowObjects::update(const RowPainter &painter, const RowStyle &style, int32_
     const Panel &panel = painter.panel();
     const Box box = panel.row(index);
     const int32_t size = fontSize(panel, textSize);
-    const float indent = panel.scale * (row.icon.texture != 0 ? labelAfterIcon : paddingLeft);
+    const float indent = panel.scale * (row.icon.texture == 0   ? paddingLeft
+                                        : row.icon.isMark != 0 ? labelAfterMark
+                                                               : labelAfterIcon);
     updateIcon(panel, box, row.icon);
 
-    Box text = textLine(box, size);
+    const bool isSubmenu = row.control == Control::Submenu;
+    Box text = box;
     text.x += indent;
-    text.width -= indent + (panel.scale * paddingRight);
-    label.place(
-        Html(Align::Left,
-             {.text = row.label, .size = size, .color = row.disabled ? disabledColor : style.label, .font = style.font})
-            .text(),
-        text);
+    text.width -= indent + (panel.scale * (isSubmenu ? submenuArrow : paddingRight));
+    const TextSpan name = {
+        .text = row.label, .size = size, .color = row.disabled ? disabledColor : style.label, .font = style.font};
+    if (row.value[0] == '\0' && (isSubmenu || row.control == Control::None)) {
+        longLabel.place(label, text, name, row.selected);
+    } else {
+        label.place(Html(Align::Left, name).text(), textLine(text, size));
+    }
     const float labelEnd = text.x + label.textWidth();
     updateValue(painter, style, index, row, row.changed ? painter.drawChangedDot(index, labelEnd) : labelEnd);
 }

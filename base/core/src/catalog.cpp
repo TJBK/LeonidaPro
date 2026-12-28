@@ -54,7 +54,7 @@ void writeEntries(const CatalogGroup &group) {
         entryItems[i] = Action(nameOf(entry), choose).with(&entry).needs(current->needs);
         const uint32_t icon = current->iconOf ? current->iconOf(entry) : 0;
         if (icon != 0) {
-            entryItems[i] = entryItems[i].icon(icon);
+            entryItems[i] = entryItems[i].mark(icon);
         }
     }
 }

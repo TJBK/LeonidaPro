@@ -61,6 +61,7 @@ struct Icon {
     uint32_t texture = 0; /* one of icons:: */
     uint32_t color = 0;   /* 0xRRGGBB, or 0 for its own */
     uint32_t back = 0;    /* another texture to draw behind it, such as a round badge, or 0 */
+    uint32_t isMark = 0;  /* 1 for a small one right before the name, such as a check mark */
 };
 
 enum class ItemKind : uint8_t { Section, Action, Toggle, Number, Decimal, Choice, Submenu, Info };
@@ -94,6 +95,13 @@ class Item {
     [[nodiscard]] constexpr Item icon(uint32_t texture, uint32_t color = 0, uint32_t back = 0) const {
         Item item = *this;
         item.icon_ = {.texture = texture, .color = color, .back = back};
+        return item;
+    }
+
+    /* A small icon right before the name, for something that is so for some items of a list. */
+    [[nodiscard]] constexpr Item mark(uint32_t texture) const {
+        Item item = *this;
+        item.icon_ = {.texture = texture, .isMark = 1};
         return item;
     }
 
