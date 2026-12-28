@@ -321,9 +321,11 @@ void Navigation::handlePage(const Input &input, NavigationEvents &events) {
     }
 
     /* A page may work out which of its rows it is from the address, so it gets its own and not the one found. */
-    const Item &item = *originOf(*level.page, level.page->items[level.cursor]).item;
     const bool left = fires(input, Left);
     const bool right = fires(input, Right);
+    const bool isUsed = left || right || input.isPressed(buttons::square | buttons::cross);
+    const Item &row = level.page->items[level.cursor];
+    const Item &item = *(isUsed ? openOrigin(*level.page, row) : originOf(*level.page, row)).item;
     if (!item.isAvailable()) {
         return;
     }

@@ -150,6 +150,13 @@ class Item {
         return item;
     }
 
+    /* The same item under another name. */
+    [[nodiscard]] constexpr Item named(const char *label) const {
+        Item item = *this;
+        item.label_ = label;
+        return item;
+    }
+
     [[nodiscard]] constexpr const char *label() const { return label_; }
 
     /* What about() got, or nullptr. */

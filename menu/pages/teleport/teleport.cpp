@@ -522,6 +522,33 @@ bool goToTarget(const ScanTarget &target, bool isLandmark) {
     return go(place, target.isInside ? Arrival::Inside : isLandmark ? Arrival::View : Arrival::NearView);
 }
 
+/* --- A mark on the map ------------------------------------------------------------------------- */
+
+/* For a place that the menu only goes next to. There is one at most, and it moves along. */
+uint32_t mapMark; /* the game's number, or 0 */
+Vec3 markedPlace;
+
+void markOnMap(const Vec3 &place) {
+    constexpr uint32_t dotStyle = 0xac3a2a2b;
+    if (!areKnown(needs<menu::natives::mapMarkAdd, menu::natives::mapMarkMove>)) {
+        return;
+    }
+    markedPlace = place;
+    if (mapMark == 0 || !menu::natives::mapMarkMove.call<bool>(mapMark, place)) {
+        mapMark = menu::natives::mapMarkAdd.call<uint32_t>(dotStyle, place);
+    }
+}
+
+void takeMarkAway() {
+    if (mapMark != 0 && areKnown(needs<menu::natives::markRemove>)) {
+        uint32_t number = mapMark; /* the game clears it */
+        menu::natives::markRemove.call(&number);
+        if (!menu::natives::mapMarkMove.call<bool>(mapMark, markedPlace)) { /* the game may refuse; then it is used again */
+            mapMark = 0;
+        }
+    }
+}
+
 void goTo(const CatalogEntry &entry) {
     if (!Player::isTeleporting()) {
         rememberPlace(entry);
@@ -531,6 +558,7 @@ void goTo(const CatalogEntry &entry) {
     bool isLandmark = false;
     const ScanTarget *const target = arrival == exactPlace ? scanAt(entry, isLandmark) : nullptr;
     if (target != nullptr) {
+        takeMarkAway();
         goToTarget(*target, isLandmark);
         return;
     }
@@ -545,6 +573,18 @@ void goTo(const CatalogEntry &entry) {
     }
     if (floor == PlaceFloor::Roof && arrival == exactPlace) {
         how = Arrival::Ground;
+    }
+    if (floor == PlaceFloor::Water) { /* the ground is the bottom of the sea */
+        spot.z = 0.0F;
+        how = Arrival::Exact;
+    }
+    if (floor == PlaceFloor::Beside && arrival == exactPlace) {
+        how = Arrival::Beside;
+    }
+    if (how == Arrival::Beside || floor == PlaceFloor::Water) {
+        markOnMap(spot);
+    } else {
+        takeMarkAway();
     }
     const Floor inside = floor == PlaceFloor::Second  ? Floor::Second
                          : floor == PlaceFloor::Third ? Floor::Third
@@ -1374,6 +1414,39 @@ void openList(const Page &page) {
     catalogs[section].openGroup(listPages[list], list - first);
 }
 
+/* A page with the parts of a long list, and the whole list as the first row. */
+constexpr int32_t mostParts = 160;
+constexpr int32_t mostSplitLists = 16;
+Catalog partCatalog;
+Page partPages[mostParts];
+Page wholePages[mostSplitLists];
+int32_t wholeListOf[mostSplitLists];
+Item partItems[mostParts + mostSplitLists];
+char partLabels[mostParts + mostSplitLists][64];
+
+void openPart(const Page &page) {
+    const auto part = static_cast<int32_t>(&page - partPages);
+    partCatalog.openGroup(partPages[part], part);
+}
+
+/* A search leaves this page out, as it finds the same places in the parts. */
+void openWhole(const Page &page) {
+    const auto index = static_cast<int32_t>(&page - wholePages);
+    const int32_t list = wholeListOf[index];
+    const int32_t section = sectionOf[list];
+    const auto first = static_cast<int32_t>(sectionPages[section].items.begin() - listItems);
+    catalogs[section].openGroup(wholePages[index], list - first);
+}
+
+const char *writeCount(char (&text)[64], const char *name, const CatalogGroup &group) {
+    TextWriter label(text);
+    label.append(name, " (");
+    if (const int32_t done = countDone(group); done > 0) {
+        label.append(done).append(" of ");
+    }
+    return label.append(group.entries.size()).append(")").text();
+}
+
 const char *aboutMarks(int32_t linked, int32_t all) {
     return linked == 0 ? "The menu does not know the game's records for this list. You get a check mark when the game counts something "
                          "right where you are, or with Mark this place. An eye means that you have been there."
@@ -1382,12 +1455,48 @@ const char *aboutMarks(int32_t linked, int32_t all) {
                           : "The game keeps a record of all of these, so the check marks come by themselves.";
 }
 
+struct UsedParts {
+    int32_t rows = 0;
+    int32_t splitLists = 0;
+};
+
+/* Gives the page of a list its parts as rows. Leaves it alone when the list has none. */
+void splitList(int32_t list, const CatalogGroup &group, UsedParts &used) {
+    const int32_t first = used.rows;
+    for (int32_t i = 0; i < placeParts.size() && i < mostParts; i++) {
+        const CatalogGroup &part = placeParts[i];
+        if (part.entries.begin() < group.entries.begin() || part.entries.begin() >= group.entries.end()) {
+            continue;
+        }
+        if (used.rows == first) {
+            if (used.splitLists == mostSplitLists) {
+                return;
+            }
+            Page &whole = wholePages[used.splitLists];
+            wholeListOf[used.splitLists++] = list;
+            whole = {.title = group.name, .opened = openWhole};
+            partItems[used.rows] = Submenu(writeCount(partLabels[used.rows], "All of them", group), whole).icon(group.icon);
+            used.rows++;
+        }
+        partPages[i] = {.title = part.name, .opened = openPart, .keepsRows = true};
+        partItems[used.rows] = Submenu(writeCount(partLabels[used.rows], part.name, part), partPages[i])
+                                   .icon(group.icon)
+                                   .about(aboutMarks(countLinked(part), part.entries.size()));
+        used.rows++;
+    }
+    if (used.rows != first) {
+        listPages[list] = {.title = group.name, .items = {&partItems[first], used.rows - first}};
+    }
+}
+
 extern Page placesPage;
 
 void openPlaces(const Page & /*page*/) {
     markFinds();
     int32_t sections = 0;
     int32_t lists = 0;
+    UsedParts used;
+    partCatalog = {.groups = placeParts, .choose = goTo, .needs = needs<Player::teleportNeeds>, .iconOf = doneIcon};
     for (const PlaceSection &section : placeSections) {
         if (sections == mostSections || lists + section.groups.size() > mostLists) {
             break;
@@ -1395,14 +1504,10 @@ void openPlaces(const Page & /*page*/) {
         catalogs[sections] = {.groups = section.groups, .choose = goTo, .needs = needs<Player::teleportNeeds>, .iconOf = doneIcon};
         const int32_t first = lists;
         for (const CatalogGroup &group : section.groups) {
-            TextWriter label(listLabels[lists]);
-            label.append(group.name, " (");
-            if (const int32_t done = countDone(group); done > 0) {
-                label.append(done).append(" of ");
-            }
-            label.append(group.entries.size()).append(")");
+            writeCount(listLabels[lists], group.name, group);
             sectionOf[lists] = sections;
             listPages[lists] = {.title = group.name, .opened = openList, .keepsRows = true};
+            splitList(lists, group, used);
             listItems[lists] = Submenu(listLabels[lists], listPages[lists])
                                    .icon(group.icon)
                                    .about(aboutMarks(countLinked(group), group.entries.size()));

@@ -1,5 +1,6 @@
 #include "core/teleport.hpp"
 
+#include "core/free_spot.hpp"
 #include "core/street_search.hpp"
 
 #include "ol/camera.hpp"
@@ -8,6 +9,7 @@
 #include "ol/text.hpp"
 #include "ol/motion.hpp"
 #include "ol/player.hpp"
+#include "ol/ray.hpp"
 #include "ol/vehicle.hpp"
 
 namespace ol {
@@ -24,6 +26,12 @@ constexpr float lowFloorReach = 9.0F;     /* for a position on something high, s
 constexpr uint32_t mostFloorFrames = 90;  /* a floor that is there is loaded long before */
 constexpr uint32_t loadFrames = 15; /* after the middle is there, for the streets around it */
 constexpr int32_t mostSearches = 3;
+constexpr uint32_t mostRoomFrames = 240; /* for the inside of a building, which comes after its floor */
+constexpr uint32_t settleFrames = 10;    /* for the walls and furniture, once it says that it is there */
+
+/* Objects come after the ground, so it looks for some time after the arrival whether one is where the player stands. */
+constexpr uint32_t watchFrames = 150;
+constexpr uint32_t watchEvery = 15;
 
 /* The world loads around the player, so they are held near the ground. The given height may be a guess, so these are
  * tried, in metres above it. The first is not zero, to be over the ground rather than in it. */
@@ -58,6 +66,9 @@ class Teleport {
         height_ = 0;
         search_ = Search::None;
         searches_ = 0;
+        room_ = 0;
+        isClearing_ = false;
+        isWatching_ = false;
         report(arrival_ == Arrival::Beside    ? "to the street beside"
                : arrival_ == Arrival::View    ? "to a view"
                : arrival_ == Arrival::ViewOnFloor ? "to a view on a floor"
@@ -72,13 +83,18 @@ class Teleport {
     void update() {
         const uint32_t waited = pacedFrames() - started_;
         if (!isRunning_) {
+            watch();
             return;
         }
         stopFall();
         if (waited < firstLook) {
             return;
         }
-        if (search_ == Search::Loading || search_ == Search::Looking) {
+        if (isClearing_) {
+            standClear();
+        } else if (room_ != 0) {
+            waitForRoom();
+        } else if (search_ == Search::Loading || search_ == Search::Looking) {
             lookForStreet();
         } else if (arrival_ == Arrival::OnFloor || arrival_ == Arrival::ViewOnFloor) {
             waitForFloor(waited);
@@ -87,7 +103,10 @@ class Teleport {
         }
     }
 
-    void reset() { isRunning_ = false; }
+    void reset() {
+        isRunning_ = false;
+        isWatching_ = false;
+    }
 
     [[nodiscard]] bool isRunning() const { return isRunning_; }
 
@@ -138,7 +157,7 @@ class Teleport {
         search_ = Search::Done;
         reportStreet(state);
         if (arrival_ == Arrival::Inside && state == StreetSearch::State::Beside && !isInVehicle() && goInside()) {
-            finish();
+            enterRoom();
             return;
         }
         isBeside_ = state == StreetSearch::State::Beside;
@@ -231,7 +250,7 @@ class Teleport {
 
     void arriveOnFloor(float height) {
         if (arrival_ == Arrival::OnFloor) {
-            finish();
+            enterRoom();
             return;
         }
         arrival_ = Arrival::View;
@@ -240,6 +259,103 @@ class Teleport {
         target_.z = height + aboveGround;
         moved_.setPosition(target_);
         startSearch();
+    }
+
+    /* A floor is often there before the room around it. Letting go then leaves the player in an empty shell. */
+    void enterRoom() {
+        room_ = areKnown(needs<natives::interiorAt, natives::interiorReady>) ? natives::interiorAt.call<int32_t>(target_) : 0;
+        if (room_ <= 0) { /* outside */
+            startClearing();
+            return;
+        }
+        moved_.setPosition(target_); /* the game loads what is around the player */
+        roomStarted_ = pacedFrames();
+        roomReady_ = 0;
+    }
+
+    void waitForRoom() {
+        const uint32_t waited = pacedFrames() - roomStarted_;
+        const bool isReady = natives::interiorReady.call<int32_t>(room_) != 0;
+        if (isReady && roomReady_ == 0) {
+            roomReady_ = waited + 1;
+        }
+        if (isReady && waited + 1 >= roomReady_ + settleFrames) {
+            report("the room is there");
+        } else if (waited > mostRoomFrames) {
+            report("the room did not load");
+        } else {
+            return;
+        }
+        room_ = 0;
+        startClearing();
+    }
+
+    /* The pin of a thing can be the middle of it. */
+    void startClearing() {
+        if (isInVehicle() || !areKnown(needs<rayNeeds>)) {
+            finish();
+            return;
+        }
+        isClearing_ = true;
+        freeSpot_.start(target_ - Vec3{.z = aboveGround});
+        standClear();
+    }
+
+    void standClear() {
+        const FreeSpot::State state = freeSpot_.update();
+        if (state == FreeSpot::State::Looking) {
+            return;
+        }
+        isClearing_ = false;
+        if (state == FreeSpot::State::Beside) {
+            goInFront();
+        } else {
+            isWatching_ = true;
+            watchStarted_ = pacedFrames();
+            isLooking_ = false;
+            looked_ = 0;
+        }
+        finish();
+    }
+
+    void goInFront() {
+        report("something is there, so in front of it");
+        middle_ = target_;
+        target_ = freeSpot_.spot() + Vec3{.z = aboveGround};
+        isBeside_ = true;
+    }
+
+    /* After the arrival, while the player still stands there. */
+    void watch() {
+        if (!isWatching_) {
+            return;
+        }
+        constexpr float moved = 0.7F;
+        const Player player = Player::current();
+        const uint32_t waited = pacedFrames() - watchStarted_;
+        if (waited > watchFrames || !player.handle() || player.vehicle().handle() ||
+            (player.position() - target_).horizontalLength() > moved) {
+            isWatching_ = false;
+            return;
+        }
+        if (!isLooking_) {
+            if (waited < looked_ + watchEvery) {
+                return;
+            }
+            isLooking_ = true;
+            freeSpot_.start(target_ - Vec3{.z = aboveGround});
+        }
+        const FreeSpot::State state = freeSpot_.update();
+        if (state == FreeSpot::State::Looking) {
+            return;
+        }
+        isLooking_ = false;
+        looked_ = waited;
+        if (state == FreeSpot::State::Beside) {
+            isWatching_ = false;
+            goInFront();
+            finish();
+        }
     }
 
     void waitForGround(uint32_t waited) {
@@ -345,6 +461,15 @@ class Teleport {
     bool isSmall_ = false;
     bool isArt_ = false;
     float artHeight_ = 0.0F;
+    int32_t room_ = 0; /* what the player waits for; not 0 while they do */
+    uint32_t roomStarted_ = 0;
+    uint32_t roomReady_ = 0; /* frames until it was there, from 1 */
+    FreeSpot freeSpot_;
+    bool isClearing_ = false;
+    bool isWatching_ = false;
+    bool isLooking_ = false; /* while watching */
+    uint32_t watchStarted_ = 0;
+    uint32_t looked_ = 0; /* frames after the arrival */
     bool isBeside_ = false; /* next to the middle and not in it */
     Vec3 middle_;
     Floor floor_ = Floor::Street;

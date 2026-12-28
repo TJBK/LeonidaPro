@@ -11,8 +11,13 @@ struct PlaceSection {
 
 extern const ol::List<const PlaceSection> placeSections;
 
-/* Which floor its description names, for a place without a height. */
-enum class PlaceFloor : uint8_t { Street, Roof, Second, Third, Top, Below };
+/* Pieces of the longest lists, such as one district each. A list with parts has nothing outside of them, and they stand
+ * one after the other. Everything but the pages works with the whole list. */
+extern const ol::List<const ol::CatalogGroup> placeParts;
+
+/* Which floor its description names, for a place without a height. Water: at sea, with nothing to stand on.
+ * Beside: only roughly known, so the menu goes next to it and marks it on the map. */
+enum class PlaceFloor : uint8_t { Street, Roof, Second, Third, Top, Below, Water, Beside };
 PlaceFloor floorOf(const ol::CatalogEntry &entry);
 
 /* Where an entry of these groups is. Some have no height: theirs is far below the world. */

@@ -1,5 +1,6 @@
 #include "check.hpp"
 #include "fake_entities.hpp"
+#include "fake_keyboard.hpp"
 #include "game.hpp"
 #include "recorded.hpp"
 #include "core/search.hpp"
@@ -217,7 +218,7 @@ TEST(placesAreInTheWorld) {
             }
         }
     }
-    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886 - 2 + 3 - 30 + 5); /* one was there twice, one is only a leftover of the game; a wreck has four spots with coins; repeats at one spot are one pin; insides of bunkers and a lift */
+    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886 - 2 + 3 - 30 + 4 - 46 + 136 - 15 - 4); /* one was there twice, one is only a leftover of the game; a wreck has four spots with coins; repeats at one spot are one pin; entrances of bunkers and a lift; labs and stations that were there twice; easter eggs of another map, and those told twice */
     CHECK_EQUAL(static_cast<int32_t>(places.size()), total);
 }
 
@@ -293,6 +294,76 @@ TEST(everyAtmHasAHeight) {
     CHECK(seen > 200);
 }
 
+std::string savedAs(const std::vector<uint32_t> &numbers) {
+    constexpr char digits[] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_";
+    std::string text;
+    for (const uint32_t number : numbers) {
+        for (int32_t shift = 30; shift >= 0; shift -= 6) {
+            text += digits[(number >> static_cast<uint32_t>(shift)) & 63U];
+        }
+    }
+    return text + "\n";
+}
+
+/* How many places of a list are in its parts. */
+int32_t partsOf(const CatalogGroup &group) {
+    int32_t places = 0;
+    for (const CatalogGroup &part : placeParts) {
+        if (part.entries.begin() >= group.entries.begin() && part.entries.begin() < group.entries.end()) {
+            CHECK(part.entries.begin() == group.entries.begin() + places); /* right after the one before */
+            places += part.entries.size();
+        }
+    }
+    return places;
+}
+
+TEST(partsHoldTheirWholeList) {
+    int32_t split = 0;
+    int32_t places = 0;
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            const int32_t inParts = partsOf(group);
+            CHECK(inParts == 0 || inParts == group.entries.size());
+            CHECK(inParts != 0 || group.entries.size() < 250);
+            split += inParts != 0 ? 1 : 0;
+            places += inParts;
+        }
+    }
+    CHECK_EQUAL(split, 9);
+    int32_t all = 0;
+    for (const CatalogGroup &part : placeParts) {
+        all += part.entries.size();
+    }
+    CHECK_EQUAL(all, places); /* none is outside of the lists */
+}
+
+TEST(everyPartOpensAndTeleports) {
+    startWith("");
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            for (const CatalogGroup &part : placeParts) {
+                if (part.entries.begin() < group.entries.begin() || part.entries.begin() >= group.entries.end()) {
+                    continue;
+                }
+                test::start("");
+                test::putRest(needs<Player::teleportNeeds>);
+                test::openMenu();
+                CHECK(test::choose("Teleport"));
+                CHECK(test::choose("Places and collectibles"));
+                CHECK(test::choose(section.name));
+                CHECK(test::choose((std::string(group.name) + " (" + std::to_string(group.entries.size()) + ")").c_str()));
+                CHECK(test::choose((std::string(part.name) + " (" + std::to_string(part.entries.size()) + ")").c_str()));
+                const CatalogEntry &last = part.entries[part.entries.size() - 1];
+                CHECK_EQUAL(std::string(test::choose(last.name) ? "" : std::string(part.name) + ": " + last.name), "");
+                CHECK(Player::isTeleporting());
+                test::press(test::openCombo);
+                test::frames(400);
+                CHECK(std::string(test::game.saved).find("teleport_last_id=" + savedAs({static_cast<uint32_t>(last.id) + 1})) != std::string::npos);
+            }
+        }
+    }
+}
+
 TEST(everyPlaceListOpensAndTeleports) {
     startWith("");
     Move::use();
@@ -308,6 +379,9 @@ TEST(everyPlaceListOpensAndTeleports) {
             CHECK(test::choose(section.name));
             const std::string label = std::string(group.name) + " (" + std::to_string(group.entries.size()) + ")";
             CHECK(test::choose(label.c_str()));
+            if (partsOf(group) > 0) {
+                CHECK(test::choose(("All of them (" + std::to_string(group.entries.size()) + ")").c_str()));
+            }
             CHECK(test::choose(group.entries[0].name));
             test::frames(3);
             const Vec3 spot = spotOf(group.entries[0]);
@@ -474,16 +548,6 @@ TEST(anyListGoesOnFromTheLastPlace) {
 namespace {
 
 /* The same characters as in the settings file. */
-std::string savedAs(const std::vector<uint32_t> &numbers) {
-    constexpr char digits[] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_";
-    std::string text;
-    for (const uint32_t number : numbers) {
-        for (int32_t shift = 30; shift >= 0; shift -= 6) {
-            text += digits[(number >> static_cast<uint32_t>(shift)) & 63U];
-        }
-    }
-    return text + "\n";
-}
 
 /* What Reached says after a start with these settings: list and place, both as text. */
 bool reaches(const std::string &settings, const CatalogGroup &group, int32_t row) {
@@ -1022,19 +1086,116 @@ TEST(aTriedSpotIsUsedAndFacesTheThing) {
 TEST(aDescribedFloorIsKept) {
     int32_t roofs = 0;
     int32_t floors = 0;
+    int32_t water = 0;
+    int32_t beside = 0;
     for (const PlaceSection &section : placeSections) {
         for (const CatalogGroup &group : section.groups) {
             for (const CatalogEntry &entry : group.entries) {
                 const PlaceFloor floor = floorOf(entry);
-                CHECK(floor <= PlaceFloor::Below);
+                CHECK(floor <= PlaceFloor::Beside);
                 CHECK(floor == PlaceFloor::Street || spotOf(entry).z < -1000.0F);
                 roofs += floor == PlaceFloor::Roof ? 1 : 0;
-                floors += floor != PlaceFloor::Street && floor != PlaceFloor::Roof ? 1 : 0;
+                water += floor == PlaceFloor::Water ? 1 : 0;
+                beside += floor == PlaceFloor::Beside ? 1 : 0;
+                floors += floor != PlaceFloor::Street && floor != PlaceFloor::Roof && floor < PlaceFloor::Water ? 1 : 0;
             }
         }
     }
-    CHECK_EQUAL(roofs, 3); /* the other five have the height of the roof itself */
+    CHECK_EQUAL(roofs, 2); /* the other six have the height of the roof itself */
     CHECK_EQUAL(floors, 3);
+    CHECK_EQUAL(water, 12);
+    CHECK(beside > 200);
+}
+
+/* What is only roughly known gets a mark on the map, one in all. */
+TEST(aRoughPlaceIsMarkedOnTheMap) {
+    static int32_t added;
+    static bool isThere;
+    static Vec3 marked;
+    added = 0;
+    isThere = false;
+    startWith("");
+    test::putRest(needs<Player::teleportNeeds>);
+    test::put(menu::natives::mapMarkAdd, +[](NativeContext *context) {
+        added++;
+        isThere = true;
+        std::memcpy(&marked, &context->args[1], sizeof marked);
+        context->result[0].u = 77;
+    });
+    test::put(menu::natives::mapMarkMove, +[](NativeContext *context) {
+        if (isThere) {
+            std::memcpy(&marked, &context->args[1], sizeof marked);
+        }
+        context->result[0].u = context->args[0].u == 77 && isThere ? 1 : 0;
+    });
+    test::put(menu::natives::markRemove, +[](NativeContext *context) {
+        CHECK_EQUAL(*static_cast<const uint32_t *>(context->args[0].p), 77U);
+        isThere = false;
+    });
+    const auto find = [](const char *name) -> uint64_t {
+        for (const PlaceSection &section : placeSections) {
+            for (const CatalogGroup &group : section.groups) {
+                for (const CatalogEntry &entry : group.entries) {
+                    if (std::string(entry.name) == name) {
+                        return entry.id;
+                    }
+                }
+            }
+        }
+        CHECK(false);
+        return 0;
+    };
+    const auto visit = [&](const char *name) {
+        goToPlace(find(name));
+        CHECK(Player::isTeleporting());
+        test::frames(1500);
+        CHECK(!Player::isTeleporting());
+    };
+    visit("Police Cat");
+    CHECK_EQUAL(added, 1);
+    CHECK(__builtin_fabsf(marked.x + 5837.0F) < 2.0F);
+    visit("Bud's Home");
+    CHECK_EQUAL(added, 1); /* the same one, moved */
+    CHECK(isThere);
+    CHECK(__builtin_fabsf(marked.x + 6763.8F) < 0.1F);
+    visit("Vice City Portal 02. Balsero (iF), Button D"); /* exactly known */
+    CHECK(!isThere);
+    visit("Police Cat");
+    CHECK_EQUAL(added, 2);
+}
+
+/* The bottom of the sea is not where a raft is. */
+TEST(aPlaceAtSeaIsOnTheWater) {
+    startWith("");
+    test::putRest(needs<Player::teleportNeeds>);
+    Move::use();
+    test::put(
+        natives::surfaceHeight, +[](NativeContext *context) {
+            constexpr float bottom = -141.0F;
+            std::memcpy(context->args[3].p, &bottom, sizeof bottom);
+            context->result[0].u = 1;
+        });
+    const auto count = [](const CatalogGroup &group) { return std::string(group.name) + " (" + std::to_string(group.entries.size()) + ")"; };
+    bool isFound = false;
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            if (std::string(group.name) != "Easter Eggs") {
+                continue;
+            }
+            isFound = true;
+            test::openMenu();
+            CHECK(test::choose("Teleport"));
+            CHECK(test::choose("Places and collectibles"));
+            CHECK(test::choose(section.name));
+            CHECK(test::choose(count(group).c_str()));
+            CHECK(test::choose(("All of them (" + std::to_string(group.entries.size()) + ")").c_str()));
+            CHECK(test::choose("The Freedom Raft"));
+            test::frames(40);
+            CHECK(Move::argument<Vec3>(2).distance({.x = -10728.0F, .y = -6009.0F, .z = 1.0F}) < 0.01F);
+            CHECK(!Player::isTeleporting());
+        }
+    }
+    CHECK(isFound);
 }
 
 TEST(teleportsToTheWaypoint) {
@@ -1105,6 +1266,33 @@ TEST(placesAreFoundFromTheTop) {
     CHECK(finds("jump thundergolf", "Stunt Jump Thundergolf"));
     CHECK(finds("fountain youth", "Hatch of the Fountain of Youth, Capri"));
     CHECK(finds("raceway refreshments", "Gellhorn International Raceway Refreshments"));
+}
+
+/* All lists fill the same rows, so a place that was found went to the one in the same row of the last list. */
+TEST(aFoundPlaceIsTheOneThatIsUsed) {
+    constexpr const char *names[] = {"Presidential Bunker: Door (010317)", "Bunker, Hamlet: Building above it",
+                                     "Vice Beach Hospital: Lobby", "Taco Fuel", "Yellow loot crate: Vice City #163"};
+    for (const char *name : names) {
+        uint32_t wanted = 0;
+        for (const PlaceSection &section : placeSections) {
+            for (const CatalogGroup &group : section.groups) {
+                for (const CatalogEntry &entry : group.entries) {
+                    wanted = std::string(entry.name) == name ? static_cast<uint32_t>(entry.id) + 1 : wanted;
+                }
+            }
+        }
+        CHECK(wanted != 0);
+        startWith("");
+        test::putRest(needs<Player::teleportNeeds>);
+        fake::Keyboard::use();
+        test::openMenu();
+        test::press(buttons::r3);
+        fake::Keyboard::confirm(name);
+        CHECK(test::choose(name));
+        test::press(test::openCombo);
+        test::frames(400);
+        CHECK(std::string(test::game.saved).find("teleport_last_id=" + savedAs({wanted})) != std::string::npos);
+    }
 }
 
 TEST(modelsHaveTheirOwnHash) {

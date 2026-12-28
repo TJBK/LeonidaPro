@@ -237,7 +237,7 @@ bool updateNavigation(bool canShow) {
         }
         if (const Navigation::Level &level = navigation.top();
             events.wheeled && level.page->items.contains(level.cursor)) {
-            changeWheel(originOf(*level.page, level.page->items[level.cursor]));
+            changeWheel(openOrigin(*level.page, level.page->items[level.cursor]));
         }
         return events.closed;
     }

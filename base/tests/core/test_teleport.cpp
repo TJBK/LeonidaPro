@@ -5,6 +5,8 @@
 
 #include "ol/ol.hpp"
 
+#include <initializer_list>
+
 using namespace ol;
 
 namespace {
@@ -212,6 +214,169 @@ TEST(standsOnAFloorFurtherDown) {
     CHECK_EQUAL(placedAt().x, 100.0F);
     CHECK(__builtin_fabsf(placedAt().z - 57.1F) < 0.01F);
     CHECK_EQUAL(Freeze::args[2].u, 0);
+}
+
+/* Seen on a console: the floor of a booth was there at once, the booth itself was not. */
+TEST(waitsForTheRoomAroundTheFloor) {
+    static int32_t room;
+    static bool isRoomLoaded;
+    const auto go = [](int32_t number) {
+        room = number;
+        isRoomLoaded = false;
+        start();
+        isWorldLoaded = true;
+        ground = 59.0F;
+        test::put(natives::interiorAt, +[](NativeContext *context) { context->result[0].u = static_cast<uint32_t>(room); });
+        test::put(natives::interiorReady, +[](NativeContext *context) {
+            context->result[0].u = static_cast<int32_t>(context->args[0].u) == room && isRoomLoaded ? 1 : 0;
+        });
+        CHECK(Player::teleport(target, Arrival::OnFloor));
+    };
+    go(0x1234);
+    test::frames(100);
+    CHECK(Player::isTeleporting());
+    CHECK_EQUAL(Freeze::args[2].u, 1);
+    isRoomLoaded = true;
+    test::frames(5); /* its walls */
+    CHECK(Player::isTeleporting());
+    test::frames(10);
+    CHECK(!Player::isTeleporting());
+    CHECK_EQUAL(Freeze::args[2].u, 0);
+    CHECK_EQUAL(placedAt().z, 60.0F);
+
+    go(0x1234); /* one that never loads does not hold the player for good */
+    test::frames(300);
+    CHECK(!Player::isTeleporting());
+
+    go(0); /* outside */
+    test::frames(20);
+    CHECK(!Player::isTeleporting());
+}
+
+namespace {
+
+struct Box {
+    Vec3 least;
+    Vec3 most;
+};
+Box boxes[4];
+int32_t boxCount;
+
+/* As in the game: a box is met from outside only. */
+void useBoxes() {
+    static RayEnd found;
+    test::put(
+        natives::rayStart, +[](NativeContext *context) {
+            Vec3 from;
+            Vec3 to;
+            std::memcpy(&from, context->args, sizeof from);
+            std::memcpy(&to, static_cast<const void *>(&context->args[2]), sizeof to);
+            const Vec3 way = to - from;
+            float nearest = 2.0F;
+            for (int32_t i = 0; i < boxCount; i++) {
+                const float starts[] = {from.x, from.y, from.z};
+                const float ways[] = {way.x, way.y, way.z};
+                const float least[] = {boxes[i].least.x, boxes[i].least.y, boxes[i].least.z};
+                const float most[] = {boxes[i].most.x, boxes[i].most.y, boxes[i].most.z};
+                float first = -1.0F;
+                float last = 1.0F;
+                for (int32_t axis = 0; axis < 3; axis++) {
+                    if (__builtin_fabsf(ways[axis]) < 0.0001F) {
+                        if (starts[axis] < least[axis] || starts[axis] > most[axis]) {
+                            first = 3.0F;
+                        }
+                        continue;
+                    }
+                    const float a = (least[axis] - starts[axis]) / ways[axis];
+                    const float b = (most[axis] - starts[axis]) / ways[axis];
+                    first = __builtin_fmaxf(first, __builtin_fminf(a, b));
+                    last = __builtin_fminf(last, __builtin_fmaxf(a, b));
+                }
+                if (first >= 0.0F && first <= last && first < nearest) {
+                    nearest = first;
+                }
+            }
+            found = {.hit = nearest <= 1.0F, .position = from + (way * nearest)};
+            context->result[0].i = 1;
+        });
+    test::put(
+        natives::rayResult, +[](NativeContext *context) {
+            const int32_t hit = found.hit ? 1 : 0;
+            std::memcpy(context->args[1].p, &hit, sizeof hit);
+            std::memcpy(context->args[2].p, &found.position, sizeof found.position);
+            context->result[0].i = 2;
+        });
+}
+
+/* Around the target, whose floor is at 59. */
+Box boxAt(float west, float east, float south, float north) {
+    return {.least = target + Vec3{.x = west, .y = south, .z = -1.0F}, .most = target + Vec3{.x = east, .y = north, .z = 1.5F}};
+}
+
+float goAmong(std::initializer_list<Box> things, int32_t frames = 40) {
+    start();
+    isWorldLoaded = true;
+    ground = 59.0F;
+    boxCount = 0;
+    for (const Box &box : things) {
+        boxes[boxCount++] = box;
+    }
+    useBoxes();
+    CHECK(Player::teleport(target, Arrival::OnFloor));
+    test::frames(frames);
+    CHECK(!Player::isTeleporting());
+    CHECK_EQUAL(placedAt().z, 60.0F);
+    return (placedAt() - target).horizontalLength();
+}
+
+} // namespace
+
+TEST(standsInFrontOfAThingAndNotInIt) {
+    CHECK_EQUAL(goAmong({}), 0.0F);
+    const float away = goAmong({boxAt(-0.5F, 0.5F, -0.5F, 0.5F)});
+    CHECK(away > 1.5F && away < 1.7F);
+    const float further = goAmong({boxAt(-2.0F, 2.0F, -2.0F, 2.0F)}); /* bigger */
+    CHECK(further > 3.0F && further < 5.1F);
+
+    /* On the south side of a wall, and something else stands to the south-east. */
+    goAmong({boxAt(-0.4F, 0.4F, -0.1F, 0.4F), boxAt(-20.0F, 20.0F, 0.4F, 0.8F), boxAt(0.6F, 3.0F, -3.0F, -0.6F)});
+    CHECK(placedAt().y < target.y - 1.0F);
+    CHECK(placedAt().x < target.x + 0.1F);
+}
+
+TEST(staysInANarrowRoomAndNextToAWall) {
+    CHECK_EQUAL(goAmong({boxAt(-0.9F, -0.6F, -0.9F, 0.9F), boxAt(0.6F, 0.9F, -0.9F, 0.9F), boxAt(-0.9F, 0.9F, -0.9F, -0.6F),
+                         boxAt(-0.9F, 0.9F, 0.6F, 0.9F)}),
+                0.0F);
+    CHECK_EQUAL(goAmong({boxAt(-20.0F, 20.0F, 0.5F, 0.8F)}), 0.0F);
+}
+
+TEST(stepsOutOfAThingThatLoadsLater) {
+    static Vec3 player;
+    const auto stand = [](const Vec3 &where) {
+        player = where;
+        test::put(natives::entityPosition, +[](NativeContext *context) { std::memcpy(context->result, &player, sizeof player); });
+    };
+    for (const bool walks : {false, true}) {
+        start();
+        stand(target);
+        isWorldLoaded = true;
+        ground = 59.0F;
+        boxCount = 0;
+        useBoxes();
+        CHECK(Player::teleport(target, Arrival::OnFloor));
+        test::frames(30);
+        CHECK(!Player::isTeleporting());
+        if (walks) {
+            stand(target + Vec3{.x = 2.0F});
+        }
+        test::frames(20);
+        boxes[boxCount++] = boxAt(-0.5F, 0.5F, -0.5F, 0.5F);
+        stand(player);
+        test::frames(40);
+        const float away = (placedAt() - target).horizontalLength();
+        CHECK(walks ? away == 0.0F : away > 1.5F);
+    }
 }
 
 TEST(goesOutsideWhenThereIsNoFloor) {

@@ -173,6 +173,15 @@ TEST(findsTheEntriesOfACatalog) {
     CHECK_EQUAL(std::string(search(catalogPage, "racer x").items[0].label()), "Nothing found");
 }
 
+TEST(aFoundRowIsOpenedAgainBeforeItIsUsed) {
+    catalog.open(catalogPage);
+    const Page &found = search(catalogPage, "racer");
+    CHECK_EQUAL(found.items.size(), 4);
+    const PageRow row = openOrigin(found, found.items[1]); /* the other group has filled the same rows since */
+    row.item->action()(*row.item);
+    CHECK_EQUAL(std::string(chosen), "Caf\u00c9 Racer");
+}
+
 TEST(aSearchLeavesPagesAloneThatHaveToBeOpened) {
     openings = 0;
     const Page &found = search(loopPage, "racer");

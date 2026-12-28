@@ -20,6 +20,8 @@
     "entity_move": { "uid": "0x53e25c7adc65ccae", "address": "0x6f69ae0", "note": "moves it without loading the world there" },
     "entity_height": { "uid": "0x5f709c16f2c4a451", "address": "0x6f6cd60", "note": "metres above the ground" },
     "surface_height": { "uid": "0xe1cebd1dd4cbae05", "address": "0x71739e0", "note": "the ground or water below a place; false when there is none, or it is not loaded" },
+    "interior_at": { "uid": "0xa3b96f8f322c9361", "address": "0x6fd8050", "note": "the inside of a building at a place; 0 outside" },
+    "interior_ready": { "uid": "0x2ba240376bea9f2d", "address": "0x6fd76d0", "note": "whether what interior_at gives is loaded" },
     "camera_position": { "uid": "0x13d4be90acad1fda", "address": "0x6f1b410" },
     "ray_start": { "uid": "0x5ce1aa79c886f927", "address": "0x70d06f0", "note": "from, to, kinds, entity to ignore" },
     "ray_result": { "uid": "0xaef704e212175383", "address": "0x70cf0a0" },
