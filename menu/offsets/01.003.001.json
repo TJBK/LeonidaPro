@@ -49,6 +49,7 @@
     "vehicle_remove_window": { "uid": "0xea0d220e8ba0ea5d", "address": "0x70b9410" },
     "character_set_attribute": { "uid": "0xc9441974e6fa0bd7", "address": "0x6e073e0" },
     "stat_set": { "uid": "0x6a19a1115b220a20", "address": "0x6fd7060" },
+    "stat_set_bool": { "uid": "0xcd98285ec4aef8ca", "address": "0x6fd8080", "note": "a name like for stat_set, then 0 or 1. stat_set leaves a yes/no statistic as it is" },
     "stat_get": { "uid": "0x37fd10c1898043d5", "address": "0x6fd6e70", "note": "a name like for stat_set, where to write it; false when there is none" },
     "range_unlock": { "uid": "0x2f2a0e141f18198", "address": "0x6fdc3c0", "note": "shooting range, course, level" },
     "range_begin": { "uid": "0x98d4e85898651331", "address": "0x6fdc0f0", "note": "the same three; what the next range_finish is about" },

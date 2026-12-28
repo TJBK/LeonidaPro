@@ -1522,3 +1522,16 @@ constexpr Item items[] = {
 const Feature teleportFeature = {.settings = settings, .init = init, .frame = frame};
 
 const Page teleportPage = {.title = "Teleport", .items = items};
+
+void goToPlace(uint64_t id) {
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            for (const CatalogEntry &entry : group.entries) {
+                if (entry.id == id) {
+                    goTo(entry);
+                    return;
+                }
+            }
+        }
+    }
+}

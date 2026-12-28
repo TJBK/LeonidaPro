@@ -53,7 +53,9 @@ FindCount countIn(const CatalogGroup &group) {
         if (record != 0 && used < mostRecords && !contains({records, used}, record)) {
             records[used++] = record;
             count.all++;
-            count.found += isFound(entry) ? 1 : 0;
+            const FindCount one = countFinds({&record, 1});
+            count.found += one.found;
+            count.sold += one.sold;
         }
     }
     return count;
@@ -89,13 +91,14 @@ class Unlocker {
         list_ = first;
         end_ = end;
         most_ = most;
-        entry_ = done_ = skipped_ = given_ = clothes_ = refused_ = 0;
+        entry_ = done_ = skipped_ = given_ = clothes_ = others_ = refused_ = 0;
+        other_ = nullptr;
         task_ = Scheduler::every({.seconds = showsEach ? 1.5F : 0.25F}, [] { unlocker.step(); });
         step();
     }
 
     void stop(const char *why) {
-        static char text[256];
+        static char text[320];
         task_.cancel();
         TextWriter out(text);
         out.append(why, " Unlocked: ", done_, ".");
@@ -105,6 +108,9 @@ class Unlocker {
         if (clothes_ > 0) {
             out.append(" For the wardrobe: ", clothes_, ".");
         }
+        if (others_ > 0) {
+            out.append(" For ", other_, ": ", others_, ". Switch to ", other_, " and press Repair hoops, watches and clothes.");
+        }
         if (refused_ > 0) {
             out.append(" No room for: ", refused_, ".");
         }
@@ -112,7 +118,7 @@ class Unlocker {
             out.append(" Left out, because the game cannot mark them: ", skipped_, ".");
         }
         showHelp(out.text());
-        char line[288];
+        char line[352];
         TextWriter(line).append("unlock: end: ", text);
         log(line);
     }
@@ -153,8 +159,12 @@ class Unlocker {
     /* Who finds one also gets the thing itself, to sell or wear it. A hoop counts as one that they scored at. */
     void giveItem(uint32_t record) {
         if (isHoop(record)) {
-            countHoops();
+            settleHoops();
             return;
+        }
+        if (const char *other = waitsForOther(record)) {
+            other_ = other;
+            others_++;
         }
         const ItemGift garment = giveGarmentOf(record);
         clothes_ += garment == ItemGift::Given ? 1 : 0;
@@ -189,6 +199,8 @@ class Unlocker {
     int32_t skipped_ = 0;
     int32_t given_ = 0;
     int32_t clothes_ = 0;
+    int32_t others_ = 0; /* clothes for whoever is not played now */
+    const char *other_ = nullptr;
     int32_t refused_ = 0;
 };
 
@@ -240,6 +252,9 @@ void writeCount(TextWriter &out) {
     }
     const FindCount count = countIn(*lists[chosenList]);
     out.append(count.found, " of ", count.all);
+    if (count.sold > 0) {
+        out.append(", ", count.sold, " sold");
+    }
 }
 
 template <SaleKind kind> void give() {
@@ -277,10 +292,10 @@ constexpr Item items[] = {
     Toggle("Show the game's message for each", showsEach).about("Off is six times as fast."),
     Section("Items of what counts as found"),
     Action("Repair hoops, watches and clothes", repair)
-        .about("For what you unlocked before version 1.37: the game then counts the hoops, and the pieces are in the wardrobe.")
+        .about("The game then counts the hoops you unlocked. Watches and clothes go to whoever you play: do it as Jason and as Lucia.")
         .needs(needs<hoopNeeds>),
     Action("Give me Kenton's treasures", give<SaleKind::Treasure>)
-        .about("Every one that counts as found and you do not carry, so that you can sell it. Also one that you sold before.")
+        .about("Every one that counts as found and that you neither carry nor sold, so that you can sell it.")
         .needs(needs<saleNeeds>),
     Action("Give me the meteorites", give<SaleKind::Meteorite>)
         .about("As many as count as found. When there is no room for all, sell them and press again.")

@@ -210,9 +210,13 @@ constexpr uint32_t wardrobeItem = 0x350bcc77; /* in a character, with a few hund
 constexpr auto jasonSlot = static_cast<WeaponSlot>(0xd07c7f8d); /* in the root */
 constexpr auto luciaSlot = static_cast<WeaponSlot>(0xdea71bfa);
 
+WeaponSlot placeOf(Wearer whose) {
+    return whose == Wearer::Lucia ? luciaSlot : jasonSlot;
+}
+
 /* Without info when it is not known. */
 OwnedItem wardrobeOf(const InventoryData *all, Wearer whose) {
-    const WeaponSlot wanted = whose == Wearer::Lucia ? luciaSlot : jasonSlot;
+    const WeaponSlot wanted = placeOf(whose);
     const OwnedItem root = rootOf(all);
     OwnedItem character = {};
     OwnedItem found = {};
@@ -305,6 +309,11 @@ bool Inventory::giveStashBag() const {
 
 bool Inventory::isInWardrobe(Wearer whose, ItemId piece) const {
     return contains(wardrobeOf(data(), whose), piece);
+}
+
+bool Inventory::isOf(Wearer whose) const {
+    const OwnedItem character = ownerOf(data(), characterItem);
+    return character.info != 0 && character.slot == placeOf(whose);
 }
 
 bool Inventory::addToWardrobe(Wearer whose, ItemId piece, uint32_t slot) const {

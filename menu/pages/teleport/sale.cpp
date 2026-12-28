@@ -117,7 +117,7 @@ class Giver {
             if (find.kind != kind_ || isEarlier(index)) {
                 continue;
             }
-            missing_ = foundOf(index) - inventory().amountOf(itemOf(find));
+            missing_ = unsoldOf(index) - inventory().amountOf(itemOf(find));
             if (missing_ > 0) {
                 item_ = itemOf(find);
                 return true;
@@ -135,11 +135,12 @@ class Giver {
         return false;
     }
 
-    static int32_t foundOf(int32_t index) {
+    static int32_t unsoldOf(int32_t index) {
         int32_t found = 0;
         for (int32_t i = index; i < findItems.size(); i++) {
             if (findItems[i].item == findItems[index].item) {
-                found += countFinds({&findItems[i].record, 1}).found;
+                const FindCount count = countFinds({&findItems[i].record, 1});
+                found += count.found - count.sold; /* what is sold is not given again */
             }
         }
         return found;

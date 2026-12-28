@@ -46,10 +46,17 @@ template <typename Visit> void visitBucket(const Table &all, uint32_t bucket, Vi
     }
 }
 
+/* What the game has as the status: 5 once it is found, and 2 more once it is handed over, as a treasure is to Kenton. */
+constexpr uintptr_t statusAt = 0x20;
+constexpr uint8_t foundBit = 1;
+constexpr uint8_t soldBit = 2;
+
 bool isFound(const Node &node) {
-    constexpr uintptr_t stateAt = 0x20;
-    constexpr uint8_t found = 5;
-    return memory::read<uint8_t>(node.state + stateAt) == found;
+    return (memory::read<uint8_t>(node.state + statusAt) & foundBit) != 0;
+}
+
+bool isSold(const Node &node) {
+    return (memory::read<uint8_t>(node.state + statusAt) & soldBit) != 0;
 }
 
 /* Goes through the whole table again and again, a part in each frame. */
@@ -187,6 +194,7 @@ FindCount countFinds(List<const uint32_t> records) {
         if (findNode(record, node)) {
             count.all++;
             count.found += isFound(node) ? 1 : 0;
+            count.sold += isSold(node) ? 1 : 0;
         }
     }
     return count;
@@ -203,6 +211,7 @@ FindCount countFinds() {
         visitBucket(all, bucket, [&](const Node &node) {
             count.all++;
             count.found += isFound(node) ? 1 : 0;
+            count.sold += isSold(node) ? 1 : 0;
             return false;
         });
     }
@@ -222,8 +231,6 @@ namespace {
 Unlock unlock(uint32_t record, bool showsMessage) {
     using Mark = void(uintptr_t state, uint32_t amount, uint32_t showsMessage);
     constexpr uintptr_t markAt = 16 * sizeof(uintptr_t); /* in its class's table of functions */
-    constexpr uintptr_t statusAt = 0x20;
-    constexpr uint8_t foundBit = 1;
     Node node = {};
     if (!areKnown(needs<unlockNeeds>)) {
         return Unlock::Failed;

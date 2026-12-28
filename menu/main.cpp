@@ -10,6 +10,7 @@
 #include "misc/misc.hpp"
 #include "misc/resolution.hpp"
 #include "money/money.hpp"
+#include "people/hunting.hpp"
 #include "people/people.hpp"
 #include "player/player.hpp"
 #include "radio/radio_page.hpp"
@@ -84,7 +85,7 @@ const Feature *const features[] = {
     &fitnessFeature, &itemsFeature,  &ground::feature, &dropFeature, &rangesFeature, &movesFeature,   &secretsFeature,
     &unlockFeature, &garageFeature, &radioFeature, &aimbotFeature, &recoilFeature, &snowFeature,
     &cameraFeature, &playerCameraFeature, &crashCameraFeature, &shakeFeature, &frameRateFeature,
-    &resolutionFeature, &densityFeature, &frameLogFeature,
+    &resolutionFeature, &densityFeature, &huntingFeature, &frameLogFeature,
 };
 
 } // namespace

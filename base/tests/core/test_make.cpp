@@ -49,6 +49,7 @@ struct Made {
     uint32_t place = 0;
     std::array<float, 3> position = {};
     int32_t outfitsReleased = 0;
+    uint32_t variant = 0;
     int32_t requests = 0; /* for a vehicle */
     int32_t vehicleAnswer = vehicleQueued;
     VehicleResult vehicleResult = VehicleResult::Made;
@@ -79,6 +80,7 @@ void putObject(int32_t slot, uint32_t id) {
 /* --- The game's functions --- */
 
 Outfit findOutfit(uint64_t wanted, uint32_t variant) {
+    made.variant = variant;
     return {.id = wanted == model ? outfit : 0, .variant = variant};
 }
 
@@ -178,6 +180,16 @@ TEST(makesAPersonOnceEverythingIsLoaded) {
     CHECK_EQUAL(made.answers, 1);
     CHECK_EQUAL(madeEntities().size(), 1);
     CHECK(madeEntities()[0] == Entities::entity(1));
+}
+
+TEST(makesAnAnimalWithTheFurThatWasAskedFor) {
+    start();
+    ModelLoaded::result = 1;
+    OutfitLoaded::result = 1;
+    CHECK(requestPerson({.model = model, .position = {}, .forward = {0.0F, 1.0F, 0.0F}, .outfit = 0x7f21440f}, ready));
+    test::frames(3);
+    CHECK_EQUAL(made.answers, 1);
+    CHECK_EQUAL(made.variant, 0x7f21440fU);
 }
 
 TEST(forgetsWhatIsGone) {

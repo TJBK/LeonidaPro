@@ -32,7 +32,8 @@ bool hasFind(const ol::CatalogEntry &entry);
 uint32_t recordOf(const ol::CatalogEntry &entry);
 
 struct FindCount {
-    int32_t found = 0;
+    int32_t found = 0; /* also those that are sold */
+    int32_t sold = 0;  /* to Kenton. Most kinds never are */
     int32_t all = 0; /* 0 while no save is loaded */
 };
 

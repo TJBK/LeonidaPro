@@ -1,6 +1,7 @@
 #include "people/people.hpp"
 
 #include "common/common.hpp"
+#include "people/hunting.hpp"
 #include "people/model_list.hpp"
 
 using namespace ol;
@@ -129,6 +130,9 @@ constexpr Setting settings[] = {
 };
 
 constexpr Item items[] = {
+    Submenu("Hunting for Bret", huntingPage)
+        .icon(icons::star)
+        .about("The animals Bret asks for, standing still in front of you."),
     Section("Bodyguards"),
     Action("Call a bodyguard", [] { make(Player::current().model(), Bodyguard); })
         .icon(icons::people)

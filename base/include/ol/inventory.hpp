@@ -73,7 +73,11 @@ class Inventory {
     /* Whether a piece of clothing is in the wardrobe of Jason or Lucia, whoever of them this is. */
     [[nodiscard]] bool isInWardrobe(Wearer whose, ItemId piece) const;
 
-    /* Puts one there, where it arrives some frames later. `slot` is the place for its kind. Returns false when it is there
+    /* Whether this is Jason or Lucia, whoever is asked about. False for anybody else. */
+    [[nodiscard]] bool isOf(Wearer whose) const;
+
+    /* Puts one there, where it arrives some frames later. Seen on a console: only the wardrobe of whoever they play takes
+     * something, for the other one the game accepts it and nothing arrives. `slot` is the place for its kind. Returns false when it is there
      * already, or the game refuses. */
     [[nodiscard]] bool addToWardrobe(Wearer whose, ItemId piece, uint32_t slot) const;
 

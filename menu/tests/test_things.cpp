@@ -83,6 +83,11 @@ TEST(readsWhatWasFound) {
     CHECK(!isFound(*entryOf(1)));
     CHECK(isFound(*entryOf(2)));
     CHECK(!isFound(*entryOf(9))); /* not in the table */
+    CHECK_EQUAL(countFinds().sold, 0);
+    data.states[2][0x20] = 7; /* sold to Kenton, which is still found */
+    CHECK_EQUAL(countFinds().found, 2);
+    CHECK_EQUAL(countFinds().sold, 1);
+    CHECK(isFound(*entryOf(2)));
     data.managerAt = nullptr;     /* no save is loaded */
     CHECK_EQUAL(countFinds().all, 0);
     CHECK(!isFound(*entryOf(0)));
@@ -346,6 +351,9 @@ TEST(noticesWhatIsFoundWhilePlaying) {
     watch(3 * round);
     CHECK_EQUAL(seenFinds.size(), 1U);
     CHECK(!seenFinds.empty() && seenFinds[0] == allFinds[1].record);
+    data.states[2][0x20] = 7; /* sold, which is no new find and no other save */
+    watch(3 * round);
+    CHECK_EQUAL(seenFinds.size(), 1U);
     data.states[0][0x20] = 0; /* another save, which has one that this one did not have */
     data.states[3][0x20] = 5;
     watch(3 * round);
@@ -557,6 +565,8 @@ int32_t fillShop(SaleKind kind, int32_t found) {
     return static_cast<int32_t>(records.size());
 }
 
+void settleStats();
+
 void play(int32_t frames) {
     for (int32_t i = 0; i < frames; i++) {
         test::game.clock += 16'667;
@@ -566,6 +576,7 @@ void play(int32_t frames) {
                 shop.has[item] += amount;
                 amount = 0;
             }
+            settleStats();
         }
     }
 }
@@ -615,6 +626,22 @@ TEST(fillsTheRoomThereIsForMeteorites) {
     CHECK_EQUAL(carried(), 99 + 9); /* and the nine others */
     CHECK_EQUAL(all, 314);
     CHECK(test::game.help.find("No room for: 206. Sell some and press again.") != std::string::npos);
+}
+
+TEST(aSoldTreasureIsNotGivenAgain) {
+    test::start("");
+    const int32_t all = fillShop(SaleKind::Treasure, 1000);
+    for (int32_t i = 0; i < 40; i++) {
+        reinterpret_cast<uint8_t *>(shop.states[i].data())[0x20] = 7;
+    }
+    CHECK_EQUAL(all, 41);
+    CHECK_EQUAL(countFinds().found, 41);
+    CHECK_EQUAL(countFinds().sold, 40);
+    test::openMenu();
+    CHECK(test::choose("Unlock collectibles"));
+    CHECK(test::choose("Give me Kenton's treasures"));
+    play(300);
+    CHECK_EQUAL(carried(), 1);
 }
 
 TEST(givesEachTreasureOnce) {
@@ -698,10 +725,19 @@ struct Closet { /* 0 is Jason, 1 is Lucia. It points into itself */
     std::vector<std::array<uint32_t, 3>> asked;
     bool refuses = false;
     bool loses = false;
+    int32_t played = 0;
 } closet;
 
 std::map<uint32_t, int32_t> hoopStats;
+std::map<uint32_t, int32_t> comingStats; /* the game sets them some frames later */
 bool isStatDeaf;
+
+void settleStats() {
+    for (const auto &[name, value] : comingStats) {
+        hoopStats[name] = value;
+    }
+    comingStats.clear();
+}
 
 void showClothes(int32_t who) {
     closet.wardrobes[who].children = closet.clothes[who].data();
@@ -718,6 +754,20 @@ void hang(int32_t who, uint32_t item, uint32_t slot) {
     closet.clothes[who].push_back(&piece);
     closet.added[who][item] = slot;
     showClothes(who);
+}
+
+/* What they carry hangs below whoever is played: 0 is Jason, 1 is Lucia. */
+void playAs(int32_t who) {
+    closet.played = who;
+    closet.listed[0] = &closet.wardrobes[who];
+}
+
+int32_t garmentsOf(Wearer wearer, int32_t end) {
+    int32_t all = 0;
+    for (int32_t i = 0; i < end; i++) {
+        all += findGarments[i].wearer == wearer ? 1 : 0;
+    }
+    return all;
 }
 
 /* The hoops and garments, with the first so many of each marked as found. */
@@ -760,7 +810,7 @@ void fillCloset(int32_t hoops, int32_t garments) {
     }
     closet.root.children = closet.ofRoot;
     closet.root.childCount = 2;
-    closet.listed[0] = &closet.wardrobes[0];
+    playAs(0);
     closet.asked.clear();
     closet.refuses = closet.loses = false;
     shop.bag.items = reinterpret_cast<uintptr_t>(closet.listed);
@@ -782,12 +832,14 @@ void fillCloset(int32_t hoops, int32_t garments) {
             context->result[0].u = closet.refuses ? refusedRequest : 3;
             const auto [who, item, slot] = closet.asked.back();
             CHECK(who < 2);
-            if (!closet.refuses && !closet.loses) {
+            /* As seen on a console: the other wardrobe takes nothing, and the game does not say so. */
+            if (!closet.refuses && !closet.loses && static_cast<int32_t>(who) == closet.played) {
                 hang(static_cast<int32_t>(who), item, slot);
             }
         });
     isStatDeaf = false;
     hoopStats.clear();
+    comingStats.clear();
     hoopStats[0x57682bab] = 0;
     for (const uint32_t hoop : hoopRecords) {
         hoopStats[hoop] = 0;
@@ -811,8 +863,18 @@ void fillCloset(int32_t hoops, int32_t garments) {
         menu::natives::statSet, +[](NativeContext *context) {
             const uint32_t name = readName(context);
             CHECK(hoopStats.contains(name));
+            /* As seen on a console: this does nothing to a yes or no. */
+            if (!isStatDeaf && name == 0x57682bab) {
+                comingStats[name] = static_cast<int32_t>(context->args[1].u);
+            }
+        });
+    test::put(
+        menu::natives::statSetBool, +[](NativeContext *context) {
+            const uint32_t name = readName(context);
+            CHECK(hoopStats.contains(name));
+            CHECK(name != 0x57682bab);
             if (!isStatDeaf) {
-                hoopStats[name] = static_cast<int32_t>(context->args[1].u);
+                comingStats[name] = context->args[1].u != 0 ? 1 : 0;
             }
         });
 }
@@ -859,14 +921,24 @@ TEST(repairsWhatWasUnlockedBefore) {
     hoopStats[0x3e112002] = 1; /* the one that they really scored at */
     hoopStats[0x57682bab] = 1;
     hang(findGarments[0].wearer == Wearer::Lucia ? 1 : 0, findGarments[0].item, findGarments[0].slot); /* and really found */
+    const int32_t jasons = garmentsOf(Wearer::Jason, 48);
+    const int32_t lucias = garmentsOf(Wearer::Lucia, 48);
     openUnlockPage();
     CHECK(test::choose("Repair hoops, watches and clothes"));
     play(1500);
     CHECK_EQUAL(hoopsScored(), 100);
     CHECK_EQUAL(hoopStats[0x57682bab], 100);
+    CHECK(test::game.help.find("Hoops the game counts: 100.") != std::string::npos);
+    CHECK(test::game.help.find("For Lucia: " + std::to_string(lucias) + ". Switch to Lucia") != std::string::npos);
+    CHECK_EQUAL(static_cast<int32_t>(closet.added[0].size()), jasons);
+    CHECK(closet.added[1].empty());
+    playAs(1);
+    CHECK(test::choose("Repair hoops, watches and clothes"));
+    play(1500);
     checkClothes(0, 48);
     CHECK_EQUAL(closet.asked.size(), 47U); /* nobody gets a second one */
-    CHECK(test::game.help.find("Done. Hoops the game counts: 100. Watches and clothes added: 47.") != std::string::npos);
+    CHECK(test::game.help.find("Watches and clothes added: " + std::to_string(lucias) + ".") != std::string::npos);
+    CHECK(test::game.help.find("Switch to") == std::string::npos);
     CHECK(test::choose("Repair hoops, watches and clothes"));
     play(300);
     CHECK_EQUAL(closet.asked.size(), 47U);
@@ -877,8 +949,11 @@ TEST(repairOnlyTouchesWhatIsFound) {
     fillCloset(12, 5);
     hoopStats[0x57682bab] = 40; /* never down */
     openUnlockPage();
-    CHECK(test::choose("Repair hoops, watches and clothes"));
-    play(300);
+    for (const int32_t who : {0, 1}) {
+        playAs(who);
+        CHECK(test::choose("Repair hoops, watches and clothes"));
+        play(300);
+    }
     CHECK_EQUAL(hoopsScored(), 12);
     CHECK_EQUAL(hoopStats[0x57682bab], 40);
     checkClothes(0, 5);
@@ -891,11 +966,13 @@ TEST(saysWhenTheWardrobeTakesNothing) {
         closet.loses = loses;
         closet.refuses = !loses;
         isStatDeaf = true;
+        const int32_t jasons = garmentsOf(Wearer::Jason, 6);
         openUnlockPage();
         CHECK(test::choose("Repair hoops, watches and clothes"));
         play(600);
-        CHECK_EQUAL(closet.asked.size(), 6U); /* once each */
-        CHECK(test::game.help.find("Hoops the game counts: 0. Watches and clothes added: 0. Refused: 6.") != std::string::npos);
+        CHECK_EQUAL(static_cast<int32_t>(closet.asked.size()), jasons); /* once each */
+        CHECK(test::game.help.find("Hoops the game counts: 0. Watches and clothes added: 0. Refused: " + std::to_string(jasons) +
+                                   ".") != std::string::npos);
     }
 }
 
@@ -921,6 +998,12 @@ TEST(unlockingCountsHoopsAndFillsTheWardrobe) {
     CHECK_EQUAL(countFinds().found, 148);
     CHECK_EQUAL(hoopsScored(), 100);
     CHECK_EQUAL(hoopStats[0x57682bab], 100);
+    const int32_t jasons = garmentsOf(Wearer::Jason, 48);
+    CHECK_EQUAL(static_cast<int32_t>(closet.added[0].size()), jasons);
+    CHECK(test::game.help.find("For the wardrobe: " + std::to_string(jasons) + ".") != std::string::npos);
+    CHECK(test::game.help.find("For Lucia: " + std::to_string(48 - jasons) + ". Switch to Lucia") != std::string::npos);
+    playAs(1);
+    CHECK(test::choose("Repair hoops, watches and clothes"));
+    play(1500);
     checkClothes(0, 48);
-    CHECK(test::game.help.find("For the wardrobe: 48.") != std::string::npos);
 }
