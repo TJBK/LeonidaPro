@@ -11,6 +11,7 @@ namespace {
 
 constexpr int32_t repeatDelay = 12; /* frames a direction is held before it repeats */
 constexpr int32_t repeatRate = 3;   /* frames between repeats */
+constexpr int32_t closeDelay = 15;  /* frames that Circle is held before it closes the menu */
 
 /* Some pages have hundreds of rows. */
 constexpr int32_t hurryAfter = 60; /* frames a direction is held before it repeats in every frame */
@@ -274,6 +275,9 @@ bool Navigation::fires(const Input &input, Direction direction) {
         frames = 0;
         return input.isPressed(button);
     }
+    if (!isCounted_) {
+        return false;
+    }
     if (frames < UINT16_MAX) {
         frames++;
     }
@@ -296,6 +300,25 @@ bool Navigation::move(const Input &input, Direction direction, int32_t step) {
 void Navigation::cancelTaps() {
     searchTap_.cancel();
     addTap_.cancel();
+}
+
+/* Whether Circle is still held after it went back. When that takes long enough, it closes the menu instead, and the
+ * page that it left is there again the next time. */
+bool Navigation::keepsHoldingBack(const Input &input, NavigationEvents &events) {
+    if (heldFrom_ == 0) {
+        return false;
+    }
+    if (!input.isHeld(buttons::circle) || input.pressed != 0) {
+        heldFrom_ = 0;
+        return false;
+    }
+    backFrames_ += isCounted_ ? 1 : 0;
+    if (backFrames_ >= closeDelay) {
+        depth_ = heldFrom_;
+        close();
+        events.closed = true;
+    }
+    return true;
 }
 
 /* The page on top came into view and may change its items. */
@@ -387,6 +410,7 @@ uint32_t Navigation::usedButtons() const {
 
 void Navigation::open() {
     isOpen_ = true;
+    heldFrom_ = 0;
     cancelTaps();
     releaseDirections();
     if (!wasOpened_) {
@@ -531,6 +555,9 @@ NavigationEvents Navigation::update(const Input &input) {
     if (!isOpen_) {
         return events;
     }
+    if (keepsHoldingBack(input, events)) {
+        return events;
+    }
     if (changesCategory(input)) {
         releaseDirections();
         cancelTaps();
@@ -547,6 +574,8 @@ NavigationEvents Navigation::update(const Input &input) {
 
     releaseDirections();
     if (!isOnFirstPage()) {
+        heldFrom_ = depth_;
+        backFrames_ = 0;
         goBack();
         events.moved = true;
     } else {

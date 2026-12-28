@@ -11,13 +11,17 @@ PAYLOAD   := $(BUILD)/$(MENU_ID).elf
 COMMIT       = $(or $(shell git rev-parse --short HEAD 2>/dev/null),unknown)$(if $(shell git status --porcelain 2>/dev/null),-changed)
 RELEASE_FILE = $(BUILD)/release/$(MENU_NAME)Menu-v$(shell cat menu/VERSION)-$(COMMIT).elf
 
+# Where menu/VERSION of the newest version can be read. The GitHub workflow sets it; without it, the menu does not look.
+UPDATE_URL ?=
+
 PY       ?= python3
 CXX_CORE ?= clang++
-CXX_TEST ?= $(firstword $(wildcard /opt/homebrew/opt/llvm/bin/clang++) c++)
+CXX_TEST ?= $(firstword $(wildcard /opt/homebrew/opt/llvm/bin/clang++) clang++)
 LD_CORE  ?= ld.lld
 OBJCOPY  ?= llvm-objcopy
 NM       ?= llvm-nm
 TIDY     ?= clang-tidy
+FORMAT   ?= clang-format
 
 # One short line per step. V=1 shows the full commands.
 ifeq ($(V),1)
@@ -74,7 +78,7 @@ $(VERSION_HDR): base/VERSION menu/VERSION menu/config.mk base/tools/gen_version.
 
 # Apart from the version, as few files should build again after a commit.
 $(BUILD_HDR): base/tools/gen_build.py FORCE
-	$(Q)$(PY) base/tools/gen_build.py --commit '$(COMMIT)' --out $@
+	$(Q)$(PY) base/tools/gen_build.py --commit '$(COMMIT)' --update-url '$(UPDATE_URL)' --out $@
 
 # --- The part that runs inside the game ----------------------------------------------------------
 
@@ -133,23 +137,25 @@ $(GENERATED)/ui_images.hpp: menu/assets/header.png menu/assets/footer.png base/t
 PAYLOAD_PARTS := $(GENERATED_HDR) $(GENERATED)/core_image.hpp $(GENERATED)/ui_images.hpp
 
 payload: $(PAYLOAD_PARTS)
-	@$(MAKE) --no-print-directory -f base/loader/Makefile OUT=$(PAYLOAD) GENERATED=$(GENERATED)
+	+@$(MAKE) --no-print-directory -f base/loader/Makefile OUT=$(PAYLOAD) GENERATED=$(GENERATED)
 
 debug: payload
 
 release: $(PAYLOAD_PARTS)
 	@mkdir -p $(BUILD)/release
-	@$(MAKE) --no-print-directory -f base/loader/Makefile OUT=$(RELEASE_FILE) GENERATED=$(GENERATED) RELEASE=1
+	+@$(MAKE) --no-print-directory -f base/loader/Makefile OUT=$(RELEASE_FILE) GENERATED=$(GENERATED) RELEASE=1
 
 deploy: payload
-	@$(MAKE) --no-print-directory -f base/loader/Makefile deploy OUT=$(PAYLOAD) \
+	+@$(MAKE) --no-print-directory -f base/loader/Makefile deploy OUT=$(PAYLOAD) \
 	    GENERATED=$(GENERATED)
 
 # --- Tests ---------------------------------------------------------------------------------------
 # They run on the computer, against a fake game (base/tests/support). mem.cpp would clash with the C
-# library there. The base is tested with a small menu of its own, never with the pages in menu/.
+# library there. The fakes take other pointer types than the functions of the game, which clang's "function" check
+# would refuse. The base is tested with a small menu of its own, never with the pages in menu/.
 
 TEST_FLAGS := $(LANGUAGE) $(WARNINGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+               -fno-sanitize=function \
                $(PUBLIC_INC) $(PRIVATE_INC) -Ibase/tests/support
 TEST_CORE   := $(filter-out %/mem.cpp,$(CORE_SRC))
 SUPPORT     := $(filter-out %/menu.cpp,$(wildcard base/tests/support/*.cpp))
@@ -157,10 +163,15 @@ SUPPORT     := $(filter-out %/menu.cpp,$(wildcard base/tests/support/*.cpp))
 define TEST_BINARY
 $(call source_list,$(BUILD)/tests/$(1).sources,$(2))
 
-$(BUILD)/tests/$(1): $(2) $(HEADERS) $(IDS_HDR) $(VERSION_HDR) $(BUILD)/tests/$(1).sources | $(BUILD_HDR)
+$(BUILD)/tests/objects/$(1)/%.o: %.cpp base/build.mk | $(GENERATED_HDR)
 	@mkdir -p $$(dir $$@)
+	$$(Q)$(CXX_TEST) $(TEST_FLAGS) $(3) -MMD -MP -c $$< -o $$@
+
+$(BUILD)/tests/$(1): $(patsubst %.cpp,$(BUILD)/tests/objects/$(1)/%.o,$(2)) $(BUILD)/tests/$(1).sources
 	$$(call say,TEST  $(1))
-	$$(Q)$(CXX_TEST) $(TEST_FLAGS) $(3) $(2) -o $$@
+	$$(Q)$(CXX_TEST) $(TEST_FLAGS) $$(filter %.o,$$^) -o $$@
+
+-include $(patsubst %.cpp,$(BUILD)/tests/objects/$(1)/%.d,$(2))
 endef
 
 $(eval $(call TEST_BINARY,base,$(TEST_CORE) $(SUPPORT) base/tests/support/menu.cpp \
@@ -170,11 +181,11 @@ $(eval $(call TEST_BINARY,menu,$(TEST_CORE) $(SUPPORT) $(MENU_SRC) \
 $(eval $(call TEST_BINARY,loader,$(addprefix base/loader/src/,verify.cpp stub.cpp builds.cpp relocations.cpp song.cpp \
     mp3_decoder.cpp flac_decoder.cpp vorbis_decoder.cpp music_player.cpp code_hooks.cpp page_tables.cpp \
     shared_memory.cpp http_message.cpp http_server.cpp menu_api.cpp \
-    block_decoder.cpp picture.cpp) base/core/src/text.cpp base/tests/support/main.cpp \
+    block_decoder.cpp picture.cpp update.cpp) base/core/src/text.cpp base/tests/support/main.cpp \
     $(wildcard base/tests/loader/*.cpp),-Ibase/loader/include -isystem base/third_party))
-# With the real offsets, into a game that mostly hides its code.
+# With the real offsets, into a game that hides its code.
 $(eval $(call TEST_BINARY,hidden,$(addprefix base/loader/src/,verify.cpp stub.cpp builds.cpp tables.cpp game.cpp \
-    frame_source.cpp hooks.cpp) base/core/src/text.cpp base/tests/support/main.cpp $(wildcard base/tests/hidden/*.cpp),\
+    hooks.cpp) base/core/src/text.cpp base/tests/support/main.cpp $(wildcard base/tests/hidden/*.cpp),\
     -Ibase/loader/include))
 
 test-base: $(BUILD)/tests/base $(BUILD)/tests/loader $(BUILD)/tests/hidden
@@ -206,11 +217,11 @@ CXX_FILES := $(call find,base menu,*.[ch]pp)
 check: image test format-check tidy lint
 
 format:
-	$(Q)clang-format -i $(CXX_FILES)
+	$(Q)$(FORMAT) -i $(CXX_FILES)
 	ruff format base/tools base/tests
 
 format-check:
-	$(Q)clang-format --dry-run --Werror $(CXX_FILES)
+	$(Q)$(FORMAT) --dry-run --Werror $(CXX_FILES)
 
 tidy: $(GENERATED_HDR)
 	$(call say,TIDY  base menu)

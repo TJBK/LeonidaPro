@@ -14,7 +14,7 @@ namespace ol::loader {
 
 /*
  * Lets the game have the shared memory, close enough to its code for a call, and returns where. A small stub in unused
- * code space makes the game's own thread open it, in one of its frames; everything is restored afterwards. A game that
+ * code space makes the game's own thread open it through the frame hook; both are restored afterwards. A game that
  * hides its code needs remote::map instead.
  */
 std::optional<uint64_t> mapNearCode(const Game &game, const SharedMemory &memory);

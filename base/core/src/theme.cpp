@@ -76,6 +76,7 @@ constexpr Setting settings[] = {
     {"open_right", config.openRight, openRightNames, 0},
     {"search_r3", config.search, true},
     {"other_programs", config.otherPrograms, false},
+    {"update_check", config.looksForUpdates, true}, /* the loader reads this one in the file */
     {"accent", config.theme.accent, accentNames, 0},
     {"menu_style", config.theme.style, menuStyleNames, 0},
     {"menu_scale", config.theme.scale, layout::scale},

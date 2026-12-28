@@ -4,6 +4,7 @@
 #include "core/host.hpp"
 #include "core/images.hpp"
 #include "core/keyboard.hpp"
+#include "core/memory_check.hpp"
 #include "core/music.hpp"
 #include "core/nav.hpp"
 #include "core/notice.hpp"
@@ -11,6 +12,7 @@
 #include "core/play.hpp"
 #include "core/preview.hpp"
 #include "core/render.hpp"
+#include "core/script_slot.hpp"
 #include "core/search.hpp"
 #include "core/shortcuts.hpp"
 #include "core/spawn.hpp"
@@ -23,6 +25,7 @@
 #include "ol/feature.hpp"
 #include "ol/game.hpp"
 #include "ol/log.hpp"
+#include "ol/update.hpp"
 #include "ol_version.hpp"
 
 namespace ol {
@@ -79,7 +82,12 @@ int32_t lastFrameCount;
 float nextStickPart = wholeStick; /* what the features want in this frame */
 Stick nextPretendedStick;
 uint32_t frames;
+uint32_t paced;
+uint64_t pacedAt;   /* on the clock */
+uint64_t pacedPart; /* microseconds towards the next one */
+bool isNewPace;
 bool greeted;
+bool toldNewer; /* that there is a newer version */
 bool openedOnce;
 bool featuresReady;
 Input controller; /* all of it */
@@ -116,6 +124,7 @@ void saveSettings() {
 
 /* Not part of startCore, which may run on the render thread. */
 void initFeatures() {
+    startMemoryCheck();
     for (const Feature *feature : menuDefinition.features) {
         if (feature->init) {
             feature->init();
@@ -186,6 +195,19 @@ void greet() {
         log("[ol] ready to play, help text shown");
         greeted = true;
     }
+}
+
+/* Once per load. The answer comes some seconds after the menu, and the game may not show a text right away. */
+void tellAboutNewer() {
+    const int32_t newestOne = newestVersion();
+    if (toldNewer || newestOne <= versionNumber(version::menu)) {
+        return;
+    }
+    char text[160];
+    TextWriter out(text);
+    out.append("~b~", version::menuName, "~s~ ");
+    appendVersion(out, newestOne).append(" is out. You have ", version::menu, ".~n~Get it on GitHub.");
+    toldNewer = showHelp(text);
 }
 
 /* Whether the menu stays as it is because of the keyboard, which gets the buttons and may hide the HUD. */
@@ -272,6 +294,7 @@ bool updateNavigation(bool canShow) {
     navigation.setSearchButton(searchButton());
     navigation.setAddButton(addRowButton());
     navigation.setHotkeyHold(hotkeyHold());
+    navigation.setPace(isNewPace);
     navigation.setTyping(areKnown(needs<typingNeeds>));
     navigation.setCategories(config.theme.style == static_cast<int32_t>(MenuStyle::Categories));
     if (navigation.isOpen() && isHeldByKeyboard(canShow)) {
@@ -305,8 +328,23 @@ bool updateNavigation(bool canShow) {
     return closed;
 }
 
+void updatePace() {
+    constexpr uint64_t each = 33'333; /* microseconds */
+    const uint64_t now = clockMicroseconds();
+    const uint64_t passed = now - pacedAt;
+    pacedAt = now;
+    pacedPart += passed == 0 || passed > each ? each : passed; /* without a clock, frames are counted */
+    isNewPace = pacedPart >= each;
+    if (isNewPace) {
+        pacedPart -= each;
+        paced++;
+    }
+}
+
 void runFrame() {
     frames++;
+    updatePace();
+    forgetPages();
     readInput();
     updatePlay();
     updateKeyboard();
@@ -331,6 +369,8 @@ void runFrame() {
     const bool closedByOther = updateApi(navigation, canShow);
     if (canShow && !greeted) {
         greet();
+    } else if (canShow) {
+        tellAboutNewer();
     }
     openCombo.store(canShow ? navigation.openCombo() : 0);
     menuOpen.store(navigation.isOpen());
@@ -382,6 +422,14 @@ uint32_t frameNumber() {
     return frames;
 }
 
+uint32_t pacedFrames() {
+    return paced;
+}
+
+bool hasPaceAdvanced() {
+    return isNewPace;
+}
+
 bool isMenuOpen() {
     return menuOpen.load();
 }
@@ -412,6 +460,12 @@ void startCore(const Host *host) {
     activeHost = host;
     lastFrameCount = -1;
     frames = 0;
+    paced = 0;
+    pacedAt = 0;
+    pacedPart = 0;
+    isNewPace = false;
+    resetMemoryCheck();
+    resetScriptSlot();
     tickGate.reset();
     pad.held.store(0);
     pad.pressed.store(0);
@@ -456,6 +510,7 @@ void startCore(const Host *host) {
     resetApi();
     waitsForRelease = false;
     greeted = false;
+    toldNewer = false;
     openedOnce = false;
     featuresReady = false;
     navigation = Navigation(menuDefinition.firstPage, Panel::fittingRows(config.theme), openComboButtons());

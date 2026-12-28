@@ -7,9 +7,15 @@
 | `gameVersion()`, `gameTitle()` | such as `"01.003.001"` and `"PPSA01547"` |
 | `isInPlay()` | whether the player is in control |
 | `frameNumber()` | frames since the menu was loaded |
+| `pacedFrames()`, `hasPaceAdvanced()` | the same at 30 frames per second, whatever the game has, and whether it went up now |
+| `newestVersion()` | of the menu, or why it is not known: see `update.hpp` |
 | `frameSeconds()` | how long the last frame took |
 | `clockMicroseconds()` | the time since the game started |
 | `cpuTemperature()`, `chipTemperature()`, `fanSpeed()` | what the console says about itself |
+
+A game that runs at 60 frames per second counts to 300 in half the time. Use `pacedFrames()` for a wait that should be as
+long on every console, such as for a model to load. It goes up by at most one in a frame, so a game that stood still
+still gets its frames.
 
 To do something every so many frames or seconds, use the [Scheduler](scheduler.md). `frameSeconds()` is for things that
 move: what goes 5 metres in a second goes `5.0F * frameSeconds()` in this frame.

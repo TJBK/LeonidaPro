@@ -74,7 +74,7 @@ class PersonSpawner {
         request_ = request;
         ready_ = ready;
         step_ = Step::LoadingModel;
-        started_ = frameNumber();
+        started_ = pacedFrames();
         requestModel(request.model);
         return true;
     }
@@ -83,7 +83,7 @@ class PersonSpawner {
         if (step_ == Step::Idle) {
             return;
         }
-        if (frameNumber() - started_ > waitFrames) {
+        if (pacedFrames() - started_ > waitFrames) {
             finish(Person());
         } else if (step_ == Step::LoadingModel && isModelLoaded(request_.model)) {
             outfit_ = Outfit::startLoading(request_.model, 0);

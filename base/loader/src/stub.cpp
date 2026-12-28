@@ -210,14 +210,14 @@ MachineCode codeTrampoline(uint64_t routine, std::span<const uint8_t> replaced, 
 }
 
 MachineCode sharedMemoryStub(const SharedMemoryCalls &calls, const SharedMemoryName &name, uint64_t place,
-                             uint32_t size, uint64_t next) {
+                             uint32_t size, uint64_t lockAcquire) {
     constexpr uint32_t openReadWrite = 2;
     constexpr uint32_t mapReadWrite = 3;
     constexpr uint32_t sharedAtFreePlace = 0x91; /* MAP_SHARED | MAP_FIXED | MAP_NO_OVERWRITE */
     constexpr uint32_t errorsStart = 0xfffff000; /* mmap returns -1 to -4095 when it fails */
     CodeWriter code;
-    code.bytes({0x53});             /* push rbx */
-    code.bytes({0x57, 0x56, 0x52}); /* push rdi, rsi, rdx (the arguments) */
+    code.bytes({0x53}); /* push rbx */
+    code.bytes({0x57}); /* push rdi (the lock) */
     code.loadRax(std::bit_cast<uint64_t>(name));
     code.bytes({0x50});             /* push rax (this also aligns the stack for the calls) */
     code.bytes({0x48, 0x89, 0xe7}); /* mov rdi, rsp */
@@ -243,9 +243,9 @@ MachineCode sharedMemoryStub(const SharedMemoryCalls &calls, const SharedMemoryN
 
     code.land(failed);
     code.bytes({0x48, 0x83, 0xc4, 0x08}); /* add rsp, 8 */
-    code.bytes({0x5a, 0x5e, 0x5f});       /* pop rdx, rsi, rdi */
+    code.bytes({0x5f});                   /* pop rdi */
     code.bytes({0x5b});                   /* pop rbx */
-    code.loadRax(next);
+    code.loadRax(lockAcquire);
     code.bytes({0xff, 0xe0}); /* jmp rax */
     return code.take();
 }

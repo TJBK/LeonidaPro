@@ -14,27 +14,21 @@ using namespace ol::loader;
 
 namespace {
 
-enum class Code : uint8_t { Hidden, Readable };
-
-/* A game of one of the supported versions. Reading code that it hides ends the test. */
+/* A game of one of the supported versions that hides its code. Reading that ends the test. */
 class HiddenGame {
   public:
     static constexpr uint64_t systemRoutine = 0x900001230;
 
-    explicit HiddenGame(const Build &build, Code code = Code::Hidden)
+    explicit HiddenGame(const Build &build)
         : image_(mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0)) {
         constexpr int runnable = 4;
         const auto base = reinterpret_cast<uint64_t>(image_);
-        const uint64_t codeSize = remote::wholePages(build.entry(addresses::codeEnd.index, base) - base);
-        if (code == Code::Hidden) {
-            mprotect(image_, codeSize, PROT_NONE);
-        }
-        fakeProcess = {
-            .memory = {{base, base + codeSize, runnable}, {base + codeSize, base + size, PROT_READ | PROT_WRITE}},
-            .title = build.titleIds[0],
-            .version = build.version,
-            .base = base,
-            .hidesCode = code == Code::Hidden};
+        const uint64_t code = remote::wholePages(build.entry(addresses::codeEnd.index, base) - base);
+        mprotect(image_, code, PROT_NONE);
+        fakeProcess = {.memory = {{base, base + code, runnable}, {base + code, base + size, PROT_READ | PROT_WRITE}},
+                       .title = build.titleIds[0],
+                       .version = build.version,
+                       .base = base};
         game_ = {.process = Process(1), .title = build.titleIds[0], .build = &build, .base = base};
         fillPointers(build.pointers.size());
         put(addresses::acquireSlot, game_.address(addresses::acquireRoutine));
@@ -177,69 +171,4 @@ TEST(aHookThatFailsTakesTheOthersWithIt) {
             CHECK_EQUAL(hidden.get(slots[i]), before[i]);
         }
     }
-}
-
-namespace {
-
-constexpr std::array calls = {addresses::frameHook, addresses::secondFrameHook};
-
-/* A game whose code can be read, with the two calls that give the frames. */
-class ReadableGame : public HiddenGame {
-  public:
-    ReadableGame() : HiddenGame(builds[0], Code::Readable) {
-        for (const AddressId call : calls) {
-            const uint64_t address = game().address(call);
-            putCode(call, encodeCall(address, game().address(addresses::lockAcquire)));
-        }
-    }
-
-    void putCode(AddressId place, const CallCode &code) const { codeAt(place) = code; }
-    [[nodiscard]] CallCode &codeAt(AddressId place) const {
-        return *reinterpret_cast<CallCode *>(game().address(place));
-    }
-
-    /* Close enough for a call: the zeros after the code. */
-    [[nodiscard]] LoadedCore core() const {
-        auto *const room = reinterpret_cast<Trampolines *>(game().address(addresses::codeEnd));
-        return coreWith(*room);
-    }
-};
-
-} // namespace
-
-TEST(readableCodeGivesTheFramesByItsCalls) {
-    const ReadableGame readable;
-    const LoadedCore core = readable.core();
-    CHECK(installHooks(readable.game(), core));
-    for (const AddressId call : calls) {
-        CHECK(!isCall(readable.codeAt(call), readable.game().address(call),
-                      readable.game().address(addresses::lockAcquire)));
-    }
-    CHECK_EQUAL(readable.get(addresses::scriptSlot), readable.game().address(addresses::scriptRoutine));
-}
-
-TEST(theScriptsGiveTheFramesWhenACallWasChanged) {
-    for (const AddressId changed : calls) {
-        const ReadableGame readable;
-        const uint64_t address = readable.game().address(changed);
-        readable.putCode(changed, encodeJump(address, readable.game().address(addresses::codeEnd) + 0x1000));
-        std::array<CallCode, calls.size()> before = {};
-        std::ranges::transform(calls, before.begin(), [&](AddressId call) { return readable.codeAt(call); });
-
-        const LoadedCore core = readable.core();
-        CHECK(installHooks(readable.game(), core));
-        for (size_t i = 0; i < calls.size(); i++) {
-            CHECK(readable.codeAt(calls[i]) == before[i]); /* left as they were */
-        }
-        const uint64_t scripts = readable.get(addresses::scriptSlot);
-        CHECK(scripts >= core.trampolines && scripts < core.trampolines + LoadedCore::trampolinesSize);
-    }
-}
-
-TEST(noFramesWhenTheScriptsAreUnknownToo) {
-    const ReadableGame readable;
-    readable.putCode(addresses::frameHook, {});
-    readable.put(addresses::scriptSlot, readable.game().address(addresses::imageRoutine));
-    CHECK(!installHooks(readable.game(), readable.core()));
-    CHECK_EQUAL(readable.get(addresses::imageSlot), readable.game().address(addresses::imageRoutine));
 }

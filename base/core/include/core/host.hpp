@@ -30,6 +30,9 @@ struct Host {
 
     uint64_t (*clock)(); /* microseconds; may be nullptr */
 
+    /* The system's sceKernelQueryMemoryProtection, or nullptr. 0 when there is memory at the address. */
+    int32_t (*queryMemory)(uintptr_t address, uintptr_t *start, uintptr_t *end, uint32_t *protection);
+
     Picture header;
     Picture footer;
 

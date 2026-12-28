@@ -31,7 +31,7 @@ class Teleport {
         origin_ = moved_.position();
         target_ = target;
         arrival_ = arrival;
-        started_ = frameNumber();
+        started_ = pacedFrames();
         isRunning_ = true;
         moved_.setFrozen(true);
         natives::sceneFocus.call(target_, 0, 0);
@@ -45,8 +45,12 @@ class Teleport {
     bool startBack() { return hasLast_ && start(last_, Arrival::Exact); }
 
     void update() {
-        const uint32_t waited = frameNumber() - started_;
-        if (!isRunning_ || waited < firstLook) {
+        const uint32_t waited = pacedFrames() - started_;
+        if (!isRunning_) {
+            return;
+        }
+        stopFall();
+        if (waited < firstLook) {
             return;
         }
         if (arrival_ == Arrival::OnFloor) {
@@ -64,6 +68,13 @@ class Teleport {
     [[nodiscard]] bool isRunning() const { return isRunning_; }
 
   private:
+    /* A frozen player still falls on firmware 14.42, and some seconds of that kill. */
+    void stopFall() const {
+        if (natives::entitySetVelocity.isKnown()) {
+            moved_.setVelocity({});
+        }
+    }
+
     void waitForFloor(uint32_t waited) {
         float height = 0.0F;
         if (surfaceBelow(target_, height) && height > target_.z - floorReach) {
@@ -105,6 +116,7 @@ class Teleport {
 
     void finish() {
         place();
+        stopFall();
         moved_.setFrozen(false);
         natives::sceneStop.call();
         natives::focusClear.call();

@@ -114,6 +114,18 @@ with one.
 What else a page can use is in [API.md](API.md). To read or change something the base has no address
 for, see [OFFSETS.md](OFFSETS.md).
 
+## Releases on GitHub
+
+`.github/workflows/release.yml` builds and tests every push. On the default branch it also makes a release when
+`menu/VERSION` has a version without one, so raising the version is all that a release needs. What changed comes from
+the pull request or the commits of the push.
+
+- The file has to be at the top of the repository. If your menu is in a folder of it, set `PROJECT` in the file.
+- `MENU_NAME` can only have letters, digits, `-` and `_` then, as the file of the release is named after it.
+- In a public repository, the menu then also tells its users about a newer version: it reads `menu/VERSION` of the
+  default branch. In a private one it does not look.
+- The version has to be three numbers, such as `1.2.3`.
+
 ## Taking updates
 
 Add this project as a second remote once:

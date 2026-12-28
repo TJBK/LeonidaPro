@@ -45,7 +45,10 @@ On macOS, put Homebrew's LLVM on the path first: `export PATH="$PATH:/opt/homebr
 
 You can send the payload before starting the game or while playing. A notification shows that it is
 running. It waits for story mode, then the game shows which buttons open the menu: **R3 + D-pad Right**
-unless changed in the settings. The log and settings are in `/data/openleonida/` on the console.
+unless changed in the settings. Circle goes back, and holding it closes the menu on the page where you are. The log and settings are in `/data/openleonida/` on the console.
+
+Builds made by the GitHub workflow in `.github/workflows/` also look once for a newer version, and tell you when there is
+one. You can turn that off on the About page. See [FORKING.md](base/docs/FORKING.md) for releases of your own.
 
 ## More
 

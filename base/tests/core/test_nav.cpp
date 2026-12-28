@@ -213,6 +213,50 @@ TEST(remembersThePlaceInSubmenus) {
     CHECK_EQUAL(menu.cursor(), 1);
 }
 
+TEST(holdingCircleClosesTheMenuOnTheSamePage) {
+    Menu menu(nestedPage);
+    goDeep(menu);
+    CHECK(menu.step(buttons::circle, buttons::circle).moved);
+    CHECK(menu.navigation.top().page == &statsPage);
+    int32_t frames = 0;
+    while (!menu.step(buttons::circle).closed && frames < 100) {
+        frames++;
+    }
+    CHECK_EQUAL(frames, 14); /* half a second in all */
+    CHECK(!menu.navigation.isOpen());
+    menu.step(0);
+
+    menu.tap(test::openCombo);
+    CHECK(menu.navigation.top().page == &innerPage);
+    CHECK_EQUAL(menu.cursor(), 1);
+
+    /* Let go of in time, it only goes back. */
+    menu.step(buttons::circle, buttons::circle);
+    for (int32_t i = 0; i < 10; i++) {
+        menu.step(buttons::circle);
+    }
+    menu.step(0);
+    CHECK(menu.navigation.isOpen());
+    CHECK(menu.navigation.top().page == &statsPage);
+}
+
+/* With twice the frames, every other one counts. */
+TEST(heldButtonsTakeAsLongAtAnyFrameRate) {
+    const auto framesToRepeat = [](int32_t framesPerCount) {
+        Menu menu(longPage);
+        menu.step(buttons::padDown, buttons::padDown);
+        int32_t frames = 0;
+        while (menu.cursor() == 1 && frames < 200) {
+            menu.navigation.setPace(frames % framesPerCount == framesPerCount - 1);
+            menu.step(buttons::padDown);
+            frames++;
+        }
+        return frames;
+    };
+    CHECK_EQUAL(framesToRepeat(1), 12);
+    CHECK_EQUAL(framesToRepeat(2), 24);
+}
+
 TEST(anotherSubmenuForgetsThePlace) {
     Menu menu(nestedPage);
     goDeep(menu);

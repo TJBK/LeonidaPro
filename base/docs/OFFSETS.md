@@ -34,6 +34,7 @@ Names from `base/offsets` are in `ol::natives` and so on. You can use those too.
 - Addresses are as in a disassembler with the image at `image_base` (`0x400000`). The loader corrects
   them if the game is mapped elsewhere.
 - Values are used as they are. They are for places in structures, sizes and ids.
+- In `base/offsets`, `null` stands for an address that is not known for that version and that the base can do without.
 - `note` is optional. An entry without one can be just the number.
 - A native needs its `uid`, a constant in its code that is the same in every game version. The loader
   uses it to check the address before touching the game. See [NATIVES.md](NATIVES.md).

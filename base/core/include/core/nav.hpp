@@ -54,7 +54,8 @@ class ButtonTap {
  * Moving through the pages.
  *
  * Up/Down move the cursor (wrapping, past headings), Left/Right change a value, Cross activates,
- * Circle goes back and closes the menu from the first page. The open combo toggles the menu; while
+ * Circle goes back and closes the menu from the first page. Holding it closes the menu from any page, and the menu
+ * opens on the same page again. The open combo toggles the menu; while
  * it fires, no other control is applied in the same frame. Held directions repeat after a short
  * delay, and faster after two and four seconds at 30 frames per second. Then the cursor stops at the
  * end of the page instead of wrapping.
@@ -114,6 +115,10 @@ class Navigation {
     void setSearchButton(uint32_t button) { searchButton_ = button; }
     void setAddButton(uint32_t button) { addButton_ = button; }
     void setTyping(bool possible) { canType_ = possible; }
+
+    /* Whether held buttons count this frame: 30 times per second, as in pacedFrames(). */
+    void setPace(bool counts) { isCounted_ = counts; }
+
     void setCategories(bool shown) { wantsCategories_ = shown; }
     void setOpenCombo(uint32_t buttons) { openCombo_ = buttons; }
 
@@ -181,17 +186,21 @@ class Navigation {
     void enter(const Page &page);
     bool enterCategory(int32_t row, int32_t direction);
     bool changesCategory(const Input &input);
+    bool keepsHoldingBack(const Input &input, NavigationEvents &events);
 
     bool isOpen_ = false;
     bool wasOpened_ = false;
     bool wantsCategories_ = false;
     bool canType_ = false;
+    bool isCounted_ = true;
     uint32_t openCombo_ = 0;
     int32_t visibleRows_ = 1;
     int32_t rowsBeside_ = 1;
     int32_t depth_ = 1;
     Level levels_[mostLevels];
     uint16_t heldFrames_[DirectionCount] = {};
+    int32_t heldFrom_ = 0; /* the depth that Circle went back from, while it is still held, or 0 */
+    int32_t backFrames_ = 0;
     uint32_t searchButton_ = 0;
     uint32_t addButton_ = 0;
     uint32_t hotkeyHold_ = 0;

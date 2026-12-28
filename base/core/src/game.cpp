@@ -7,6 +7,7 @@
 #include "ol/memory.hpp"
 #include "ol/native.hpp"
 #include "ol/text.hpp"
+#include "ol/update.hpp"
 
 namespace ol {
 
@@ -65,6 +66,10 @@ int32_t chipTemperature() {
 
 int32_t fanSpeed() {
     return host() && host()->shared ? host()->shared->fanSpeed : 0;
+}
+
+int32_t newestVersion() {
+    return host() && host()->shared ? host()->shared->newestVersion : newest::notKnownYet;
 }
 
 float frameSeconds() {

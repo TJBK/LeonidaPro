@@ -5,7 +5,6 @@
 
 #include <unistd.h>
 
-#include "ol_loader/frame_source.hpp"
 #include "ol_loader/log.hpp"
 #include "ol_loader/stub.hpp"
 #include "ol_loader/verify.hpp"
@@ -15,7 +14,7 @@ namespace ol::loader {
 namespace {
 
 /* The unused code space for the stub. */
-using Cave = std::array<uint8_t, 0x90>;
+using Cave = std::array<uint8_t, 0x80>;
 
 /* Looks for it between the end of the game's code and the end of the page. Returns 0 when there is none. */
 uint64_t findCave(const Game &game) {
@@ -44,16 +43,16 @@ bool waitForGame(const Process &process, const SharedMemory &memory, uint64_t pl
     return false;
 }
 
-/* Lets the game's thread run the stub, which goes on to the usual routine. */
-bool runStub(const Process &process, const FrameSource &frames, uint64_t stub, const SharedMemory &memory,
+/* Lets the game's thread run the stub, in place of the call at the frame hook. */
+bool runStub(const Process &process, uint64_t hook, const CallCode &original, uint64_t stub, const SharedMemory &memory,
              uint64_t place) {
-    if (!process.patch(frames.address, frames.leadingTo(stub))) {
-        log("alloc: could not lead the game's frames to the stub");
+    if (!process.patch(hook, encodeCall(hook, stub))) {
+        log("alloc: could not patch the frame hook site");
         return false;
     }
     const bool isMapped = waitForGame(process, memory, place);
-    if (!process.patch(frames.address, frames.leadingTo(frames.routine))) {
-        log("alloc: could not restore ", Hex{frames.address});
+    if (!process.patch(hook, original)) {
+        log("alloc: could not restore the frame hook site ", Hex{hook});
     }
     if (!isMapped) {
         log("alloc: the game did not open the shared memory");
@@ -75,18 +74,15 @@ std::optional<uint64_t> choosePlace(const Game &game, size_t size) {
 
 bool mapAt(const Game &game, const SharedMemory &memory, uint64_t place) {
     const Process &process = game.process;
-    const std::vector<FrameSource> sources = findFrameSources(game);
-    if (sources.empty()) {
-        return false;
-    }
-    const FrameSource &frames = sources.front();
+    const uint64_t hook = game.address(addresses::frameHook);
+    const uint64_t lockAcquire = game.address(addresses::lockAcquire);
     const uint64_t cave = findCave(game);
     if (cave == 0) {
         log("alloc: no unused room after the game's code at ", Hex{game.address(addresses::codeEnd)});
         return false;
     }
-    if (frames.kind == FrameSource::Kind::Call && !isReachable(frames.address, cave)) {
-        log("alloc: cave ", Hex{cave}, " is out of reach of ", Hex{frames.address});
+    if (!isReachable(hook, cave)) {
+        log("alloc: cave ", Hex{cave}, " is out of reach of ", Hex{hook});
         return false;
     }
 
@@ -100,9 +96,14 @@ bool mapAt(const Game &game, const SharedMemory &memory, uint64_t place) {
         return false;
     }
 
+    const auto original = process.read<CallCode>(hook);
+    if (!original || !isCall(*original, hook, lockAcquire)) {
+        log("alloc: frame hook site ", Hex{hook}, " is not the expected lock call");
+        return false;
+    }
     const size_t size = memory.bytes().size();
     const MachineCode stub =
-        sharedMemoryStub(calls, SharedMemory::name, place, static_cast<uint32_t>(size), frames.routine);
+        sharedMemoryStub(calls, SharedMemory::name, place, static_cast<uint32_t>(size), lockAcquire);
     if (stub.size() > sizeof(Cave)) {
         log("alloc: stub does not fit in the code cave");
         return false;
@@ -110,7 +111,7 @@ bool mapAt(const Game &game, const SharedMemory &memory, uint64_t place) {
 
     bool isMapped = false;
     if (process.patch(cave, stub)) {
-        isMapped = runStub(process, frames, cave, memory, place);
+        isMapped = runStub(process, hook, *original, cave, memory, place);
     } else {
         log("alloc: could not write the stub");
     }

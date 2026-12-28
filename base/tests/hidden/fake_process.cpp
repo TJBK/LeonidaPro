@@ -5,23 +5,22 @@
 #include <algorithm>
 #include <cstring>
 
-/* The game is this program, and can hide its code as the console does. */
+/* The game is this program, and hides its code as the console does. */
 
 using namespace ol::loader;
 
 FakeProcess fakeProcess;
 
 void Process::lookAtCode() {
-    hidesCode_ = fakeProcess.hidesCode;
+    hidesCode_ = true;
 }
 
 bool Process::readBytes(uint64_t address, std::span<uint8_t> out) const {
     constexpr int runnable = 4;
-    const bool isHidden =
-        fakeProcess.hidesCode && std::ranges::any_of(fakeProcess.memory, [address](const MemoryRange &range) {
-            return address >= range.start && address < range.end && (range.protection & runnable) != 0;
-        });
-    if (!isHidden) {
+    const bool isCode = std::ranges::any_of(fakeProcess.memory, [address](const MemoryRange &range) {
+        return address >= range.start && address < range.end && (range.protection & runnable) != 0;
+    });
+    if (!isCode) {
         std::memcpy(out.data(), reinterpret_cast<const void *>(address), out.size());
     }
     return true;
@@ -40,8 +39,8 @@ bool Process::writeVerified(uint64_t address, Bytes bytes) const {
     return write(address, bytes);
 }
 
-bool Process::patch(uint64_t address, Bytes bytes) const {
-    return !fakeProcess.hidesCode && write(address, bytes);
+bool Process::patch(uint64_t /*address*/, Bytes /*bytes*/) const {
+    return false;
 }
 
 bool Process::replaceAddress(uint64_t place, uint64_t before, uint64_t after) const {

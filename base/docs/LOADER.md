@@ -40,7 +40,7 @@ speaks up when it stops, with the reason. In story mode the menu itself shows wh
 
 | Hook | Place | Calls |
 |---|---|---|
-| Frame | the lock call inside the `playerHandle` and `entityPosition` natives | `ol_core_tick` |
+| Frame | the lock call inside the `playerHandle` native | `ol_core_tick` |
 | Controller | import slot of `scePadReadState` | `ol_core_pad`, then hides from the game what the menu uses, and writes the right stick |
 | Render | `Acquire` in the render context's vtable | `ol_core_render` |
 | Image | `LoadProtocolImage` in the ImageCreator's vtable | `ol_core_image` |
@@ -49,10 +49,6 @@ speaks up when it stops, with the reason. In story mode the menu itself shows wh
 The last four call what was in the slot before, so another tool's hook keeps working. The core starts
 by itself on the first hooked call after the loader has written the address of the table to
 `ol_boot_host`. Several calls can come per frame, so the tick compares the game's frame number.
-
-A backport of the game or another tool can have changed one of the two lock calls. `frame_source.cpp` then leaves both
-alone and uses `script_slot`, the routine in the game's data that runs a script. The stub that opens the shared memory
-goes the same way.
 
 A menu can add hooks of its own while the game runs, with [`CodeHook`](api/code-hooks.md). The core leaves the request in
 the shared block, as only the loader can change the game's code. The loader compares the code, writes a trampoline, and
@@ -102,10 +98,29 @@ play, so after that only a loading screen or a missing player ends it.
 
 ## The shared block
 
-`SharedBlock` in `base/core/include/core/shared.hpp`. The core writes log lines into a ring of 8, and the
+`SharedBlock` in `base/core/include/core/shared.hpp`. The core writes log lines into a ring of 32, and the
 settings text between two steps of a counter, so the loader can tell a finished save from one in
 progress. While the game closes, its memory reads as zeros; the loader checks that a save is whole
 before it replaces the file.
+
+## Looking for a newer version
+
+`update.cpp` in the loader reads one small text file from the web when the menu is loaded: `menu/VERSION` of the newest
+version. The address comes from `make UPDATE_URL=https://…`, and the GitHub workflow sets it to the file on the default
+branch of the repository that it runs in. Without an address, the menu does not look.
+
+- It asks on a thread of its own, so nothing waits for the answer. Nothing is downloaded or installed.
+- Only a version like `1.2.3` counts, and anything else is no answer. The system brings no certificates to check the
+  server with, so the worst that a wrong server can do is to name a version that does not exist.
+- The answer goes into `SharedBlock::newestVersion`. The console shows a notification, the menu shows a text once, and
+  the About page has the version. The player can turn it off there (`update_check=0` in `settings.ini`).
+
+## Memory that is gone
+
+`memory.cpp` asks the system whether an address can be read or written before it touches it, so an old pointer gives 0
+instead of a crash. It asks once per page and frame. When the menu starts, it tries three addresses of which it knows
+the answer, and measures the time. When something is not as expected, only the range of an address counts, as before.
+The game's own pool, from `0x80000000000` to `0x90000000000`, is never asked about: the system says that it is not there.
 
 ## Music
 
@@ -144,12 +159,14 @@ the menu is sent, and the one before stays as `loader.prev.log`.
 | `another tool reads the controller` | it was there first, and both work |
 | `natives 3/4` | an address is wrong for this version; the next lines say which |
 | `the code at … is not the expected one` | a hook of the menu does not fit this version, or another tool changed the same place; only that option does not work |
-| `the call at … was changed` | a backport or another tool was there first; the menu uses the scripts instead and works as usual |
-| `the script slot … holds …` | that was changed too, so nothing gives the menu its frames |
 | `no shared memory` | the console did not give the loader memory; the number is the error |
 | `the game did not open the shared memory` | the game was not allowed to open or map it, or its frame hook did not run |
 | `the code is hidden, its size MISMATCH` | the game has another version than its files say |
 | `routines 3/4` | the game is still starting, or an address is wrong for this version; the next lines say which |
 | `kstuff does not answer` | this copy of the game needs it; load it first |
 | `does not let its code at … be changed` | only the option that needs this hook does not work |
+| `memory: check on, rights 3 3 0` | old pointers are refused; after `OFF`, only their range is checked |
+| `memory: refused to read …` | something in the menu used an old pointer, and nothing broke |
+| `script: no way to take part in one was found` | new objects and models may not work |
+| `update: no answer, failed at …` | the web server could not be reached; everything else works |
 | `another loader is already running` | it was sent twice; the first one goes on |

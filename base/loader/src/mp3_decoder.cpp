@@ -1,5 +1,7 @@
 #include "ol_loader/mp3_decoder.hpp"
 
+#include <utility>
+
 #include "ol_loader/interleaved_decoder.hpp"
 
 #define DR_MP3_IMPLEMENTATION

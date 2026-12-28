@@ -58,6 +58,7 @@ void putOffsets() {
     put(natives::drawTexture, fake::drawTexture);
     put(addresses::textureRequest, fake::requestTexture);
     put(addresses::textureRelease, fake::releaseTexture);
+    put(addresses::objectNumber, +[](uint32_t *number) { *number = 1; }); /* a script is running */
     put(
         natives::frameCount,
         +[](NativeContext *context) { context->result[0].u = static_cast<uint32_t>(game.frameIndex); });
@@ -130,6 +131,7 @@ uint32_t frame(uint32_t buttons) {
     shared.cpuTemperature = game.cpuTemperature;
     shared.chipTemperature = game.chipTemperature;
     shared.fanSpeed = game.fanSpeed;
+    shared.newestVersion = game.newestVersion;
     fake::drawList().count = 0;
     ol_core_tick();
     if (game.isHudVisible) {

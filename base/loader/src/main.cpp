@@ -10,6 +10,7 @@
 
 #include <ps5/kernel.h>
 
+#include "ol/update.hpp"
 #include "ol_build.hpp"
 #include "ol_loader/code_hooks.hpp"
 #include "ol_loader/files.hpp"
@@ -18,6 +19,7 @@
 #include "ol_loader/menu_api.hpp"
 #include "ol_loader/music_player.hpp"
 #include "ol_loader/remote.hpp"
+#include "ol_loader/update.hpp"
 #include "ol_loader/verify.hpp"
 #include "ol_loader/wait.hpp"
 #include "ol_version.hpp"
@@ -59,6 +61,11 @@ class CoreMailbox {
         if (polls_++ % pollsBetweenReadings == 0) {
             tellReadings();
         }
+    }
+
+    /* As a number, or one of ol::newest. */
+    [[nodiscard]] bool tellNewestVersion(int32_t version) const {
+        return process_.write(shared_ + offsetof(SharedBlock, newestVersion), bytesOf(version));
     }
 
   private:
@@ -136,6 +143,57 @@ class CoreMailbox {
     uint32_t logSeen_ = 0;
     uint32_t settingsSeen_ = 0;
     uint32_t polls_ = 0;
+};
+
+/* Looks once for a newer version of the menu, beside everything else. */
+class Updater {
+  public:
+    void start() {
+        if (version::updateUrl[0] == '\0') {
+            log("update: not looked for, this build does not know where");
+        } else if (!isUpdateCheckOn(readFile(files::settings).value_or(""))) {
+            log("update: not looked for, it is turned off");
+        } else if (check_.start(version::updateUrl)) {
+            log("update: looking at ", version::updateUrl);
+            toTell_.reset();
+        } else {
+            toTell_ = newest::notReached;
+        }
+    }
+
+    void poll(const CoreMailbox &mailbox) {
+        if (const std::optional<WebAnswer> answer = check_.poll()) {
+            receive(*answer);
+        }
+        constexpr int32_t mostTries = 5;
+        if (toTell_ && (mailbox.tellNewestVersion(*toTell_) || ++tries_ >= mostTries)) {
+            toTell_.reset();
+        }
+    }
+
+  private:
+    void receive(const WebAnswer &answer) {
+        if (answer.version == 0) {
+            log("update: no answer, failed at ", answer.problem ? answer.problem : "?", ", error ",
+                Hex{static_cast<uint32_t>(answer.error)});
+            toTell_ = newest::notReached;
+            return;
+        }
+        char text[24];
+        TextWriter out(text);
+        appendVersion(out, answer.version);
+        constexpr int32_t own = versionNumber(version::menu);
+        const bool isNewer = own != 0 && answer.version > own;
+        log("update: the newest version is ", text, isNewer ? ", which is newer" : ", nothing newer");
+        if (isNewer) {
+            notify("Version ", text, " is out. Get it on GitHub.");
+        }
+        toTell_ = answer.version;
+    }
+
+    UpdateCheck check_;
+    std::optional<int32_t> toTell_ = newest::notAsked;
+    int32_t tries_ = 0;
 };
 
 /* A waiting loader is easy to send twice, and two of them would both patch the game. The lock goes
@@ -223,12 +281,15 @@ int main() {
     const CodeHooks codeHooks(game->process, core->shared + offsetof(SharedBlock, codeHooks), core->codeHooks);
     MusicPlayer music(game->process, core->shared + offsetof(SharedBlock, music), files::music);
     MenuApi api(game->process, core->shared + offsetof(SharedBlock, api));
+    static Updater updater; /* its thread may outlast this function */
+    updater.start();
     constexpr uint32_t stepsBetweenPolls = 5;
     bool hasController = true;
     for (uint32_t step = 0; !game->process.isGone(); step++) {
         const bool isPollDue = step % stepsBetweenPolls == 0;
         if (isPollDue) {
             mailbox.poll();
+            updater.poll(mailbox);
             codeHooks.poll();
             if (hasController && !isPadHookInPlace(*game, *core)) {
                 hasController = false;

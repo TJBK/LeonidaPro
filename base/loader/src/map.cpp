@@ -112,6 +112,8 @@ void putHost(const Game &game, const std::string &settings, const SharedMemory &
     /* These are addresses in the game, not here. */
     host->imageBase = game.base;
     host->clock = reinterpret_cast<uint64_t (*)()>(clock);
+    host->queryMemory =
+        reinterpret_cast<decltype(host->queryMemory)>(process.systemFunction("sceKernelQueryMemoryProtection"));
     host->header = artwork::header;
     host->header.data = reinterpret_cast<const uint8_t *>(region + at.header);
     host->footer = artwork::footer;

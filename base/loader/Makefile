@@ -16,7 +16,8 @@ CXXFLAGS := -std=c++20 -fno-exceptions -fno-rtti -Wall -Wextra -Wno-missing-fiel
 
 # A release has neither debug information nor the folders of whoever built it.
 ifeq ($(RELEASE),1)
-CXXFLAGS += -ffile-prefix-map=$(CURDIR)/= -Wl,--strip-debug
+CXXFLAGS += "-ffile-prefix-map=$(CURDIR)/="
+LINKFLAGS := -Wl,--strip-debug
 else
 CXXFLAGS += -g
 endif
@@ -26,14 +27,23 @@ ifeq ($(HIDE_CODE),1)
 CXXFLAGS += -DOL_HIDE_CODE
 endif
 
+# One folder of objects for each output, as the flags differ.
+OBJ_DIR := $(dir $(GENERATED))objects/$(notdir $(basename $(OUT)))$(if $(filter 1,$(HIDE_CODE)),-hidden)
+OBJ     := $(patsubst %.cpp,$(OBJ_DIR)/%.o,$(SRC))
+HEADERS := $(wildcard base/third_party/*/* base/loader/include/ol_loader/*.hpp base/core/include/core/*.hpp \
+           base/include/ol/*.hpp $(GENERATED)/*.hpp)
+
 .PHONY: all deploy
 
 all: $(OUT)
 
-$(OUT): $(SRC) $(wildcard base/third_party/*/* base/loader/include/ol_loader/*.hpp base/core/include/core/*.hpp \
-        base/include/ol/*.hpp $(GENERATED)/*.hpp)
-	@echo '  CXX   $@'
-	@$(CXX) $(CXXFLAGS) -o $@ $(SRC)
+$(OBJ_DIR)/%.o: %.cpp $(HEADERS) base/loader/Makefile
+	@mkdir -p $(dir $@)
+	@$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(OUT): $(OBJ)
+	@echo '  LINK  $@'
+	@$(CXX) $(CXXFLAGS) $(LINKFLAGS) -o $@ $(OBJ)
 
 deploy: $(OUT)
 	$(PS5_DEPLOY) -h $(PS5_HOST) -p $(PS5_PORT) $(OUT)

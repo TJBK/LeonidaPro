@@ -11,7 +11,6 @@ struct FakeProcess {
     std::string title;
     std::string version;
     uint64_t base = 0;
-    bool hidesCode = true;
     int slotWrites = 0;
     int failingSlotWrite = 0; /* counts from 1 */
 };

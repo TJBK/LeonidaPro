@@ -36,12 +36,12 @@ struct SharedMemoryCalls {
 };
 
 /*
- * Runs in the game in place of a routine that it uses in every frame. It opens the shared memory of that name and maps
- * it at `place`. Then it stores the address at the start of the memory, where the loader sees it. The game may run this
- * many times before the hook is gone: once something is at that place, mapping fails and changes nothing. It goes on to
- * that routine, `next`, with up to three arguments, so the call behaves as before.
+ * Runs in the game on the frame hook's call. It opens the shared memory of that name and maps it at `place`. Then it
+ * stores the address at the start of the memory, where the loader sees it. The game may run this many times before the
+ * hook is gone: once something is at that place, mapping fails and changes nothing. It goes on to lockAcquire with the
+ * original argument, so the call behaves as before.
  */
 MachineCode sharedMemoryStub(const SharedMemoryCalls &calls, const SharedMemoryName &name, uint64_t place,
-                             uint32_t size, uint64_t next);
+                             uint32_t size, uint64_t lockAcquire);
 
 } // namespace ol::loader

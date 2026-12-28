@@ -81,7 +81,7 @@ TEST(theCodeTrampoline) {
 TEST(theSharedMemoryStub) {
     constexpr SharedMemoryCalls calls = {.open = first, .map = second, .close = 0x0102030405060708};
     CHECK_EQUAL(hex(sharedMemoryStub(calls, {"/ol_mem"}, 0x14000000, 0x18a000, second)),
-                "53575652"
+                "5357"
                 "48b82f6f6c5f6d656d00504889e7be0200000031d2"
                 "48b88877665544332211ffd0"
                 "85c07846"
@@ -89,6 +89,6 @@ TEST(theSharedMemoryStub) {
                 "48b800ffeeddccbbaa99ffd0"
                 "483d00f0ffff7303488900"
                 "89df48b80807060504030201ffd0"
-                "4883c4085a5e5f5b"
+                "4883c4085f5b"
                 "48b800ffeeddccbbaa99ffe0");
 }
