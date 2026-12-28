@@ -101,3 +101,5 @@ The coloured bars behind the title and the selected row are shapes in the same l
 the rounded corners cut them when those are switched off.
 
 Text uses `$font30`, the game's menu font, unless the user chooses another one of the fonts that the game has loaded.
+That font has no Chinese, Japanese or Korean letters, so a text with those uses `$font11`. The game gives that one the
+letters of the language that it runs in. `embedFonts` makes no difference.

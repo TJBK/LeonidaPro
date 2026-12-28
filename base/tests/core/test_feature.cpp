@@ -46,6 +46,23 @@ TEST(overlayTextLastsOneFrame) {
     CHECK_EQUAL(fakeGfx.text, "");
 }
 
+TEST(asianLettersGetAFontThatHasThem) {
+    static TextSpan span;
+    test::start();
+    test::onFrame = [] { showOverlayText(box, List<const TextSpan>(&span, 1)); };
+    const auto isShownIn = [](const char *text, TextFont font, const char *face) {
+        span = {.text = text, .size = 20, .color = 0xFFFFFF, .font = font};
+        test::frame();
+        return test::shows((std::string("face=\"") + face + "\"").c_str());
+    };
+    CHECK(isShownIn("日本", TextFont::Condensed, "$font11"));
+    CHECK(isShownIn("Ab カ", TextFont::Headline, "$font11"));
+    CHECK(isShownIn("한국", TextFont::Handwriting, "$font11"));
+    CHECK(isShownIn("日本", TextFont::Bold, "$font13"));
+    CHECK(isShownIn("Été – łódź", TextFont::Condensed, "$font30"));
+    CHECK(isShownIn("Жизнь", TextFont::Condensed, "$font30"));
+}
+
 TEST(overlayHasLimits) {
     static int32_t accepted;
     test::start();
