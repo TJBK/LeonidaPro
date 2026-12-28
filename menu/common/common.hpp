@@ -20,5 +20,11 @@ inline bool isFree(const ol::Entity &entity) {
     return !entity.isFromMission();
 }
 
+/* A car, a truck or a motorcycle, but not a bicycle. */
+inline bool isForRoads(const ol::Vehicle &vehicle) {
+    const ol::VehicleInfo *const info = ol::infoOf(static_cast<ol::VehicleModel>(vehicle.model()));
+    return info != nullptr && info->kind <= ol::VehicleKind::Military && info->kind != ol::VehicleKind::Bicycle;
+}
+
 /* Turns every switch of a feature off. */
 void turnOff(const ol::Feature &feature);

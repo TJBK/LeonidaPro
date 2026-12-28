@@ -47,6 +47,9 @@ void turnAllOff() {
     }
     stopFlying();
     moves::stop();
+    stopAutoDrive();
+    hasConvoy = false;
+    changeConvoy();
     resetCamera();
     snowfall = 0;
     trafficPercent = densityRange.max;
@@ -85,7 +88,7 @@ const Feature *const features[] = {
     &fitnessFeature, &itemsFeature,  &ground::feature, &dropFeature, &rangesFeature, &movesFeature,   &secretsFeature,
     &unlockFeature, &garageFeature, &radioFeature, &aimbotFeature, &recoilFeature, &snowFeature,
     &cameraFeature, &playerCameraFeature, &crashCameraFeature, &shakeFeature, &frameRateFeature,
-    &resolutionFeature, &densityFeature, &huntingFeature, &frameLogFeature, &aboutFeature,
+    &resolutionFeature, &densityFeature, &huntingFeature, &autoDriveFeature, &frameLogFeature, &aboutFeature,
 };
 
 } // namespace

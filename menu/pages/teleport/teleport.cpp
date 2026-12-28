@@ -1349,14 +1349,12 @@ void writeBookmark(TextWriter &out) {
 /* --- Nearby ------------------------------------------------------------------------------------ */
 
 void goToWaypoint() {
-    constexpr float edge = 20'000.0F; /* far outside the map */
     if (!menu::natives::waypointIsSet.call<bool>()) {
         showHelp("Set a waypoint on the map first.");
         return;
     }
-    const auto place = menu::natives::waypointPlace.call<Vec3>(); /* only x and y */
-    const bool isOnMap = place.x > -edge && place.x < edge && place.y > -edge && place.y < edge; /* not for a NaN */
-    if (!isOnMap || (place.x == 0.0F && place.y == 0.0F)) {
+    Vec3 place;
+    if (!readWaypoint(place)) {
         showHelp("The game did not say where the waypoint is.");
         return;
     }
@@ -1678,6 +1676,13 @@ constexpr Item items[] = {
 };
 
 } // namespace
+
+bool readWaypoint(Vec3 &out) {
+    constexpr float edge = 20'000.0F; /* far outside the map */
+    out = menu::natives::waypointPlace.call<Vec3>(); /* only x and y */
+    const bool isOnMap = out.x > -edge && out.x < edge && out.y > -edge && out.y < edge; /* not for a NaN */
+    return isOnMap && (out.x != 0.0F || out.y != 0.0F);
+}
 
 const Feature teleportFeature = {.settings = settings, .init = init, .frame = frame};
 

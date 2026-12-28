@@ -1,5 +1,13 @@
 {
   "natives": {
+    "ped_drive_around": { "uid": "0x62cc82ffb7febd6a", "address": "0x704edc0", "note": "driver, vehicle, speed, style, whether it follows the route on the map" },
+    "ped_drive_to": { "uid": "0xebcaba7c80dbe5f2", "address": "0x705f6f0", "note": "driver, vehicle, place, speed, style, 1, metres to stop at, the same again, 0, 0" },
+    "ped_drive_speed": { "uid": "0x82ce26f7a3647b42", "address": "0x70501f0", "note": "driver, metres per second; for the drive that goes on now" },
+    "vehicle_forget_orders": { "uid": "0x6c140cf048131153", "address": "0x70586c0", "note": "what its driver was told to do" },
+    "vehicle_free_controls": { "uid": "0x7283aad6ebe439b3", "address": "0x704fd40", "note": "lets go of the accelerator and the brake" },
+    "ped_leave_vehicle": { "uid": "0xc090ddb8afb2ab20", "address": "0x70488c0", "note": "person, 0, 0" },
+    "ped_follow_vehicle": { "uid": "0xf9d91c4903aba560", "address": "0x7043a10", "note": "driver, vehicle, the one ahead, speed, style, metres between them, 0" },
+    "ped_driver_skill": { "uid": "0xfbd03a3c4e6a0057", "address": "0x6f5bbd0", "note": "from 0 to 1" },
     "people_density": { "uid": "0x20e10293d13add21", "address": "0x6f82f60", "note": "for one frame, like the next three; only from 0 to 1" },
     "street_people_density": { "uid": "0x1df591da54f2aac0", "address": "0x6f87490" },
     "scenario_density": { "uid": "0x5e3fc76785aa9ebc", "address": "0x6f87e40" },

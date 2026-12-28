@@ -467,6 +467,7 @@ constexpr Item items[] = {
         .needs(needs<Vehicle::repairNeeds>),
     Toggle("Endless fuel", endlessFuel).icon(icons::battery).needs(needs<natives::vehicleSetFuel>),
     Section("Driving"),
+    Submenu("Drive to the waypoint", autoDrivePage).icon(icons::pin).about("The game drives for you."),
     Toggle("Boost with L3", boosts).icon(icons::bolt).needs(needs<Entity::velocityNeeds>),
     Number("Boost power", boostPower, boostRange),
     Toggle("Stronger engine", strongEngine)

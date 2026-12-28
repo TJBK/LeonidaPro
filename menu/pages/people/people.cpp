@@ -143,6 +143,11 @@ constexpr Item items[] = {
         .onChange(changeSafety)
         .needs(needs<Entity::invincibleNeeds>),
     Action("Send all bodyguards away", dismissGuards).needs(needs<Entity::removeNeeds, Person::followNeeds>),
+    Toggle("Bodyguards drive behind me", hasConvoy)
+        .icon(icons::carSide)
+        .onChange(changeConvoy)
+        .about("While you are in a vehicle, two in each car. Call some bodyguards first.")
+        .needs(needs<convoyNeeds>),
     Section("Get somebody"),
     Submenu("People and animals", modelsPage).icon(icons::person),
     Choice("They come as", role, roleNames),
@@ -152,6 +157,6 @@ constexpr Item items[] = {
 
 } // namespace
 
-const Feature peopleFeature = {.settings = settings};
+const Feature peopleFeature = {.settings = settings, .frame = [] { updateConvoy(guards); }};
 
 const Page peoplePage = {.title = "People", .items = items};

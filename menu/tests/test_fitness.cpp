@@ -240,6 +240,50 @@ TEST(thePageChangesTheCriminalProfile) {
     CHECK(fitness::profileOf(Who::Jason) == Profile::Irredeemable);
 }
 
+TEST(theLockHoldsTheCriminalProfile) {
+    begin();
+    uint8_t *const score = personIn(0, 3) + 0x14c;
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::choose("Lock the criminal profile"));
+    test::frames(70);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened);
+    CHECK(fitness::profileOf(Who::Jason) == Profile::Irredeemable); /* left as it was */
+
+    set(score, -90.0F); /* a crime */
+    set(personIn(0, 3) + 0x150, 3);
+    test::frames(70);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened);
+
+    set(score, 0.0F); /* what is better stays */
+    test::frames(70);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Professional);
+
+    CHECK(test::select("Criminal profile")); /* a worse one, but chosen */
+    test::press(buttons::padRight);
+    test::press(buttons::padRight);
+    test::press(buttons::cross);
+    const Profile chosen = fitness::profileOf(Who::Lucia);
+    CHECK(chosen > Profile::Hardened && chosen < Profile::Irredeemable);
+    test::frames(70);
+    CHECK(fitness::profileOf(Who::Lucia) == chosen);
+
+    CHECK(test::choose("Lock the criminal profile"));
+    set(score, -90.0F);
+    test::frames(70);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Psycho);
+}
+
+TEST(theLockWaitsForTheGameAndRemembers) {
+    begin("fitness_keeps_profile=1\nfitness_profiles=000002000000\n");
+    set(personIn(0, 3) + 0x14c, -90.0F);
+    data.bondAt = 0;
+    test::frames(70);
+    data.bondAt = at(data.bond);
+    test::frames(70);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened);
+}
+
 TEST(aLevelStartsItsWeeksAgain) {
     begin();
     const AppRecord lucia = AppRecord::of(Who::Lucia);

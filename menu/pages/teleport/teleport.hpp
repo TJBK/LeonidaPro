@@ -7,3 +7,6 @@ extern const ol::Feature teleportFeature;
 
 /* Goes to one place of the lists, by its id. */
 void goToPlace(uint64_t id);
+
+/* Where the waypoint is, without a height. Ask only when one is set. Returns false when the game does not say. */
+bool readWaypoint(ol::Vec3 &out);

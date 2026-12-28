@@ -19,6 +19,8 @@ int32_t bodies[fitness::skills];
 bool keepsTraining;
 bool hasNoBreaks;
 bool keepsBody;
+bool keepsProfile;
+uint32_t keptProfiles[fitness::people]; /* plus 1; 0 for the one that is there when it is switched on */
 uint32_t wantedBodies[fitness::people * fitness::skills]; /* what was set, plus 1; 0 is left to the game */
 
 constexpr const char *personNames[] = {"Lucia", "Jason", nullptr};
@@ -116,7 +118,33 @@ void writeProfile(TextWriter &out) {
 }
 
 void applyProfile() {
-    finish(fitness::setProfile(chosen(), static_cast<Profile>(profile)), "Criminal profile changed.");
+    const bool worked = fitness::setProfile(chosen(), static_cast<Profile>(profile));
+    if (worked && keepsProfile) {
+        keptProfiles[person] = static_cast<uint32_t>(profile) + 1;
+    }
+    finish(worked, "Criminal profile changed.");
+}
+
+void changeKeptProfiles() {
+    for (uint32_t &kept : keptProfiles) {
+        kept = 0;
+    }
+}
+
+/* Only ever makes it better: what the player earns stays. */
+void holdProfiles() {
+    for (const Who who : everyone) {
+        uint32_t &kept = keptProfiles[static_cast<int32_t>(who)];
+        const Profile now = fitness::profileOf(who);
+        if (now == Profile::Unknown) {
+            continue;
+        }
+        if (kept == 0) {
+            kept = static_cast<uint32_t>(now) + 1;
+        } else if (static_cast<uint32_t>(now) + 1 > kept) {
+            fitness::setProfile(who, static_cast<Profile>(kept - 1));
+        }
+    }
 }
 
 template <Skill skill> void applyLevel() {
@@ -193,6 +221,9 @@ void frame() {
     if (keepsBody) {
         holdBodies();
     }
+    if (keepsProfile) {
+        holdProfiles();
+    }
     if (!keepsTraining && !hasNoBreaks) {
         return;
     }
@@ -213,6 +244,8 @@ constexpr Setting settings[] = {
     {"fitness_no_breaks", hasNoBreaks, false},
     {"fitness_keeps_body", keepsBody, true},
     {"fitness_bodies", wantedBodies},
+    {"fitness_keeps_profile", keepsProfile, false},
+    {"fitness_profiles", keptProfiles},
 };
 
 constexpr auto allNeeds = listOf<fitness::appNeeds, fitness::bodyNeeds>;
@@ -236,6 +269,11 @@ constexpr Item items[] = {
         .withoutPosition()
         .about("Press Cross to use it. It is part of your save, and crimes still change it. Also undoes Irredeemable.")
         .onConfirm(applyProfile)
+        .needs(needs<fitness::relationshipNeeds>),
+    Toggle("Lock the criminal profile", keepsProfile)
+        .icon(icons::lock)
+        .about("Crimes do not make it worse, for both. Also after loading another save.")
+        .onChange(changeKeptProfiles)
         .needs(needs<fitness::relationshipNeeds>),
     Section("Fitness app"),
     Choice("Strength level", levels[0], levelNames)

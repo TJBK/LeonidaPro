@@ -1,0 +1,184 @@
+#include "check.hpp"
+#include "fake_traffic.hpp"
+
+#include "people/people.hpp"
+
+/* Bodyguards who drive behind the player. */
+
+using namespace ol;
+
+namespace {
+
+using Follow = test::Recorded<menu::natives::pedFollowVehicle>;
+using Leave = test::Recorded<menu::natives::pedLeaveVehicle>;
+using Skill = test::Recorded<menu::natives::pedDriverSkill>;
+using LeaveCrew = test::Recorded<natives::pedLeaveCrew>;
+using JoinCrew = test::Recorded<natives::pedJoinCrew>;
+using Crew = test::Recorded<natives::playerCrew>;
+using ModelLoaded = test::Recorded<natives::modelLoaded>;
+
+constexpr int32_t firstGuard = 1;
+constexpr int32_t firstCar = 6;
+constexpr int32_t queued = 5;
+
+Person guards[3];
+int32_t requests;
+int32_t removed;
+int32_t health[FakeTraffic::size];
+uint32_t riders[8];
+
+int32_t create(const void * /*options*/, const void * /*extras*/, int32_t *answer) {
+    requests++;
+    *answer = queued;
+    return 9;
+}
+
+/* The tick calls it too, for the bodyguards of the page. */
+void frames(int32_t count) {
+    for (int32_t i = 0; i < count; i++) {
+        test::frame();
+        updateConvoy(guards);
+    }
+}
+
+/* The player drives north, and everybody else stays where they are. */
+void drive(float metres) {
+    for (float driven = 0.0F; driven < metres; driven += 2.0F) {
+        FakeTraffic::places[0].y += 2.0F;
+        frames(5);
+    }
+}
+
+void begin(int32_t guardCount) {
+    test::start();
+    test::putRest(needs<convoyNeeds>);
+    FakeTraffic::use();
+    FakeTraffic::addCar(0, 100);
+    FakeTraffic::rides[FakeTraffic::player] = FakeTraffic::Entities::handle(0);
+    Follow::use();
+    Leave::use();
+    Skill::use();
+    LeaveCrew::use();
+    JoinCrew::use();
+    Crew::use();
+    Crew::result = 7;
+    ModelLoaded::use();
+    ModelLoaded::result = 1;
+    requests = removed = 0;
+    for (uint32_t &rider : riders) {
+        rider = 0xffffffff;
+    }
+    test::put(addresses::vehicleCreate, create);
+    test::put(addresses::vehicleRiders, +[](uint32_t) { return reinterpret_cast<uintptr_t>(riders); });
+    test::put(values::vehicleSeats, 0);
+    test::put(natives::entityHealth, +[](NativeContext *context) {
+        const int32_t slot = FakeTraffic::slotOf(context);
+        context->result[0].i = slot == FakeTraffic::player ? 200 : health[slot];
+    });
+    for (int32_t i = 0; i < 3; i++) {
+        guards[i] = i < guardCount ? FakeTraffic::addPerson(firstGuard + i) : Person();
+    }
+    for (int32_t &points : health) {
+        points = 200;
+    }
+    hasConvoy = true;
+    changeConvoy();
+}
+
+/* The next car comes. */
+void appear(int32_t slot) {
+    drive(60.0F);
+    FakeTraffic::addCar(slot, static_cast<uint32_t>(100 + slot));
+    FakeTraffic::places[slot] = FakeTraffic::places[0] - Vec3{.y = 20.0F};
+    frames(70);
+}
+
+bool isIn(int32_t guard, int32_t car) {
+    return FakeTraffic::rides[firstGuard + guard] == FakeTraffic::Entities::handle(car);
+}
+
+void end() {
+    hasConvoy = false;
+    changeConvoy();
+    frames(700);
+}
+
+} // namespace
+
+TEST(guardsDriveBehindThePlayer) {
+    begin(3);
+    frames(70);
+    CHECK_EQUAL(requests, 0); /* nowhere to put a car yet */
+    appear(firstCar);
+    CHECK(isIn(0, firstCar) && isIn(1, firstCar));
+    CHECK(Follow::count >= 1);
+    CHECK_EQUAL(Follow::args[0].u, FakeTraffic::Entities::handle(firstGuard).lo);
+    CHECK_EQUAL(Follow::args[2].u, FakeTraffic::Entities::handle(firstCar).lo);
+    CHECK_EQUAL(Follow::args[4].u, FakeTraffic::Entities::handle(0).lo);
+    CHECK_EQUAL(Follow::args[8].i, 10);
+    appear(firstCar + 1);
+    CHECK(isIn(2, firstCar + 1));
+    CHECK_EQUAL(requests, 2);
+    const int32_t orders = Follow::count;
+    FakeTraffic::places[firstCar] = FakeTraffic::places[firstCar + 1] = FakeTraffic::places[0];
+    frames(200);
+    CHECK_EQUAL(requests, 2);
+    CHECK_EQUAL(Follow::count, orders); /* one order is enough */
+    end();
+}
+
+TEST(guardsGetOutWithThePlayerAndInAgain) {
+    begin(2);
+    appear(firstCar);
+    CHECK_EQUAL(Leave::count, 0);
+    FakeTraffic::rides[FakeTraffic::player] = {};
+    JoinCrew::use();
+    frames(200);
+    CHECK_EQUAL(Leave::count, 2); /* once for each */
+    CHECK_EQUAL(JoinCrew::count, 2);
+    FakeTraffic::rides[firstGuard] = FakeTraffic::rides[firstGuard + 1] = {};
+    FakeTraffic::rides[FakeTraffic::player] = FakeTraffic::Entities::handle(0);
+    LeaveCrew::use();
+    frames(70);
+    CHECK_EQUAL(LeaveCrew::count, 2);
+    CHECK(isIn(0, firstCar) && isIn(1, firstCar));
+    CHECK_EQUAL(requests, 1);
+    end();
+}
+
+TEST(aLostCarCatchesUp) {
+    begin(1);
+    appear(firstCar);
+    const Vec3 before = FakeTraffic::places[firstCar];
+    drive(260.0F);
+    frames(400);
+    const float distance = FakeTraffic::places[firstCar].distance(FakeTraffic::places[0]);
+    CHECK(FakeTraffic::places[firstCar].distance(before) > 100.0F);
+    CHECK(distance >= 50.0F && distance < 80.0F);
+    end();
+}
+
+TEST(aCarWithoutItsDriverIsGivenUp) {
+    begin(2);
+    appear(firstCar);
+    health[firstGuard] = 0;
+    JoinCrew::use();
+    frames(40);
+    CHECK_EQUAL(JoinCrew::count, 1); /* the other one */
+    end();
+}
+
+TEST(everybodyComesAlongWhenItIsOff) {
+    begin(2);
+    appear(firstCar);
+    hasConvoy = false;
+    JoinCrew::use();
+    changeConvoy();
+    CHECK_EQUAL(JoinCrew::count, 2);
+    CHECK_EQUAL(Leave::count, 2);
+    frames(100);
+    const int32_t orders = Follow::count;
+    drive(60.0F);
+    CHECK_EQUAL(Follow::count, orders);
+    CHECK_EQUAL(requests, 1);
+}

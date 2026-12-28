@@ -5,6 +5,11 @@
 extern const ol::Page vehiclePage;
 extern const ol::Feature vehicleFeature;
 
+/* The vehicle drives itself to the waypoint. */
+extern const ol::Page autoDrivePage;
+extern const ol::Feature autoDriveFeature;
+void stopAutoDrive();
+
 /* Adds a page with the parts that fit the vehicle the player is in. */
 extern ol::Page partsPage;
 
