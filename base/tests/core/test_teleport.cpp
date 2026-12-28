@@ -92,6 +92,49 @@ TEST(doesNotWaitForeverForTheGround) {
     CHECK(!Player::isTeleporting());
 }
 
+namespace {
+
+/* How many frames of this length it takes to give up. */
+int32_t framesToGiveUp(uint64_t microseconds) {
+    start();
+    test::frame();
+    CHECK(Player::teleport(target, Arrival::Ground));
+    int32_t count = 0;
+    while (Player::isTeleporting() && count < 5000) {
+        test::game.clock += microseconds;
+        test::frame();
+        count++;
+    }
+    return count;
+}
+
+bool isAbout(int32_t value, int32_t wanted) {
+    return value >= wanted - 5 && value <= wanted + 5;
+}
+
+} // namespace
+
+TEST(waitsAsLongAtAnyFrameRate) {
+    CHECK(isAbout(framesToGiveUp(33'333), 300)); /* ten seconds */
+    CHECK(isAbout(framesToGiveUp(16'667), 600));
+    CHECK(isAbout(framesToGiveUp(8'333), 1200));
+    CHECK(isAbout(framesToGiveUp(100'000), 300)); /* the game also needs frames */
+    CHECK(isAbout(framesToGiveUp(0), 300));       /* without a clock */
+}
+
+TEST(aStopOfTheGameDoesNotUseUpTheWait) {
+    start();
+    test::frame();
+    CHECK(Player::teleport(target, Arrival::Ground));
+    test::game.clock += 60'000'000; /* a minute */
+    test::frame();
+    const uint32_t before = pacedFrames();
+    test::game.clock += 60'000'000;
+    test::frame();
+    CHECK_EQUAL(pacedFrames(), before + 1);
+    CHECK(Player::isTeleporting());
+}
+
 TEST(goesBackWhenThereIsNoFloor) {
     start();
     isWorldLoaded = true;

@@ -14,6 +14,10 @@ bool isInPlay();
 /* Game frames since the menu was loaded. */
 uint32_t frameNumber();
 
+/* The same at 30 frames per second, whatever the game has: for a wait that should take as long on every console. It
+ * goes up by at most one in a frame, so the game also gets its frames when it was slow or stood still. */
+uint32_t pacedFrames();
+
 /* How long the last frame took. */
 float frameSeconds();
 
