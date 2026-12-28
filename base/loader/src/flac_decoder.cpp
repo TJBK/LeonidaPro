@@ -1,5 +1,7 @@
 #include "ol_loader/flac_decoder.hpp"
 
+#include <utility>
+
 #include "ol_loader/interleaved_decoder.hpp"
 
 #define DR_FLAC_IMPLEMENTATION

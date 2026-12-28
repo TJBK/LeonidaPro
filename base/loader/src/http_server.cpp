@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <utility>
 
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -21,17 +22,28 @@ constexpr auto timeBetweenSigns = 15s;
 /* A stream that takes no more than this is lost. */
 constexpr size_t mostWaiting = size_t{256} * 1024;
 
+/* Linux, where the tests may run, has this for each call instead of SO_NOSIGPIPE. */
+#ifdef SO_NOSIGPIPE
+constexpr int sendFlags = 0;
+#else
+constexpr int sendFlags = MSG_NOSIGNAL;
+#endif
+
 bool hasToWait() {
     return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
 }
 
 /* It never waits, and a lost connection is an error instead of a signal, which would end the loader. */
 bool prepare(const Socket &socket) {
-    const int on = 1;
     const int roomToSend = 0x40000; /* so that a picture needs only a few polls; less is fine too */
     setsockopt(socket.file(), SOL_SOCKET, SO_SNDBUF, &roomToSend, sizeof roomToSend);
-    return fcntl(socket.file(), F_SETFL, O_NONBLOCK) == 0 &&
-           setsockopt(socket.file(), SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on) == 0;
+#ifdef SO_NOSIGPIPE
+    const int on = 1;
+    if (setsockopt(socket.file(), SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on) != 0) {
+        return false;
+    }
+#endif
+    return fcntl(socket.file(), F_SETFL, O_NONBLOCK) == 0;
 }
 
 Socket listenOn(uint16_t port) {
@@ -173,7 +185,7 @@ void HttpServer::answerLater(uint32_t ticket, const HttpAnswer &answer) {
 
 void HttpServer::send(Connection &connection) const {
     while (!connection.out.empty()) {
-        const ssize_t size = ::send(connection.socket.file(), connection.out.data(), connection.out.size(), 0);
+        const ssize_t size = ::send(connection.socket.file(), connection.out.data(), connection.out.size(), sendFlags);
         if (size < 0) {
             const bool isBehind = connection.state == State::Streaming && connection.out.size() > mostWaiting;
             if (!hasToWait() || isBehind) {

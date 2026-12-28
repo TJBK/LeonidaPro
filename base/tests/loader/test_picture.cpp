@@ -4,6 +4,7 @@
 #include "ol_loader/picture.hpp"
 
 #include <cstring>
+#include <utility>
 
 using namespace ol;
 using namespace ol::loader;

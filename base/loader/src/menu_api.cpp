@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <cstddef>
+#include <utility>
 
 #include "ol_build.hpp"
 #include "ol_loader/log.hpp"
@@ -19,8 +20,10 @@ using Call = ApiBox::Call;
 constexpr size_t mostJobs = 8;
 
 HttpAnswer refuse(int32_t status, const std::string &error, const std::string &message) {
+    /* With its namespace, or a std::string would find std::quoted instead. */
     return {.status = status,
-            .body = R"({"ok":false,"error":)" + quoted(error) + R"(,"message":)" + quoted(message) + "}"};
+            .body =
+                R"({"ok":false,"error":)" + loader::quoted(error) + R"(,"message":)" + loader::quoted(message) + "}"};
 }
 
 struct Route {

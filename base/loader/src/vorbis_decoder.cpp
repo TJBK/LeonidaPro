@@ -1,5 +1,7 @@
 #include "ol_loader/vorbis_decoder.hpp"
 
+#include <utility>
+
 #include "ol_loader/interleaved_decoder.hpp"
 
 #define STB_VORBIS_NO_PUSHDATA_API
