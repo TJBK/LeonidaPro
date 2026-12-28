@@ -5,6 +5,7 @@
 
 using namespace ol;
 using fitness::AppRecord;
+using fitness::Profile;
 using fitness::Skill;
 using fitness::Who;
 
@@ -12,6 +13,7 @@ namespace {
 
 int32_t person;
 int32_t bondLevel;
+int32_t profile;
 int32_t levels[fitness::skills]; /* from 0 */
 int32_t bodies[fitness::skills];
 bool keepsTraining;
@@ -21,6 +23,7 @@ uint32_t wantedBodies[fitness::people * fitness::skills]; /* what was set, plus 
 
 constexpr const char *personNames[] = {"Lucia", "Jason", nullptr};
 constexpr const char *levelNames[] = {"Level 1", "Level 2", "Level 3", "Level 4", nullptr};
+constexpr const char *profileNames[] = {"Professional", "Hardened", "Violent", "Psycho", nullptr};
 constexpr IntRange percent = {.min = 0, .max = 100, .step = 5, .initial = 100};
 constexpr Skill allSkills[] = {Skill::Strength, Skill::Stamina, Skill::Focus};
 constexpr Who everyone[] = {Who::Lucia, Who::Jason};
@@ -75,6 +78,8 @@ void look() {
     }
     const int32_t bond = fitness::relationship();
     bondLevel = bond >= 0 ? bond : 0;
+    const Profile now = fitness::profileOf(chosen());
+    profile = now < Profile::Irredeemable ? static_cast<int32_t>(now) : 0;
 }
 
 void open(const Page & /*page*/) {
@@ -101,6 +106,17 @@ void applyBond() {
     showHelp(worked ? "Relationship changed. If the game does not show it, save and load that save."
                     : "The game does not let it change now. Try again later.");
     look();
+}
+
+void writeProfile(TextWriter &out) {
+    const Profile now = fitness::profileOf(chosen());
+    out.append(now == Profile::Unknown        ? "-"
+               : now == Profile::Irredeemable ? "Irredeemable"
+                                              : profileNames[static_cast<int32_t>(now)]);
+}
+
+void applyProfile() {
+    finish(fitness::setProfile(chosen(), static_cast<Profile>(profile)), "Criminal profile changed.");
 }
 
 template <Skill skill> void applyLevel() {
@@ -214,6 +230,13 @@ constexpr Item items[] = {
         .needs(needs<fitness::relationshipNeeds>),
     Section("Person"),
     Choice("Person", person, personNames).icon(icons::person).about("For the rows below.").onChange(look),
+    Section("Criminal profile"),
+    Info("Now", writeProfile).needs(needs<fitness::relationshipNeeds>),
+    Choice("Criminal profile", profile, profileNames)
+        .withoutPosition()
+        .about("Press Cross to use it. It is part of your save, and crimes still change it. Also undoes Irredeemable.")
+        .onConfirm(applyProfile)
+        .needs(needs<fitness::relationshipNeeds>),
     Section("Fitness app"),
     Choice("Strength level", levels[0], levelNames)
         .withoutPosition()
