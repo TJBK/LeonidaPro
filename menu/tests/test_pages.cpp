@@ -274,7 +274,23 @@ TEST(placesAreNamedByWhereTheyAre) {
             CHECK(names.size() + 3 > static_cast<size_t>(group.entries.size()));
         }
     }
-    CHECK(withoutHeight < 2700);
+    CHECK(withoutHeight < 2670);
+}
+
+/* Without a height the menu looks for the floor from above, and an ATM in a shop is below a roof. */
+TEST(everyAtmHasAHeight) {
+    int32_t seen = 0;
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            for (const CatalogEntry &entry : group.entries) {
+                if (std::string(entry.name).find("ATM: ") == 0) {
+                    CHECK(spotOf(entry).z > -10.0F);
+                    seen++;
+                }
+            }
+        }
+    }
+    CHECK(seen > 200);
 }
 
 TEST(everyPlaceListOpensAndTeleports) {
