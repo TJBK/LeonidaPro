@@ -8,9 +8,10 @@ void SharedBlock::log(const char *message) {
     if (magic != expectedMagic) {
         return;
     }
-    const uint32_t line = logTail;
+    /* Several threads write, so each takes a line of its own first. The loader looks far too seldom to be in the way.
+     */
+    const uint32_t line = __atomic_fetch_add(&logTail, 1, __ATOMIC_ACQ_REL);
     TextWriter(logLines[line % logLineCount]).append(message);
-    __atomic_store_n(&logTail, line + 1, __ATOMIC_RELEASE);
 }
 
 void SharedBlock::saveSettings(size_t (*write)(TextWriter &out)) {
