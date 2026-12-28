@@ -102,10 +102,17 @@ play, so after that only a loading screen or a missing player ends it.
 
 ## The shared block
 
-`SharedBlock` in `base/core/include/core/shared.hpp`. The core writes log lines into a ring of 8, and the
+`SharedBlock` in `base/core/include/core/shared.hpp`. The core writes log lines into a ring of 32, and the
 settings text between two steps of a counter, so the loader can tell a finished save from one in
 progress. While the game closes, its memory reads as zeros; the loader checks that a save is whole
 before it replaces the file.
+
+## Memory that is gone
+
+`memory.cpp` asks the system whether an address can be read or written before it touches it, so an old pointer gives 0
+instead of a crash. It asks once per page and frame. When the menu starts, it tries three addresses of which it knows
+the answer, and measures the time. When something is not as expected, only the range of an address counts, as before.
+The game's own pool, from `0x80000000000` to `0x90000000000`, is never asked about: the system says that it is not there.
 
 ## Music
 
@@ -150,6 +157,8 @@ the menu is sent, and the one before stays as `loader.prev.log`.
 | `the game did not open the shared memory` | the game was not allowed to open or map it, or its frame hook did not run |
 | `the code is hidden, its size MISMATCH` | the game has another version than its files say |
 | `routines 3/4` | the game is still starting, or an address is wrong for this version; the next lines say which |
+| `memory: check on, rights 3 3 0` | old pointers are refused; after `OFF`, only their range is checked |
+| `memory: refused to read …` | something in the menu used an old pointer, and nothing broke |
 | `kstuff does not answer` | this copy of the game needs it; load it first |
 | `does not let its code at … be changed` | only the option that needs this hook does not work |
 | `another loader is already running` | it was sent twice; the first one goes on |

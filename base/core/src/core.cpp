@@ -4,6 +4,7 @@
 #include "core/host.hpp"
 #include "core/images.hpp"
 #include "core/keyboard.hpp"
+#include "core/memory_check.hpp"
 #include "core/music.hpp"
 #include "core/nav.hpp"
 #include "core/notice.hpp"
@@ -117,6 +118,7 @@ void saveSettings() {
 
 /* Not part of startCore, which may run on the render thread. */
 void initFeatures() {
+    startMemoryCheck();
     for (const Feature *feature : menuDefinition.features) {
         if (feature->init) {
             feature->init();
@@ -415,6 +417,7 @@ void startCore(const Host *host) {
     lastFrameCount = -1;
     frames = 0;
     tickGate.reset();
+    resetMemoryCheck();
     pad.held.store(0);
     pad.pressed.store(0);
     pad.sticks.store({});
@@ -479,6 +482,7 @@ void ol_core_tick() {
      * re-entry, and any concurrent tick, into a no-op. */
     const Gate::Pass pass = tickGate.enter();
     if (pass && hasFrameAdvanced()) {
+        forgetPages();
         runFrame();
     }
 }

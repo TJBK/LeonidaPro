@@ -15,7 +15,7 @@ namespace ol {
  */
 struct SharedBlock {
     static constexpr uint32_t expectedMagic = 0x4F4C5348; /* "OLSH" */
-    static constexpr int32_t logLineCount = 8;
+    static constexpr int32_t logLineCount = 32;
     static constexpr int32_t logLineSize = 256;
     static constexpr int32_t settingsCapacity = 0x28000;
 
