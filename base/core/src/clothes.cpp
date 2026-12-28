@@ -3,6 +3,7 @@
 
 #include "core/item_catalog.hpp"
 #include "core/item_text.hpp"
+#include "core/person_look.hpp"
 #include "core/spawn.hpp"
 #include "ol/game.hpp"
 #include "ol/game_text.hpp"
@@ -277,14 +278,7 @@ TattooArea tattooAreaOf(const CatalogItem &item, ClothesSlot slot) {
 
 /* --- What a person wears --------------------------------------------------------------------------- */
 
-struct Look {
-    uint8_t unknown[0x160];
-    uint32_t count;
-    uint32_t unknown2;
-    uintptr_t groups[64]; /* of three pieces each */
-};
-
-static_assert(offsetof(Look, groups) == 0x168, "what people wear must match the game");
+using detail::Look;
 
 struct WornPiece {
     uintptr_t info;
@@ -302,9 +296,7 @@ struct StyledPiece {
 /* Calls `visit` for each piece until it returns true. */
 template <typename Visit> void visitWorn(const Entity &wearer, Visit visit) {
     constexpr uint32_t inGroup = 3;
-    auto *const lookOf = addresses::personLook.function<uintptr_t(uint32_t)>();
-    const uintptr_t object = wearer.object();
-    const uintptr_t look = object && lookOf ? lookOf(memory::read<uint32_t>(object + values::entityId.get())) : 0;
+    const uintptr_t look = detail::lookOf(wearer);
     const uint32_t count = look ? memory::read<uint32_t>(look + offsetof(Look, count)) : 0;
     for (uint32_t i = 0; i < count && i < mostClothesOnPerson; i++) {
         const uintptr_t group =
@@ -398,7 +390,7 @@ class Tailor {
         }
         const bool isLoaded = outfit_.isLoaded();
         if (isLoaded && wearer_) {
-            wearer_.wear(outfit_);
+            wearer_.wearEdited(outfit_);
         }
         if (isLoaded || pacedFrames() - started_ > waitFrames) {
             free();
@@ -515,10 +507,12 @@ class Tailor {
         for (const ClothesPiece &piece : putOn) {
             removeRivalsOf(piece.slot);
         }
+        bool isAnyAdded = putOn.size() == 0;
         for (const ClothesPiece &piece : putOn) {
-            if (!add(piece)) {
-                return false;
-            }
+            isAnyAdded |= add(piece);
+        }
+        if (!isAnyAdded) {
+            return false;
         }
         /* Who is dressed stays dressed. Everybody else can put an outfit together piece by piece. */
         const MadeFor madeFor = wearer_.clothes().madeFor();

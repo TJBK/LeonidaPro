@@ -53,6 +53,9 @@ class Person : public Entity {
     /* Puts loaded clothes on them. They get another model when the clothes are for that one. */
     void wear(const Outfit &outfit) const;
 
+    /* The same for clothes that were made from what they wear now, which stays loaded for the next change. */
+    void wearEdited(const Outfit &outfit) const;
+
     /* The vehicle they are in, or an empty one. */
     [[nodiscard]] Vehicle vehicle() const;
 

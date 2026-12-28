@@ -199,8 +199,8 @@ class Clothes {
 
     /* Takes off what is in some slots and puts on some pieces, which also replace what is in their slots. The pieces of
      * one change stay together, such as a shirt and a jacket. Whoever is dressed gets some clothes instead of being
-     * left without. This takes some frames. Returns false when the last change is still on its way, or when the game
-     * refuses this one. */
+     * left without. This takes some frames. Leaves out what the game refuses. Returns false when nothing is left, or
+     * when the last change is still on its way. */
     bool change(List<const ClothesPiece> putOn, List<const ClothesSlot> takeOff) const;
 
     bool putOn(const ClothesPiece &piece) const { return change({&piece, 1}, {}); }

@@ -18,10 +18,15 @@ struct Outfit {
 
     explicit operator bool() const { return id != 0; }
 
+    /* Once more for each release(). Outfit::startLoading() did it already. */
+    void load() const;
+
     [[nodiscard]] bool isLoaded() const;
 
     /* Call when it is worn, or not needed any more. */
     void release() const;
+
+    friend bool operator==(const Outfit &a, const Outfit &b) = default;
 };
 
 inline constexpr auto outfitNeeds = listOf<addresses::outfitFind, addresses::outfitLoad, addresses::outfitRelease,

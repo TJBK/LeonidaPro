@@ -64,3 +64,7 @@ void wearNormalOutfit() {
 ```
 
 The clothes only fit the model they were made for. When it is another one, `wear` changes the person's model too.
+
+Some pieces only exist while the outfit they came with is loaded. When you make an outfit from what somebody wears, put
+it on with `wearEdited`: it keeps the first one loaded, so the next change still finds all pieces. `Clothes` does this
+already.

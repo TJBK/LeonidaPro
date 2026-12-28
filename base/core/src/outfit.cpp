@@ -19,18 +19,26 @@ bool Outfit::exists(uint64_t model, uint32_t variant) {
 }
 
 Outfit Outfit::startLoading(uint64_t model, uint32_t variant) {
-    alignas(16) static uint8_t result[0x40];
     auto *const find = addresses::outfitFind.function<FindOutfit>();
-    auto *const load = addresses::outfitLoad.function<void(const GameOutfit *, int32_t, void *, UnusedOptions)>();
-    if (!find || !load) {
+    if (!find || addresses::outfitLoad.get() == 0) {
         return {};
     }
     const GameOutfit found = find(model, variant);
     if (found.id == 0) {
         return {};
     }
-    load(&found, 0, result, {});
-    return {.id = found.id, .variant = found.variant};
+    const Outfit outfit = {.id = found.id, .variant = found.variant};
+    outfit.load();
+    return outfit;
+}
+
+void Outfit::load() const {
+    alignas(16) static uint8_t result[0x40];
+    using Load = void(const GameOutfit *, int32_t, void *, UnusedOptions);
+    if (auto *const load = addresses::outfitLoad.function<Load>()) {
+        const GameOutfit outfit = {.id = id, .variant = variant};
+        load(&outfit, 0, result, {});
+    }
 }
 
 bool Outfit::isLoaded() const {

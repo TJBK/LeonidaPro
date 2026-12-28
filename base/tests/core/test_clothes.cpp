@@ -230,3 +230,50 @@ TEST(saysWhenTheGameRefusesClothes) {
     test::frames(2);
     CHECK(town.wardrobe.worn() == Ids({Cap, Tee, Chinos, Nose}));
 }
+
+TEST(leavesOutWhatTheGameRefuses) {
+    test::start();
+    const Town town;
+    const ClothesPiece outfit[] = {
+        {.id = 12345, .slot = ClothesSlot::Shirts},
+        {.id = Beret, .slot = ClothesSlot::Hats},
+    };
+    CHECK(clothes().change(outfit, {}));
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({Beret, Tee, Chinos, Nose}));
+}
+
+TEST(knowsThePiecesOfTheFirstOutfitAfterEveryChange) {
+    test::start();
+    Town town;
+    town.wardrobe.wearOutfit({Cap, Tee, Chinos, Nose}, {Cap, Nose});
+    CHECK(clothes().strip());
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({Nose}));
+
+    const ClothesPiece own[] = {
+        {.id = Cap, .slot = ClothesSlot::Hats},
+        {.id = Tee, .slot = ClothesSlot::TShirts},
+        {.id = Chinos, .slot = ClothesSlot::Trousers},
+    };
+    CHECK(clothes().change(own, {}));
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({Cap, Tee, Chinos, Nose}));
+    CHECK_EQUAL(town.wardrobe.loads, 1);
+
+    /* Another outfit of the game does not need the first one. */
+    Player::current().wear({.id = 1, .variant = 2});
+    CHECK_EQUAL(town.wardrobe.loads, 0);
+}
+
+TEST(keepsNoOutfitForSomebodyWhoIsGone) {
+    test::start();
+    Town town;
+    town.wardrobe.wearOutfit({Cap, Tee, Chinos, Nose}, {});
+    CHECK(clothes().takeOff(ClothesSlot::Hats));
+    test::frame();
+    CHECK_EQUAL(town.wardrobe.loads, 1);
+    test::put(addresses::entityObject, +[](const Handle * /*entity*/) { return uintptr_t{0}; });
+    test::frame();
+    CHECK_EQUAL(town.wardrobe.loads, 0);
+}
