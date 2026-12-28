@@ -1473,8 +1473,9 @@ constexpr Item markItems[] = {
     Info("No Flusher Tags", writeKind<3>),
     Info("Billboards and Murals", writeKind<4>),
     Info("Luxury Watches", writeKind<5>),
-    Info("Styling magazines", writeKind<6>),
-    Info("Tattoo magazines", writeKind<7>),
+    Info("Hats, glasses and masks", writeKind<6>),
+    Info("Styling magazines", writeKind<7>),
+    Info("Tattoo magazines", writeKind<8>),
     Section("What the marks mean"),
     Info("Check mark", [](TextWriter &out) { out.append("Found"); })
         .icon(icons::check)

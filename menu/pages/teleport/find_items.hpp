@@ -15,6 +15,18 @@ struct FindItem {
 /* Sorted by record. */
 extern const ol::List<const FindItem> findItems;
 
+/* Watches, hats, glasses and masks. Whoever picks one up has it in the wardrobe. */
+struct FindGarment {
+    uint32_t record;
+    uint32_t item;
+    uint32_t slot; /* in the wardrobe */
+    ol::Wearer wearer;
+};
+
+/* Sorted by record. */
+extern const ol::List<const FindGarment> findGarments;
+extern const ol::List<const uint32_t> hoopRecords;
+
 enum class ItemGift : uint8_t {
     None,    /* the find is no item, or they carry this one already */
     Given,   /* the game takes it. It arrives some frames later */

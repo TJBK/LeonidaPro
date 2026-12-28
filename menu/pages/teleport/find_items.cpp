@@ -942,8 +942,77 @@ constexpr FindItem list[] = {
     {.record = 0xff938ecf, .item = 0x515304c0, .kind = SaleKind::Card},
     {.record = 0xfff7d795, .item = 0xe7257da8, .kind = SaleKind::Card},
 };
+
+constexpr FindGarment garments[] = {
+    {.record = 0x02a4a9ab, .item = 0x617aea39, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0x03f119c2, .item = 0x3c90732c, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0x0b005831, .item = 0x3cc001cb, .slot = 0xa037e99f, .wearer = ol::Wearer::Jason},
+    {.record = 0x0cceccb8, .item = 0x1dbc24ac, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0x0eab5dc3, .item = 0x8c5f3bb3, .slot = 0x31ef8d0c, .wearer = ol::Wearer::Lucia},
+    {.record = 0x103f325e, .item = 0x2dabd563, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0x13495f7d, .item = 0x1ccf08bd, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0x163f266d, .item = 0xed843525, .slot = 0xa037e99f, .wearer = ol::Wearer::Jason},
+    {.record = 0x19a8ef4d, .item = 0x70e89f9d, .slot = 0x671df70d, .wearer = ol::Wearer::Jason},
+    {.record = 0x19b975a3, .item = 0x126abf6c, .slot = 0xa037e99f, .wearer = ol::Wearer::Lucia},
+    {.record = 0x1d3b4c56, .item = 0x6f88a32d, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0x20600b35, .item = 0x4a5c93b6, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0x2cfdebdb, .item = 0xc1bec798, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0x327c5ee3, .item = 0x6e2a9db7, .slot = 0xa037e99f, .wearer = ol::Wearer::Lucia},
+    {.record = 0x3292af9a, .item = 0xa7c2bd02, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0x39df059d, .item = 0x2d4cf867, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0x3d123c64, .item = 0xaee56e48, .slot = 0xa037e99f, .wearer = ol::Wearer::Jason},
+    {.record = 0x42fbd06c, .item = 0xddaa75d6, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0x449c4b78, .item = 0x8a5fff5a, .slot = 0xa037e99f, .wearer = ol::Wearer::Lucia},
+    {.record = 0x44bcd3c2, .item = 0xd05adc09, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0x4798a110, .item = 0x1faa9401, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0x51abdf52, .item = 0x7c847a2b, .slot = 0x671df70d, .wearer = ol::Wearer::Jason},
+    {.record = 0x52ca67d4, .item = 0xa1d686e0, .slot = 0xa037e99f, .wearer = ol::Wearer::Jason},
+    {.record = 0x552974c7, .item = 0x484bb7db, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0x567a773d, .item = 0x98d147cd, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0x5866552d, .item = 0xde00e343, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0x59736bd0, .item = 0xd683c528, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0x5d61cca2, .item = 0xb0319c82, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0x6b28682f, .item = 0x4314ca46, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0x751a8e9d, .item = 0x9287928c, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0x7937bce7, .item = 0x7b0f8c4a, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0xaa05517f, .item = 0x830d28e0, .slot = 0xa037e99f, .wearer = ol::Wearer::Lucia},
+    {.record = 0xb24d97bb, .item = 0x147077f4, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0xb251a511, .item = 0x58cce181, .slot = 0x31ef8d0c, .wearer = ol::Wearer::Jason},
+    {.record = 0xc01a3354, .item = 0xd9bfe381, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0xd5795e0e, .item = 0x7df8abe8, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0xd5b05e80, .item = 0x0f864f0d, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0xe3ac8044, .item = 0x4fe62ba4, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0xe3cafab1, .item = 0xa01e4c13, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0xe3e1fae3, .item = 0xfe46ac8e, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0xe82f9aa9, .item = 0x89072839, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0xe8f60507, .item = 0x96bcbc6a, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0xeb6492c5, .item = 0xcc907699, .slot = 0x671df70d, .wearer = ol::Wearer::Lucia},
+    {.record = 0xf4d8229b, .item = 0x2c012721, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+    {.record = 0xf4dc7b95, .item = 0xe04d3aa7, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0xf563683a, .item = 0x86ccfc2a, .slot = 0xa037e99f, .wearer = ol::Wearer::Jason},
+    {.record = 0xf760a1dc, .item = 0xc4b12183, .slot = 0x01add2ee, .wearer = ol::Wearer::Jason},
+    {.record = 0xf7d839fa, .item = 0x5bee36d9, .slot = 0x01add2ee, .wearer = ol::Wearer::Lucia},
+};
+
+constexpr uint32_t hoops[] = {
+    0x00baae4e, 0x00ebadf4, 0x01a8a9ca, 0x01eaafee, 0x051f389b, 0x05ad382b, 0x05ebb48c, 0x0ca0c0d6,
+    0x0d604791, 0x0f36c966, 0x110445e1, 0x126f51b7, 0x13824d7d, 0x16dfdc1c, 0x1b20e312, 0x1c5364c3,
+    0x1e65e344, 0x2191f180, 0x22986909, 0x22f2ed7a, 0x2a09fdf0, 0x2f308cd1, 0x360f93b7, 0x371016f0,
+    0x37211822, 0x3986a17d, 0x3e112002, 0x448ab3fd, 0x45ef35be, 0x49703cac, 0x4ba1bedb, 0x4bb47669,
+    0x4c5d472a, 0x500a4afc, 0x50154e8a, 0x51a14c12, 0x535cd2d9, 0x540b4bea, 0x567dd363, 0x59db6216,
+    0x59f45b80, 0x5a4b139e, 0x5ab7df3b, 0x61bcee61, 0x635cef89, 0x6692f945, 0x6865f877, 0x688c7780,
+    0x68f57bb6, 0x6a4db3a3, 0x6ab88058, 0x6e848370, 0x6e8d00ed, 0x74f49858, 0x76f796ba, 0x7d7625d3,
+    0x7f992599, 0x8054a47c, 0x880fef27, 0x94cd88a2, 0x9517d70e, 0x9b39e03e, 0x9ca75d21, 0xa292a42c,
+    0xa8d3780d, 0xa943fb56, 0xab878209, 0xaeee0456, 0xb36945d9, 0xb7769b07, 0xb7c39965, 0xbc771cc8,
+    0xbdf526e4, 0xbea9a609, 0xc129e15a, 0xc60f38f8, 0xceffcad9, 0xd21a5052, 0xd32f5278, 0xd5655260,
+    0xd8e3da7d, 0xdccde7f9, 0xde631bcc, 0xe3286cb6, 0xe434f483, 0xea0d7cd0, 0xea81fffd, 0xebb63672,
+    0xebbb7f0c, 0xebf2fbbf, 0xee388402, 0xef950b47, 0xefad0c33, 0xf0878aec, 0xf3a71003, 0xf77212bd,
+    0xf8419d54, 0xfe41a660, 0xfe482425, 0xff33294b,
+};
 // clang-format on
 
 } // namespace
 
 const ol::List<const FindItem> findItems = list;
+const ol::List<const FindGarment> findGarments = garments;
+const ol::List<const uint32_t> hoopRecords = hoops;

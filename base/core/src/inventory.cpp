@@ -206,6 +206,34 @@ OwnedItem stuckBag(const OwnedItem &root) {
     return found;
 }
 
+constexpr uint32_t wardrobeItem = 0x350bcc77; /* in a character, with a few hundred pieces */
+constexpr auto jasonSlot = static_cast<WeaponSlot>(0xd07c7f8d); /* in the root */
+constexpr auto luciaSlot = static_cast<WeaponSlot>(0xdea71bfa);
+
+/* Without info when it is not known. */
+OwnedItem wardrobeOf(const InventoryData *all, Wearer whose) {
+    const WeaponSlot wanted = whose == Wearer::Lucia ? luciaSlot : jasonSlot;
+    const OwnedItem root = rootOf(all);
+    OwnedItem character = {};
+    OwnedItem found = {};
+    visitItems(root.children, root.childCount, mostItems, [&](const OwnedItem &item) {
+        const bool isWanted = item.slot == wanted && itemOf(item) == characterItem;
+        character = isWanted ? item : character;
+        return isWanted;
+    });
+    visitItems(character.children, character.childCount, mostItems, [&](const OwnedItem &item) {
+        const bool isWanted = itemOf(item) == wardrobeItem;
+        found = isWanted ? item : found;
+        return isWanted;
+    });
+    return found;
+}
+
+bool contains(const OwnedItem &wardrobe, ItemId piece) {
+    return visitItems(wardrobe.children, wardrobe.childCount, mostItems,
+                      [&](const OwnedItem &item) { return itemOf(item) == static_cast<uint32_t>(piece); });
+}
+
 struct BagSearch {
     StashBags found;
     int32_t left = 4000; /* items to look at */
@@ -272,6 +300,20 @@ bool Inventory::giveStashBag() const {
     }
     InventoryChange change(owner_);
     change.add(static_cast<uint32_t>(ItemId::StashBag), holder, backSlot);
+    return change.commit();
+}
+
+bool Inventory::isInWardrobe(Wearer whose, ItemId piece) const {
+    return contains(wardrobeOf(data(), whose), piece);
+}
+
+bool Inventory::addToWardrobe(Wearer whose, ItemId piece, uint32_t slot) const {
+    const OwnedItem wardrobe = wardrobeOf(data(), whose);
+    if (wardrobe.info == 0 || contains(wardrobe, piece)) {
+        return false;
+    }
+    InventoryChange change(owner_);
+    change.add(static_cast<uint32_t>(piece), wardrobe, static_cast<WeaponSlot>(slot));
     return change.commit();
 }
 

@@ -27,6 +27,9 @@ struct StashBags {
     bool isStuck = false; /* whether one is in the wrong place that version 1.28 used */
 };
 
+/* Whose wardrobe. */
+enum class Wearer : uint8_t { Jason, Lucia };
+
 /* What the game keeps about it. */
 struct InventoryData;
 
@@ -67,6 +70,13 @@ class Inventory {
 
     [[nodiscard]] StashBags stashBags() const;
 
+    /* Whether a piece of clothing is in the wardrobe of Jason or Lucia, whoever of them this is. */
+    [[nodiscard]] bool isInWardrobe(Wearer whose, ItemId piece) const;
+
+    /* Puts one there, where it arrives some frames later. `slot` is the place for its kind. Returns false when it is there
+     * already, or the game refuses. */
+    [[nodiscard]] bool addToWardrobe(Wearer whose, ItemId piece, uint32_t slot) const;
+
     /* From the second place to the first. It is there some frames later, with a new id. */
     [[nodiscard]] bool moveBagFirst() const;
 
@@ -83,6 +93,7 @@ class Inventory {
         listOf<natives::pedHasWeapon, natives::pedCurrentWeapon, natives::pedEquipWeapon, addresses::inventoryAdd,
                addresses::inventoryOf, addresses::inventoryLock, addresses::lockEnter, addresses::lockLeave,
                addresses::noRequest, addresses::entityObject>;
+    static constexpr auto wardrobeNeeds = Gun::partNeeds;
     static constexpr auto itemNeeds = listOf<addresses::inventoryGive, addresses::inventoryAmount,
                                              addresses::inventoryOf, addresses::noRequest, addresses::entityObject>;
 

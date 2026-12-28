@@ -1122,93 +1122,101 @@ constexpr uint16_t places5[] = {
     7303, 7304, 7305, 9438, 9439, 9440,
 };
 constexpr uint32_t records6[] = {
+    0x0b005831, 0x0eab5dc3, 0x163f266d, 0x19a8ef4d, 0x19b975a3, 0x327c5ee3, 0x3d123c64, 0x449c4b78, 0x51abdf52, 0x52ca67d4, 0xaa05517f, 0xb251a511,
+    0xeb6492c5, 0xf563683a,
+};
+constexpr uint16_t places6[] = {
+    5427, 5428, 7929, 7930, 7931, 7932, 7933, 7934, 7935, 7936, 7937, 7938,
+    7942,
+};
+constexpr uint32_t records7[] = {
     0x009a853a, 0x01e9f88e, 0x0b71fac8, 0x11378613, 0x1227a854, 0x1b29ab11, 0x2f5562af, 0x308755cc, 0x40f2f6a3, 0x4e590c48, 0x4f74a2ed, 0x5e1fabd5,
     0x75e0e07e, 0x79ac573f, 0x7ca5fd4f, 0x9785a3c7, 0xa133c66a, 0xa7da339a, 0xadbf8b5b, 0xb0e1c5a9, 0xb3c1eb86, 0xd4281d0b, 0xdd231e2b, 0xddc7ab2b,
     0xde373129, 0xe219f40f, 0xf288d4ad, 0xf9a7d734,
 };
-constexpr uint16_t places6[] = {
+constexpr uint16_t places7[] = {
     4817, 4818, 4819, 4820, 4821, 4822, 4823, 4824, 4825, 4826, 4827, 4828,
     4829, 4830, 4831, 4832, 4833, 7381, 7387, 7389, 7390, 7393, 7396, 7398,
     7399,
 };
-constexpr uint32_t records7[] = {
+constexpr uint32_t records8[] = {
     0x05fc04c0, 0x143ba13f, 0x1666a6bd, 0x25a44538, 0x32b6de35, 0x33fbe1e7, 0x410b7ade, 0x5d7eb3c4, 0x7810e8e8, 0x7b5b708d, 0x8a720ed6, 0x981caa2b,
     0xcf8a97de, 0xdd543371, 0xe1d23d95, 0xee0755ff, 0xfbb8f162,
 };
-constexpr uint16_t places7[] = {
+constexpr uint16_t places8[] = {
     4834, 4835, 4836, 4837, 4838, 4839, 4840, 4841, 7375, 7376, 7379, 7384,
 };
-constexpr uint32_t records8[] = {
+constexpr uint32_t records9[] = {
     0x0804243d, 0x3ab370df, 0x3b3d099a, 0x4b43aca1, 0x513dab83, 0x5403237e, 0x58df29ce, 0x83160f33, 0x981cacbc, 0xa62a47cb, 0xa8b04f3f, 0xb44b60a5,
     0xc4af9189, 0xded946bc, 0xfe0b043f,
 };
-constexpr uint16_t places8[] = {
+constexpr uint16_t places9[] = {
     2448, 2449, 2450, 2451, 2452, 2453, 2454, 2455, 2456, 2457, 2458, 2459,
     2460, 2461, 2462, 6035,
 };
-constexpr uint32_t records9[] = {
+constexpr uint32_t records10[] = {
     0x13cb309f, 0x2a6bd15c, 0x48aa2474, 0x656fc2e7, 0x92ed23b9, 0xa2793d01, 0xb08d5921, 0xb96088dd, 0xbccd72c1, 0xc9e48f43, 0xd928b02f, 0xedf5d511,
     0xfe7b7ad4,
 };
-constexpr uint16_t places9[] = {
+constexpr uint16_t places10[] = {
     1916, 2463, 2464, 2465, 2466, 2467, 2468, 2469, 2470, 2471, 2472, 2473,
     2474, 2475, 9393, 9394, 9395,
 };
-constexpr uint32_t records10[] = {
+constexpr uint32_t records11[] = {
     0x00e3faed, 0x2331ce8c, 0x3188dd62, 0x73cc7dae, 0x803f939e, 0x9d43b602, 0xa8f9ce7e, 0xad5ee3c4, 0xb450e52c, 0xb47a70db, 0xd5d541c6, 0xf1966c36,
     0xf8136ba0,
 };
-constexpr uint16_t places10[] = {
+constexpr uint16_t places11[] = {
     2487, 2488, 2489, 2490, 2491, 2492, 2493, 2494, 2495, 2496, 2497, 2498,
     2499,
 };
-constexpr uint32_t records11[] = {
+constexpr uint32_t records12[] = {
     0x00a61461, 0x1c6ab0de, 0x1eead3f0, 0x42399e2d, 0x5ac72fe6, 0x5ee33a4a, 0x6343430a, 0x7f9ff867, 0x86e10a45, 0xa4fd5d19, 0xaaa1de4a,
 };
-constexpr uint16_t places11[] = {
+constexpr uint16_t places12[] = {
     1954, 2476, 2477, 2478, 2479, 2480, 2481, 2482, 2483, 2484, 2485, 2486,
     6036,
 };
-constexpr uint32_t records12[] = {
+constexpr uint32_t records13[] = {
     0x25d64605, 0x3f1b873f, 0x40da97cf, 0x53bf9f87, 0x5a793d1e, 0x62f65a14, 0x6b2b50ae, 0x853d0705, 0xcb6a14b2, 0xfde58ff0,
 };
-constexpr uint16_t places12[] = {
+constexpr uint16_t places13[] = {
     1953, 2397, 2398, 2399, 2400, 2401, 2402, 2403, 2404, 2405, 2406,
 };
-constexpr uint32_t records13[] = {
+constexpr uint32_t records14[] = {
     0x0c7d9474, 0x1004b31e, 0x31dd5f33, 0x3561f2ec, 0x45280260, 0x732bdf7f, 0xb7fb6da1, 0xd2c2a0ff, 0xd8714a9e,
 };
-constexpr uint16_t places13[] = {
+constexpr uint16_t places14[] = {
     2500, 2501, 2502, 2503, 2504, 2505, 2506, 2507, 2508, 6046, 6047,
 };
-constexpr uint32_t records14[] = {
+constexpr uint32_t records15[] = {
     0x1742a7ae, 0x2910cb4a, 0x2eb05569, 0x3b3bf0c8, 0x6c4760ba, 0x961ac05c, 0xa22a4c3b, 0xa5c0c92c, 0xc2ddfdc2,
 };
-constexpr uint16_t places14[] = {
+constexpr uint16_t places15[] = {
     2424, 2425, 2426, 2427, 2428, 2429, 2430, 2431, 2432,
 };
-constexpr uint32_t records15[] = {
+constexpr uint32_t records16[] = {
     0x10253665, 0x17f3440b, 0x21cfbdf8, 0x33e67ae1, 0x4e9e1664, 0x7b43f0df, 0xb2057729, 0xb3526483, 0xf62d8090,
 };
-constexpr uint16_t places15[] = {
+constexpr uint16_t places16[] = {
     1956, 2415, 2416, 2417, 2418, 2419, 2420, 2421, 2422, 2423, 6037, 6043,
 };
-constexpr uint32_t records16[] = {
+constexpr uint32_t records17[] = {
     0x02681aeb, 0x0f801959, 0x11849c32, 0x25d2deba, 0x2a396897, 0x489b8b8f, 0x673f49f6, 0xd67e3526,
 };
-constexpr uint16_t places16[] = {
+constexpr uint16_t places17[] = {
     1955, 2407, 2408, 2409, 2410, 2411, 2412, 2413, 2414, 6044,
 };
-constexpr uint32_t records17[] = {
+constexpr uint32_t records18[] = {
     0x11d42bd1, 0x590e4836, 0x7548feb9, 0x84228624, 0xa414c280, 0xadaf57e1, 0xb096fae6, 0xc71ba453,
 };
-constexpr uint16_t places17[] = {
+constexpr uint16_t places18[] = {
     2440, 2441, 2442, 2443, 2444, 2445, 2446, 2447, 6038, 7372,
 };
-constexpr uint32_t records18[] = {
+constexpr uint32_t records19[] = {
     0x2580d40a, 0x44831d2e, 0x61613bea, 0x9f373af9, 0xcd0fa329, 0xd5743e02, 0xefe5dda9,
 };
-constexpr uint16_t places18[] = {
+constexpr uint16_t places19[] = {
     2433, 2434, 2435, 2436, 2437, 2438, 2439, 6045, 9392,
 };
 constexpr FindKind kinds[] = {
@@ -1218,19 +1226,20 @@ constexpr FindKind kinds[] = {
     {.name = "No Flusher Tags", .isWholeList = true, .records = records3, .entries = places3},
     {.name = "Billboards and Murals", .isWholeList = true, .records = records4, .entries = places4},
     {.name = "Luxury Watches", .isWholeList = true, .records = records5, .entries = places5},
-    {.name = "Styling magazines", .isWholeList = false, .records = records6, .entries = places6},
-    {.name = "Tattoo magazines", .isWholeList = false, .records = records7, .entries = places7},
-    {.name = "Container", .isWholeList = false, .records = records8, .entries = places8},
-    {.name = "Traffic Cone", .isWholeList = false, .records = records9, .entries = places9},
-    {.name = "Pallet", .isWholeList = false, .records = records10, .entries = places10},
-    {.name = "Bucket", .isWholeList = false, .records = records11, .entries = places11},
-    {.name = "Mattress", .isWholeList = false, .records = records12, .entries = places12},
-    {.name = "Chair", .isWholeList = false, .records = records13, .entries = places13},
-    {.name = "Fridge", .isWholeList = false, .records = records14, .entries = places14},
-    {.name = "Wheel", .isWholeList = false, .records = records15, .entries = places15},
-    {.name = "Tire", .isWholeList = false, .records = records16, .entries = places16},
-    {.name = "TV", .isWholeList = false, .records = records17, .entries = places17},
-    {.name = "Armchair", .isWholeList = false, .records = records18, .entries = places18},
+    {.name = "Clothing Finds", .isWholeList = true, .records = records6, .entries = places6},
+    {.name = "Styling magazines", .isWholeList = false, .records = records7, .entries = places7},
+    {.name = "Tattoo magazines", .isWholeList = false, .records = records8, .entries = places8},
+    {.name = "Container", .isWholeList = false, .records = records9, .entries = places9},
+    {.name = "Traffic Cone", .isWholeList = false, .records = records10, .entries = places10},
+    {.name = "Pallet", .isWholeList = false, .records = records11, .entries = places11},
+    {.name = "Bucket", .isWholeList = false, .records = records12, .entries = places12},
+    {.name = "Mattress", .isWholeList = false, .records = records13, .entries = places13},
+    {.name = "Chair", .isWholeList = false, .records = records14, .entries = places14},
+    {.name = "Fridge", .isWholeList = false, .records = records15, .entries = places15},
+    {.name = "Wheel", .isWholeList = false, .records = records16, .entries = places16},
+    {.name = "Tire", .isWholeList = false, .records = records17, .entries = places17},
+    {.name = "TV", .isWholeList = false, .records = records18, .entries = places18},
+    {.name = "Armchair", .isWholeList = false, .records = records19, .entries = places19},
 };
 // clang-format on
 

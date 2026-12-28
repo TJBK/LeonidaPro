@@ -215,7 +215,7 @@ TEST(placesAreInTheWorld) {
             }
         }
     }
-    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886);
+    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886 - 1); /* one was there twice */
     CHECK_EQUAL(static_cast<int32_t>(places.size()), total);
 }
 

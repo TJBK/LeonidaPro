@@ -2,6 +2,7 @@
 
 #include "common/second_press.hpp"
 #include "teleport/find_items.hpp"
+#include "teleport/find_rewards.hpp"
 #include "teleport/finds.hpp"
 #include "teleport/place_list.hpp"
 
@@ -28,13 +29,29 @@ const FindKind *kindOf(const CatalogGroup &group) {
     return nullptr;
 }
 
+bool contains(List<const uint32_t> records, uint32_t wanted) {
+    // NOLINTNEXTLINE(readability-use-anyofallof): there is no standard library here
+    for (const uint32_t record : records) {
+        if (record == wanted) {
+            return true;
+        }
+    }
+    return false;
+}
+
 FindCount countIn(const CatalogGroup &group) {
     if (const FindKind *kind = kindOf(group)) {
         return countFinds(kind->records);
     }
+    /* Two pins can be of the same thing, which counts once. */
+    constexpr int32_t mostRecords = 1024;
+    static uint32_t records[mostRecords];
+    int32_t used = 0;
     FindCount count;
     for (const CatalogEntry &entry : group.entries) {
-        if (hasFind(entry)) {
+        const uint32_t record = recordOf(entry);
+        if (record != 0 && used < mostRecords && !contains({records, used}, record)) {
+            records[used++] = record;
             count.all++;
             count.found += isFound(entry) ? 1 : 0;
         }
@@ -72,18 +89,21 @@ class Unlocker {
         list_ = first;
         end_ = end;
         most_ = most;
-        entry_ = done_ = skipped_ = given_ = refused_ = 0;
+        entry_ = done_ = skipped_ = given_ = clothes_ = refused_ = 0;
         task_ = Scheduler::every({.seconds = showsEach ? 1.5F : 0.25F}, [] { unlocker.step(); });
         step();
     }
 
     void stop(const char *why) {
-        static char text[192];
+        static char text[256];
         task_.cancel();
         TextWriter out(text);
         out.append(why, " Unlocked: ", done_, ".");
         if (given_ > 0) {
             out.append(" Items to sell: ", given_, ".");
+        }
+        if (clothes_ > 0) {
+            out.append(" For the wardrobe: ", clothes_, ".");
         }
         if (refused_ > 0) {
             out.append(" No room for: ", refused_, ".");
@@ -92,6 +112,9 @@ class Unlocker {
             out.append(" Left out, because the game cannot mark them: ", skipped_, ".");
         }
         showHelp(out.text());
+        char line[288];
+        TextWriter(line).append("unlock: end: ", text);
+        log(line);
     }
 
     static Unlocker &one() { return unlocker; }
@@ -127,8 +150,15 @@ class Unlocker {
         stop("Nothing is left here.");
     }
 
-    /* Who finds one also gets the thing itself, to sell it. */
+    /* Who finds one also gets the thing itself, to sell or wear it. A hoop counts as one that they scored at. */
     void giveItem(uint32_t record) {
+        if (isHoop(record)) {
+            countHoops();
+            return;
+        }
+        const ItemGift garment = giveGarmentOf(record);
+        clothes_ += garment == ItemGift::Given ? 1 : 0;
+        refused_ += garment == ItemGift::Refused ? 1 : 0;
         const ItemGift gift = giveItemOf(record);
         given_ += gift == ItemGift::Given ? 1 : 0;
         refused_ += gift == ItemGift::Refused ? 1 : 0;
@@ -158,6 +188,7 @@ class Unlocker {
     int32_t done_ = 0;
     int32_t skipped_ = 0;
     int32_t given_ = 0;
+    int32_t clothes_ = 0;
     int32_t refused_ = 0;
 };
 
@@ -219,6 +250,14 @@ template <SaleKind kind> void give() {
     giveSaleItems(kind);
 }
 
+void repair() {
+    if (Unlocker::one().isOn()) {
+        showHelp("Wait until the unlocking is done.");
+        return;
+    }
+    repairFinds();
+}
+
 constexpr Setting settings[] = {{"unlock_shows_each", showsEach, true}};
 
 constexpr Item items[] = {
@@ -237,6 +276,9 @@ constexpr Item items[] = {
         .needs(needs<unlockNeeds>),
     Toggle("Show the game's message for each", showsEach).about("Off is six times as fast."),
     Section("Items of what counts as found"),
+    Action("Repair hoops, watches and clothes", repair)
+        .about("For what you unlocked before version 1.37: the game then counts the hoops, and the pieces are in the wardrobe.")
+        .needs(needs<hoopNeeds>),
     Action("Give me Kenton's treasures", give<SaleKind::Treasure>)
         .about("Every one that counts as found and you do not carry, so that you can sell it. Also one that you sold before.")
         .needs(needs<saleNeeds>),
@@ -260,6 +302,7 @@ const Feature unlockFeature = {
             listCount = 0;
             chosenList = 0;
             resetSaleItems();
+            resetFindRepair();
         },
 };
 
