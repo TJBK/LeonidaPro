@@ -24,6 +24,8 @@ constexpr Item items[] = {
     Toggle("Scroll bar", config.theme.showsScrollbar),
     Toggle("Icons on the rows", config.theme.showsIcons),
     Toggle("Pictures beside the menu", config.theme.showsPictures),
+    Toggle("Explanation of the option", config.theme.showsExplanations)
+        .about("This text. Some options have one, and it is shown under the menu."),
     Action("Reset layout", resetLayout),
 };
 
