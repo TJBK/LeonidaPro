@@ -217,7 +217,7 @@ TEST(placesAreInTheWorld) {
             }
         }
     }
-    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886 - 2 + 3 - 30); /* one was there twice, one is only a leftover of the game; a wreck has four spots with coins; repeats at one spot are one pin */
+    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886 - 2 + 3 - 30 + 5); /* one was there twice, one is only a leftover of the game; a wreck has four spots with coins; repeats at one spot are one pin; insides of bunkers and a lift */
     CHECK_EQUAL(static_cast<int32_t>(places.size()), total);
 }
 
