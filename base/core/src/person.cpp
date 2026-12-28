@@ -1,8 +1,10 @@
 #include "ol/person.hpp"
 
 #include "core/outfit_keeper.hpp"
+#include "ol/game.hpp"
 #include "ol/memory.hpp"
 #include "ol/player.hpp"
+#include "ol/script.hpp"
 #include "ol/vehicle.hpp"
 
 namespace ol {
@@ -106,6 +108,11 @@ void Person::stop() const {
 }
 
 void Person::followPlayer() const {
+    const ScriptScope script; /* without one this crashes */
+    if (!script) {
+        showHelp("The game is not ready for that. Try again in a moment.");
+        return;
+    }
     const auto crew = natives::playerCrew.call<Handle>(Player::current());
     if (crew == Handle{}) { /* the number of a crew may be 0, unlike that of a person */
         return;

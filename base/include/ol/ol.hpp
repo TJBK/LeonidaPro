@@ -38,6 +38,7 @@
 #include "ol/random.hpp"
 #include "ol/ray.hpp"
 #include "ol/scheduler.hpp"
+#include "ol/script.hpp"
 #include "ol/settings.hpp"
 #include "ol/shortcuts.hpp"
 #include "ol/text.hpp"

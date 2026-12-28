@@ -38,6 +38,22 @@ another native, as the frame hook does, is therefore fine. The lock does not mak
 use from other threads. Natives that work on "the current script" see whichever script the hook
 interrupted, and entities made that way may be removed when that script ends.
 
+In a game that hides its code, the menu runs right after a script had its turn, so there may be no current script. Then
+some natives crash, and the game forgets a model that was asked for. Take part in the game's main script for those:
+
+```cpp
+void explodeCar() {
+    const ScriptScope script;
+    if (script) {
+        natives::vehicleExplode.call(Player::current().vehicle(), true, 0, 0, 0);
+    }
+}
+```
+
+Keep it short, and only call natives in it. It is off when the game has no script, such as while a save loads. The base
+already does this for models, objects, explosions of vehicles and people who follow the player. The log says once
+whether it works: `script: takes part in number …`.
+
 ## Finding one
 
 The game has no table from native to handler, and no names. What identifies a native is its **uid**: the

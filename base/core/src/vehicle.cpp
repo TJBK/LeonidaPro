@@ -1,7 +1,9 @@
 #include "ol/vehicle.hpp"
 
 #include "core/objects.hpp"
+#include "ol/game.hpp"
 #include "ol/memory.hpp"
+#include "ol/script.hpp"
 
 namespace ol {
 
@@ -64,6 +66,11 @@ void Vehicle::repairEngine() const {
 }
 
 void Vehicle::explode() const {
+    const ScriptScope script; /* without one this crashes */
+    if (!script) {
+        showHelp("The game is not ready for that. Try again in a moment.");
+        return;
+    }
     natives::vehicleExplode.call(handle(), true, 0, 0, 0);
 }
 

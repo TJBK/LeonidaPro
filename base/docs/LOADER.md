@@ -152,4 +152,5 @@ the menu is sent, and the one before stays as `loader.prev.log`.
 | `routines 3/4` | the game is still starting, or an address is wrong for this version; the next lines say which |
 | `kstuff does not answer` | this copy of the game needs it; load it first |
 | `does not let its code at … be changed` | only the option that needs this hook does not work |
+| `script: no way to take part in one was found` | new objects and models may not work |
 | `another loader is already running` | it was sent twice; the first one goes on |
