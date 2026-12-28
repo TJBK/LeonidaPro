@@ -1162,6 +1162,14 @@ TEST(aRoughPlaceIsMarkedOnTheMap) {
     CHECK(!isThere);
     visit("Police Cat");
     CHECK_EQUAL(added, 2);
+
+    /* The game crashes when a mark is made or moved while no script runs. */
+    isThere = false;
+    test::put(addresses::objectNumber, +[](uint32_t *number) { *number = 0; });
+    visit("Bud's Home");
+    visit("Vice City Portal 02. Balsero (iF), Button D");
+    visit("Police Cat");
+    CHECK_EQUAL(added, 2);
 }
 
 /* The bottom of the sea is not where a raft is. */

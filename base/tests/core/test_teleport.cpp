@@ -344,6 +344,46 @@ TEST(standsInFrontOfAThingAndNotInIt) {
     CHECK(placedAt().x < target.x + 0.1F);
 }
 
+/* A lever on the south wall of a house: in the wall, or on its inner side by some centimetres. */
+TEST(standsOutsideForALeverOnTheOuterWall) {
+    for (const float north : {0.0F, -0.4F}) {
+        for (const bool isKnownHouse : {true, false}) {
+            start();
+            isWorldLoaded = true;
+            static float wall;
+            wall = target.y + north;
+            boxCount = 0;
+            boxes[boxCount++] = {.least = {.x = target.x - 6.0F, .y = wall - 0.15F, .z = 59.0F},
+                                 .most = {.x = target.x + 6.0F, .y = wall + 0.15F, .z = 62.0F}};
+            useBoxes();
+            test::put(
+                natives::surfaceHeight, +[](NativeContext *context) {
+                    Vec3 from;
+                    std::memcpy(&from, context->args, sizeof from);
+                    const bool isHouse = from.y > wall - 0.3F && from.y < wall + 8.0F && __builtin_fabsf(from.x - target.x) < 6.0F;
+                    const float height = isHouse && from.z > 62.5F ? 62.5F : 59.0F;
+                    std::memcpy(context->args[3].p, &height, sizeof height);
+                    context->result[0].u = 1;
+                });
+            CHECK(Player::teleport(target, isKnownHouse ? Arrival::Outside : Arrival::OnFloor));
+            test::frames(60);
+            CHECK(!Player::isTeleporting());
+            CHECK_EQUAL(placedAt().z, 60.0F);
+            if (isKnownHouse) {
+                CHECK(placedAt().y < wall - 0.6F);
+            }
+        }
+    }
+    start(); /* already under the sky, and free */
+    isWorldLoaded = true;
+    ground = 59.0F;
+    boxCount = 0;
+    useBoxes();
+    CHECK(Player::teleport(target, Arrival::Outside));
+    test::frames(60);
+    CHECK_EQUAL((placedAt() - target).horizontalLength(), 0.0F);
+}
+
 TEST(staysInANarrowRoomAndNextToAWall) {
     CHECK_EQUAL(goAmong({boxAt(-0.9F, -0.6F, -0.9F, 0.9F), boxAt(0.6F, 0.9F, -0.9F, 0.9F), boxAt(-0.9F, 0.9F, -0.9F, -0.6F),
                          boxAt(-0.9F, 0.9F, 0.6F, 0.9F)}),

@@ -533,20 +533,44 @@ void markOnMap(const Vec3 &place) {
     if (!areKnown(needs<menu::natives::mapMarkAdd, menu::natives::mapMarkMove>)) {
         return;
     }
+    const ScriptScope script; /* a mark is a script's, and without one this crashes the game */
+    if (!script) {
+        log("map mark: none, as no script runs");
+        return;
+    }
     markedPlace = place;
+    log(mapMark == 0 ? "map mark: about to add one" : "map mark: about to move it");
     if (mapMark == 0 || !menu::natives::mapMarkMove.call<bool>(mapMark, place)) {
         mapMark = menu::natives::mapMarkAdd.call<uint32_t>(dotStyle, place);
     }
+    log(mapMark != 0 ? "map mark: it is there" : "map mark: the game made none");
 }
 
 void takeMarkAway() {
     if (mapMark != 0 && areKnown(needs<menu::natives::markRemove>)) {
+        const ScriptScope script;
+        if (!script) {
+            return;
+        }
+        log("map mark: about to take it away");
         uint32_t number = mapMark; /* the game clears it */
         menu::natives::markRemove.call(&number);
         if (!menu::natives::mapMarkMove.call<bool>(mapMark, markedPlace)) { /* the game may refuse; then it is used again */
             mapMark = 0;
         }
+        log(mapMark == 0 ? "map mark: gone" : "map mark: the game kept it");
     }
+}
+
+/* The levers of the Vice City Portal are on the outer walls of the substations; the buttons are inside. */
+bool isOnOuterWall(const CatalogEntry &entry) {
+    constexpr uint64_t levers[] = {7946, 7947, 7950, 7951, 7952, 7953};
+    for (const uint64_t lever : levers) {
+        if (entry.id == lever) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void goTo(const CatalogEntry &entry) {
@@ -580,6 +604,9 @@ void goTo(const CatalogEntry &entry) {
     }
     if (floor == PlaceFloor::Beside && arrival == exactPlace) {
         how = Arrival::Beside;
+    }
+    if (how == Arrival::OnFloor && isOnOuterWall(entry)) {
+        how = Arrival::Outside;
     }
     if (how == Arrival::Beside || floor == PlaceFloor::Water) {
         markOnMap(spot);

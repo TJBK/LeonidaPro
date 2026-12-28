@@ -24,37 +24,57 @@ bool meets(const Vec3 &from, const Vec3 &to, RayEnd &end) {
     return castRay(from, to, RayKind::Solid, Player::current(), end) && end.hit;
 }
 
+/* Nothing above it. */
+bool isUnderSky(const Vec3 &place, float floor) {
+    constexpr float sky = 1000.0F;
+    constexpr float same = 0.5F;
+    float height = 0.0F;
+    return surfaceBelow({.x = place.x, .y = place.y, .z = sky}, height) && height < floor + same;
+}
+
 int32_t roomAt(const Vec3 &place) {
     return areKnown(needs<natives::interiorAt>) ? natives::interiorAt.call<int32_t>(place) : 0;
 }
 
 } // namespace
 
-void FreeSpot::start(const Vec3 &feet) {
+void FreeSpot::start(const Vec3 &feet, bool isOutside) {
     feet_ = feet;
     spot_ = feet;
     round_ = 0;
     isInside_ = false;
+    isLooking_ = false;
+    needsSky_ = isOutside;
 }
 
 FreeSpot::State FreeSpot::update() {
-    if (!isInside_) {
+    if (!isLooking_) {
         bool isKnown = true;
         const float height = heights[round_ % 2];
         isInside_ = isSolid(around[round_ / 2], height, isKnown);
         round_++;
-        if (isInside_) {
+        const bool isDone = !isKnown || round_ == looks;
+        if (isInside_ || (isKnown && isDone && needsSky_ && !isUnderSky(feet_, feet_.z + 1.0F))) {
             height_ = height;
             room_ = roomAt(feet_ + Vec3{.z = 1.0F});
             round_ = 0;
+            isLooking_ = true;
             return State::Looking;
         }
-        return !isKnown || round_ == looks ? State::Free : State::Looking;
+        return isDone ? State::Free : State::Looking;
     }
     if (choose(distances[round_++])) {
         return State::Beside;
     }
-    return round_ < static_cast<int32_t>(sizeof distances / sizeof distances[0]) ? State::Looking : State::Nowhere;
+    if (round_ < static_cast<int32_t>(sizeof distances / sizeof distances[0])) {
+        return State::Looking;
+    }
+    if (needsSky_ && isInside_) { /* then at least not in the thing */
+        needsSky_ = false;
+        round_ = 0;
+        return State::Looking;
+    }
+    return State::Nowhere;
 }
 
 /* The walls of a narrow room are met from outside too, but also from inside. */
@@ -107,6 +127,10 @@ bool FreeSpot::isGood(const Vec3 &place, const Vec3 &way, float &gap, float &flo
         return false;
     }
     gap = end.position.distance(feet_ + up);
+    constexpr float wall = 1.5F; /* the pin is on it, so more is the other side of the building */
+    if (needsSky_ && gap > wall) {
+        return false;
+    }
     /* Back from there, so that it is not inside of the next thing. */
     if (meets(end.position + (way * inFront), place + (way * shoulder) + up, end)) {
         return false;
@@ -116,7 +140,7 @@ bool FreeSpot::isGood(const Vec3 &place, const Vec3 &way, float &gap, float &flo
         return false;
     }
     return surfaceBelow(place + Vec3{.z = step + 0.1F}, floor) && __builtin_fabsf(floor - feet_.z) < step &&
-           roomAt(place + Vec3{.z = 1.0F}) == room_;
+           (needsSky_ ? isUnderSky(place, floor) : roomAt(place + Vec3{.z = 1.0F}) == room_);
 }
 
 } // namespace ol

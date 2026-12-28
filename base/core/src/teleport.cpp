@@ -56,7 +56,8 @@ class Teleport {
         isArt_ = arrival == Arrival::ArtView;
         artHeight_ = target.z;
         target_.z += isArt_ ? aboveGround : 0.0F;
-        arrival_ = isSmall_ ? Arrival::View : isArt_ ? Arrival::ViewOnFloor : arrival;
+        isOutside_ = arrival == Arrival::Outside;
+        arrival_ = isSmall_ ? Arrival::View : isArt_ ? Arrival::ViewOnFloor : isOutside_ ? Arrival::OnFloor : arrival;
         floor_ = floor;
         isUnderRoof_ = false;
         started_ = pacedFrames();
@@ -297,7 +298,7 @@ class Teleport {
             return;
         }
         isClearing_ = true;
-        freeSpot_.start(target_ - Vec3{.z = aboveGround});
+        freeSpot_.start(target_ - Vec3{.z = aboveGround}, isOutside_);
         standClear();
     }
 
@@ -343,7 +344,7 @@ class Teleport {
                 return;
             }
             isLooking_ = true;
-            freeSpot_.start(target_ - Vec3{.z = aboveGround});
+            freeSpot_.start(target_ - Vec3{.z = aboveGround}, isOutside_);
         }
         const FreeSpot::State state = freeSpot_.update();
         if (state == FreeSpot::State::Looking) {
@@ -465,6 +466,7 @@ class Teleport {
     uint32_t roomStarted_ = 0;
     uint32_t roomReady_ = 0; /* frames until it was there, from 1 */
     FreeSpot freeSpot_;
+    bool isOutside_ = false;
     bool isClearing_ = false;
     bool isWatching_ = false;
     bool isLooking_ = false; /* while watching */

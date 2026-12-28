@@ -10,8 +10,9 @@ class FreeSpot {
   public:
     enum class State : uint8_t { Looking, Free, Beside, Nowhere };
 
-    /* `feet` is on the floor. */
-    void start(const Vec3 &feet);
+    /* `feet` is on the floor. With `isOutside`, for something on the outer wall of a building: only a spot under the
+     * sky is good, if there is one. */
+    void start(const Vec3 &feet, bool isOutside);
 
     /* Looks a few ways. Call it once per frame until it is not Looking any more. */
     State update();
@@ -28,7 +29,9 @@ class FreeSpot {
     Vec3 spot_;
     int32_t round_ = 0;
     float height_ = 0.0F; /* where the thing was met, above the feet */
-    bool isInside_ = false;
+    bool isInside_ = false;   /* of something solid */
+    bool isLooking_ = false;  /* for another spot */
+    bool needsSky_ = false;
     int32_t room_ = 0;
 };
 
