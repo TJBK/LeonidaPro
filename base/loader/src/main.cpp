@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <string>
 
 #include <dlfcn.h>
@@ -28,6 +29,9 @@
 #include "ol_loader/verify.hpp"
 #include "ol_loader/wait.hpp"
 #include "ol_loader/direct_memory.hpp"
+#include "ol_loader/update.hpp"
+#include "ol/update.hpp"
+#include "ol_build.hpp"
 #include "ol_version.hpp"
 
 extern "C" {
@@ -147,6 +151,11 @@ class CoreMailbox {
             tellReadings();
         }
         return hasStarted;
+    }
+
+    /* A version, or one of `newest`. */
+    [[nodiscard]] bool tellNewestVersion(int32_t version) const {
+        return tell(offsetof(SharedBlock, newestVersion), version);
     }
 
   private:
@@ -548,6 +557,57 @@ const char *textOf(LoadResult result) {
     return "The menu could not be loaded. Restart the game.";
 }
 
+/* Looks once whether there is a newer version, and tells the player and the menu. */
+class Updater {
+  public:
+    void start() {
+        if (version::updateUrl[0] == '\0') {
+            log("update: not looked for, this build does not know where");
+        } else if (!isUpdateCheckOn(readFile(files::settings).value_or(""))) {
+            log("update: not looked for, it is turned off");
+        } else if (check_.start(version::updateUrl)) {
+            log("update: looking at ", version::updateUrl);
+            toTell_.reset();
+        } else {
+            toTell_ = newest::notReached;
+        }
+    }
+
+    void poll(const CoreMailbox &mailbox) {
+        if (const std::optional<WebAnswer> answer = check_.poll()) {
+            receive(*answer);
+        }
+        constexpr int32_t mostTries = 5;
+        if (toTell_ && (mailbox.tellNewestVersion(*toTell_) || ++tries_ >= mostTries)) {
+            toTell_.reset();
+        }
+    }
+
+  private:
+    void receive(const WebAnswer &answer) {
+        if (answer.version == 0) {
+            log("update: no answer, failed at ", answer.problem ? answer.problem : "?", ", error ",
+                Hex{static_cast<uint32_t>(answer.error)});
+            toTell_ = newest::notReached;
+            return;
+        }
+        char text[24];
+        TextWriter out(text);
+        appendVersion(out, answer.version);
+        constexpr int32_t own = versionNumber(version::menu);
+        const bool isNewer = own != 0 && answer.version > own;
+        log("update: the newest version is ", text, isNewer ? ", which is newer" : ", nothing newer");
+        if (isNewer) {
+            notify("Version ", text, " is out. Get it on GitHub.");
+        }
+        toTell_ = answer.version;
+    }
+
+    UpdateCheck check_;
+    std::optional<int32_t> toTell_ = newest::notAsked;
+    int32_t tries_ = 0;
+};
+
 } // namespace
 
 int main() {
@@ -578,11 +638,14 @@ int main() {
     CoreMailbox mailbox(game->process, menu.shared);
     StallWatcher watcher(*game);
     TeleportWatcher teleports(*game, menu.shared);
+    static Updater updater; /* its thread may outlast this function */
+    updater.start();
     constexpr useconds_t betweenPolls = 50'000;
     while (!game->process.isGone()) {
         if (mailbox.poll()) {
             teleports.start();
         }
+        updater.poll(mailbox);
         watcher.poll();
         teleports.poll();
         usleep(betweenPolls);

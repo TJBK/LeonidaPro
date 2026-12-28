@@ -51,7 +51,9 @@ void resetFindWatch();
 
 enum class Unlock : uint8_t {
     Done,
-    Already, /* it was found before, or the game keeps no record of it */
+    Already, /* it was found before */
+    Unknown, /* the menu does not know its record, or it has none */
+    Missing, /* its record is not in the game's list */
     Skipped, /* the game has no function to mark this kind */
     Failed,  /* it is not what the menu expects, or it is still not found */
 };

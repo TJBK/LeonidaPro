@@ -51,7 +51,7 @@ EntitySwitch hiding(invisible, [](const Entity &entity, bool on) { entity.setVis
 
 void protectLanding() {
     isLanding = true;
-    inTheAir = frameNumber();
+    inTheAir = pacedFrames();
 }
 
 void watchFall(const Player &player, bool isOnFoot) {
@@ -61,7 +61,7 @@ void watchFall(const Player &player, bool isOnFoot) {
     const bool isInTheAir = isOnFoot && player.height() > standing;
     if (isInTheAir && (isLanding || (safeFalls && player.velocity().z < fastFall))) {
         protectLanding();
-    } else if (isLanding && frameNumber() - inTheAir > framesAfter) {
+    } else if (isLanding && pacedFrames() - inTheAir > framesAfter) {
         isLanding = false;
     }
 }
@@ -218,7 +218,7 @@ void frame() {
     isProtected = godMode || isLanding || fliesFree;
     protection.update(player);
     hiding.update(player);
-    isBraced = isBraced && frameNumber() - bracedAt < bracedFrames;
+    isBraced = isBraced && pacedFrames() - bracedAt < bracedFrames;
     isSteady = staysUpright || isBraced;
     upright.update(player);
     breath.update(player);
@@ -323,7 +323,7 @@ constexpr Item items[] = {
 
 void bracePlayer() {
     isBraced = true;
-    bracedAt = frameNumber();
+    bracedAt = pacedFrames();
     menu::natives::pedCanRagdoll.call(Player::current(), false);
 }
 

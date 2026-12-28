@@ -232,11 +232,14 @@ Unlock unlock(uint32_t record, bool showsMessage) {
     using Mark = void(uintptr_t state, uint32_t amount, uint32_t showsMessage);
     constexpr uintptr_t markAt = 16 * sizeof(uintptr_t); /* in its class's table of functions */
     Node node = {};
-    if (!areKnown(needs<unlockNeeds>)) {
+    if (record == 0) {
+        return Unlock::Unknown;
+    }
+    if (!areKnown(needs<unlockNeeds>) || table().count == 0) {
         return Unlock::Failed;
     }
     if (!findNode(record, node)) {
-        return Unlock::Already;
+        return Unlock::Missing;
     }
     if (!memory::isReadable(node.state, statusAt + 1)) {
         return Unlock::Failed;

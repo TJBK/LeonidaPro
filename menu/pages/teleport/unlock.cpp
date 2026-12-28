@@ -91,14 +91,14 @@ class Unlocker {
         list_ = first;
         end_ = end;
         most_ = most;
-        entry_ = done_ = skipped_ = given_ = clothes_ = others_ = refused_ = 0;
+        entry_ = done_ = skipped_ = missing_ = given_ = clothes_ = others_ = refused_ = 0;
         other_ = nullptr;
         task_ = Scheduler::every({.seconds = showsEach ? 1.5F : 0.25F}, [] { unlocker.step(); });
         step();
     }
 
     void stop(const char *why) {
-        static char text[320];
+        static char text[384];
         task_.cancel();
         TextWriter out(text);
         out.append(why, " Unlocked: ", done_, ".");
@@ -117,8 +117,11 @@ class Unlocker {
         if (skipped_ > 0) {
             out.append(" Left out, because the game cannot mark them: ", skipped_, ".");
         }
+        if (missing_ > 0) {
+            out.append(" Not in the game's list: ", missing_, ".");
+        }
         showHelp(out.text());
-        char line[352];
+        char line[416];
         TextWriter(line).append("unlock: end: ", text);
         log(line);
     }
@@ -149,6 +152,7 @@ class Unlocker {
                     return;
                 }
                 skipped_ += result == Unlock::Skipped ? 1 : 0;
+                missing_ += result == Unlock::Missing ? 1 : 0;
             }
             list_++;
             entry_ = 0;
@@ -174,10 +178,10 @@ class Unlocker {
         refused_ += gift == ItemGift::Refused ? 1 : 0;
     }
 
-    /* For the log. Most of a list may be found already, so that is left out. */
+    /* For the log. Most of a list may be found already or have no record, so that is left out. */
     static void tell(const char *name, int32_t number, Unlock result) {
-        constexpr const char *results[] = {"done", "already", "skipped", "failed"};
-        if (result != Unlock::Already) {
+        constexpr const char *results[] = {"done", "already", "unknown", "not in the game's list", "skipped", "failed"};
+        if (result != Unlock::Already && result != Unlock::Unknown) {
             char text[128];
             TextWriter out(text);
             out.append("unlock: ", name);
@@ -197,6 +201,7 @@ class Unlocker {
     int32_t most_ = 0;
     int32_t done_ = 0;
     int32_t skipped_ = 0;
+    int32_t missing_ = 0;
     int32_t given_ = 0;
     int32_t clothes_ = 0;
     int32_t others_ = 0; /* clothes for whoever is not played now */

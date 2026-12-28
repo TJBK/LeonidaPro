@@ -11,6 +11,9 @@ PAYLOAD   := $(BUILD)/$(MENU_ID).elf
 COMMIT       = $(or $(shell git rev-parse --short HEAD 2>/dev/null),unknown)$(if $(shell git status --porcelain 2>/dev/null),-changed)
 RELEASE_FILE = $(BUILD)/release/$(MENU_NAME)Menu-v$(shell cat menu/VERSION)-$(COMMIT).elf
 
+# Where menu/VERSION of the newest version can be read. The GitHub workflow sets it; without it, the menu does not look.
+UPDATE_URL ?=
+
 PY       ?= python3
 CXX_CORE ?= clang++
 CXX_TEST ?= c++
@@ -72,7 +75,7 @@ $(VERSION_HDR): base/VERSION menu/VERSION menu/config.mk base/tools/gen_version.
 
 # Apart from the version, as few files should build again after a commit.
 $(BUILD_HDR): base/tools/gen_build.py FORCE
-	$(Q)$(PY) base/tools/gen_build.py --commit '$(COMMIT)' --out $@
+	$(Q)$(PY) base/tools/gen_build.py --commit '$(COMMIT)' --update-url '$(UPDATE_URL)' --out $@
 
 # --- The part that runs inside the game ----------------------------------------------------------
 
@@ -192,7 +195,7 @@ $(eval $(call TEST_BINARY,base,$(TEST_CORE) $(SUPPORT) base/tests/support/menu.c
 $(eval $(call TEST_BINARY,menu,$(TEST_CORE) $(SUPPORT) $(MENU_SRC) \
     $(call find,menu/tests,*.cpp),))
 $(eval $(call TEST_BINARY,loader,$(addprefix base/loader/src/,verify.cpp stub.cpp builds.cpp relocations.cpp song.cpp \
-    mp3_decoder.cpp flac_decoder.cpp vorbis_decoder.cpp music_player.cpp code_hooks.cpp start.cpp) base/core/src/text.cpp \
+    mp3_decoder.cpp flac_decoder.cpp vorbis_decoder.cpp music_player.cpp code_hooks.cpp start.cpp update.cpp) base/core/src/text.cpp \
     base/tests/support/main.cpp $(wildcard base/tests/loader/*.cpp),-Ibase/loader/include -isystem base/third_party))
 
 test-base: $(BUILD)/tests/base $(BUILD)/tests/loader

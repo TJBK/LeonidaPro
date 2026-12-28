@@ -4,6 +4,7 @@
 #include "core/host.hpp"
 #include "core/images.hpp"
 #include "core/keyboard.hpp"
+#include "core/memory_check.hpp"
 #include "core/music.hpp"
 #include "core/nav.hpp"
 #include "core/panel.hpp"
@@ -73,6 +74,10 @@ float nextStickPart = wholeStick; /* what the features want in this frame */
 Stick nextPretendedStick;
 uint32_t nextPretendedButtons;
 uint32_t frames;
+uint32_t paced;
+uint64_t pacedAt;   /* on the clock */
+uint64_t pacedPart; /* microseconds towards the next one */
+bool isNewPace;
 bool greeted;
 bool featuresReady;
 Input controller; /* all of it */
@@ -101,6 +106,7 @@ void saveSettings() {
 
 /* Not part of startCore, which may run on the render thread. */
 void initFeatures() {
+    startMemoryCheck();
     for (const Feature *feature : menuDefinition.features) {
         if (feature->init) {
             feature->init();
@@ -240,8 +246,23 @@ bool updateNavigation(bool canShow) {
     return closed;
 }
 
+void updatePace() {
+    constexpr uint64_t each = 33'333; /* microseconds */
+    const uint64_t now = clockMicroseconds();
+    const uint64_t passed = now - pacedAt;
+    pacedAt = now;
+    pacedPart += passed == 0 || passed > each ? each : passed; /* without a clock, frames are counted */
+    isNewPace = pacedPart >= each;
+    if (isNewPace) {
+        pacedPart -= each;
+        paced++;
+    }
+}
+
 void runFrame() {
     frames++;
+    updatePace();
+    forgetPages();
     readInput();
     updatePlay();
     updateKeyboard();
@@ -359,6 +380,14 @@ uint32_t frameNumber() {
     return frames;
 }
 
+uint32_t pacedFrames() {
+    return paced;
+}
+
+bool hasPaceAdvanced() {
+    return isNewPace;
+}
+
 bool isMenuOpen() {
     return menuOpen.load();
 }
@@ -391,8 +420,13 @@ void pretendButtons(uint32_t buttons) {
 
 void startCore(const Host *host) {
     activeHost = host;
+    resetMemoryCheck();
     lastFrameCount = -1;
     frames = 0;
+    paced = 0;
+    pacedAt = 0;
+    pacedPart = 0;
+    isNewPace = false;
     tickGate.reset();
     pad.held.store(0);
     pad.pressed.store(0);
@@ -534,6 +568,7 @@ PadAnswer ol_core_controller(uint32_t held, int8_t leftX, int8_t leftY, int8_t r
     if (!ensureStarted()) {
         return answerPad(0, {.x = rightX, .y = rightY}, wholeStick);
     }
+    forgetPages(); /* also while the game loads, when there is no tick */
     const PadAnswer answer = ol_core_pad(held, leftX, leftY, rightX, rightY);
     activeHost->shared->controllerCalls = activeHost->shared->controllerCalls + 1;
     if (doScriptsRun()) {

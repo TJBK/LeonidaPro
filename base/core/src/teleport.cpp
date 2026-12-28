@@ -51,7 +51,7 @@ class Teleport {
         arrival_ = isSmall_ ? Arrival::View : isArt_ ? Arrival::ViewOnFloor : arrival;
         floor_ = floor;
         isUnderRoof_ = false;
-        started_ = frameNumber();
+        started_ = pacedFrames();
         isRunning_ = true;
         isBeside_ = false;
         moved_.setFrozen(true);
@@ -70,7 +70,7 @@ class Teleport {
     }
 
     void update() {
-        const uint32_t waited = frameNumber() - started_;
+        const uint32_t waited = pacedFrames() - started_;
         if (!isRunning_) {
             return;
         }
@@ -110,11 +110,11 @@ class Teleport {
     /* The surface in the middle may be a roof. */
     void lookForStreet() {
         if (search_ == Search::Loading) {
-            const uint32_t waited = frameNumber() - searchStarted_;
+            const uint32_t waited = pacedFrames() - searchStarted_;
             float height = 0.0F;
             if (waited > mostFrames) {
                 search_ = Search::Done;
-                started_ = frameNumber();
+                started_ = pacedFrames();
             } else if (waited >= loadFrames && surfaceBelow({.x = target_.x, .y = target_.y, .z = from()}, height)) {
                 constexpr float toAWall = 3.0F;
                 surface_ = height;
@@ -175,7 +175,7 @@ class Teleport {
 
     void startSearch() {
         search_ = Search::Loading;
-        searchStarted_ = frameNumber();
+        searchStarted_ = pacedFrames();
     }
 
     void reportStreet(StreetSearch::State state) const {
@@ -224,7 +224,7 @@ class Teleport {
         } else { /* outside, next to it */
             report("no floor");
             arrival_ = arrival_ == Arrival::ViewOnFloor ? Arrival::View : Arrival::Beside;
-            started_ = frameNumber();
+            started_ = pacedFrames();
             moved_.setPosition(above(0));
         }
     }
@@ -300,7 +300,7 @@ class Teleport {
     void report(const char *result) const {
         char line[128];
         TextWriter out(line);
-        out.append("[ol] teleport: ", result, " after ").append(static_cast<int32_t>(frameNumber() - started_));
+        out.append("[ol] teleport: ", result, " after ").append(static_cast<int32_t>(pacedFrames() - started_));
         out.append(" frames, height try ").append(static_cast<int32_t>(height_ + 1)).append(", at ");
         out.appendFixed(target_.x, 0).append(", ").appendFixed(target_.y, 0).append(", ").appendFixed(target_.z, 0);
         log(line);

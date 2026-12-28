@@ -59,6 +59,27 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "PS5_PAYLOAD_SDK=$HOME/ps5-payload-sdk" >> "$GITHUB_ENV"
 
+      # The menu reads this file to see whether there is a newer version. Without an address it does not look.
+      - name: Find the address of the newest version
+        env:
+          FOLDER: ${{ steps.project.outputs.folder }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          if [ "$PRIVATE" = true ]; then
+            echo "::warning::This repository is private, so the menu cannot look for newer versions."
+            exit 0
+          fi
+          file="$FOLDER/menu/VERSION"
+          path=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$GITHUB_REPOSITORY/$BRANCH/${file#./}")
+          url="https://raw.githubusercontent.com/$path"
+          echo "UPDATE_URL=$url" >> "$GITHUB_ENV"
+          echo "The menu will look at $url"
+          if ! curl -fsS --max-time 20 "$url"; then
+            echo "::warning::$url cannot be read yet. It has to be there once this is on $BRANCH."
+          fi
+
       - name: Install LLVM
         run: |
           set -euo pipefail
@@ -107,7 +128,7 @@ jobs:
           EOF
           chmod +x "$RUNNER_TEMP/cxx-test"
           tools=("CXX_CORE=clang++-$LLVM" "LD_CORE=ld.lld-$LLVM" "OBJCOPY=llvm-objcopy-$LLVM" "NM=llvm-nm-$LLVM"
-                 "CXX_TEST=$RUNNER_TEMP/cxx-test" "COMMIT=${GITHUB_SHA::7}")
+                 "CXX_TEST=$RUNNER_TEMP/cxx-test" "COMMIT=${GITHUB_SHA::7}" "UPDATE_URL=${UPDATE_URL:-}")
           make -j"$(nproc)" "${tools[@]}" release build/tests/base build/tests/loader build/tests/menu
           make "${tools[@]}" test
           mkdir -p "$RUNNER_TEMP/release"

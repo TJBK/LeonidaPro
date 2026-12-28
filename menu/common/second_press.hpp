@@ -8,11 +8,11 @@ class SecondPress {
     /* True for a press that comes soon after another one. Shows the question for the others. */
     bool confirms(const char *question) {
         constexpr uint32_t patience = 150; /* frames */
-        if (askedAt_ != 0 && ol::frameNumber() - askedAt_ <= patience) {
+        if (askedAt_ != 0 && ol::pacedFrames() - askedAt_ <= patience) {
             askedAt_ = 0;
             return true;
         }
-        askedAt_ = ol::frameNumber();
+        askedAt_ = ol::pacedFrames();
         ol::showHelp(question);
         return false;
     }

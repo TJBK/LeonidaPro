@@ -9,9 +9,10 @@ inline ol::Vehicle currentVehicle() {
     return ol::Player::current().vehicle();
 }
 
-/* Whether this frame is one of every `frames`, for work that need not be done all the time. */
+/* Whether this frame is one of every `frames`, for work that need not be done all the time. They are counted as in
+ * pacedFrames, so it is as often at any frame rate. */
 inline bool isEvery(uint32_t frames) {
-    return ol::frameNumber() % frames == 0;
+    return ol::hasPaceAdvanced() && ol::pacedFrames() % frames == 0;
 }
 
 /* Something that a mission needs is left alone, or the mission may fail or hang. */

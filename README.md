@@ -4,8 +4,9 @@ A story-mode menu for GTA VI on a jailbroken PS5: OpenLeonidaMenu 0.4 as the bas
 
 - **Games:** `PPSA01547` and `PPSA38500`, versions `01.002.001` and `01.003.001`. On any other version it stops without writing to the game.
 - **Send** `LeonidaPro.elf` to port 9021, before the game starts or while you play. No ps5debug needed. Use no other menu at the same time.
-- **Open** with R3 + D-pad Right, in story mode.
+- **Open** with R3 + D-pad Right (can be changed in the settings), in story mode. A notification shows that the menu is running.
 - **Files on the console:** `/data/leonidapro/loader.log` and `settings.ini`.
+- **New versions:** a build from GitHub asks GitHub once per start for the newest version and shows a notification and a text in the game's help box when there is one. Turn it off in About.
 - Rows that your game version does not support are grey.
 - **License:** MIT, see `LICENSE`. By James St-Pierre (OpenLeonidaMenu); tables and native ids from LeonidaX by a0yark (MIT).
 
@@ -20,19 +21,13 @@ A story-mode menu for GTA VI on a jailbroken PS5: OpenLeonidaMenu 0.4 as the bas
 
 To make your own menu, start with [base/docs/FORKING.md](base/docs/FORKING.md).
 
-## Demo
-
-This branch has only the few pages every menu needs. For a complete menu made with it, see the
-[`leonida-menu`](https://github.com/jamesst20/OpenLeonidaMenu/tree/leonida-menu) branch: vehicles, weapons,
-teleports, weather, bodyguards and much more. It is a good place to look for examples.
-
 ## Build
 
 You need `clang`, `ld.lld`, `llvm-objcopy` and `llvm-nm` (LLVM), Python 3.9 or newer, and for the
 payload the PS5 payload SDK in `/opt/ps5-payload-sdk` or wherever `PS5_PAYLOAD_SDK` points.
 
 ```sh
-make                              # build/openleonida.elf, with debug information
+make                              # build/leonidapro.elf, with debug information
 make release                      # a build to give away, in build/release/
 make deploy PS5_HOST=<address>    # build it and send it to the console, port 9021
 make test                         # run the tests on your computer
@@ -42,10 +37,6 @@ make help                         # the other commands
 
 On macOS, put Homebrew's LLVM on the path first: `export PATH="$PATH:/opt/homebrew/opt/llvm/bin"`.
 `make check` also needs `clang-format`, `clang-tidy` and `ruff`.
-
-You can send the payload before starting the game or while playing. A notification shows that it is
-running. It waits for story mode, then the game shows which buttons open the menu: **R3 + D-pad Right**
-unless changed in the settings. The log and settings are in `/data/openleonida/` on the console.
 
 ## More
 

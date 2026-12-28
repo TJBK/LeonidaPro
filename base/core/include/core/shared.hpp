@@ -29,6 +29,7 @@ struct SharedBlock {
     volatile int32_t cpuTemperature;
     volatile int32_t chipTemperature;
     volatile int32_t fanSpeed; /* in percent, 0 while not known */
+    volatile int32_t newestVersion; /* of the menu, see ol/update.hpp */
     MusicBox music;
     CodeHookBox codeHooks;
     /* For the loader's log, to tell where the menu stands still. */

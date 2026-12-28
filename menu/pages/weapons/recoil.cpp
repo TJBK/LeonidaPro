@@ -62,15 +62,15 @@ void applyKick() {
     constexpr uint32_t restFrames = 60;
     static uint32_t lastShot;
     if (!noRecoil) {
-        lastShot = frameNumber();
+        lastShot = pacedFrames();
         setKick(true);
         return;
     }
     if (isPlayerShooting()) {
-        lastShot = frameNumber();
+        lastShot = pacedFrames();
     }
     /* The aim would stay where the last shot moved it, so this waits until it is back. */
-    if (frameNumber() - lastShot > restFrames) {
+    if (pacedFrames() - lastShot > restFrames) {
         setKick(false);
     }
 }

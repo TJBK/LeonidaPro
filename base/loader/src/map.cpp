@@ -106,6 +106,8 @@ struct Plan {
     Slots slots;
     std::string settings;
     uint64_t clock;
+    uint64_t queryMemory;    /* or 0 */
+    uint64_t describeMemory; /* or 0 */
 };
 
 std::optional<Slots> readSlots(const Game &game) {
@@ -185,6 +187,8 @@ std::unique_ptr<Host> hostFor(const Game &game, const Plan &plan, uint64_t regio
     }
     host->imageBase = game.base;
     host->clock = reinterpret_cast<uint64_t (*)()>(plan.clock);
+    host->queryMemory = reinterpret_cast<decltype(host->queryMemory)>(plan.queryMemory);
+    host->describeMemory = reinterpret_cast<decltype(host->describeMemory)>(plan.describeMemory);
     host->header = artwork::header;
     host->header.data = reinterpret_cast<const uint8_t *>(region + at.header);
     host->footer = artwork::footer;
@@ -420,7 +424,9 @@ LoadedMenu loadMenu(const Game &game) {
         return {.result = LoadResult::NotTried};
     }
     Plan plan = {.at = {}, .slots = *slots, .settings = readFile(files::settings).value_or(""),
-                 .clock = game.process.systemFunction("sceKernelGetProcessTime")};
+                 .clock = game.process.systemFunction("sceKernelGetProcessTime"),
+                 .queryMemory = game.process.systemFunction("sceKernelQueryMemoryProtection"),
+                 .describeMemory = game.process.systemFunction("sceKernelVirtualQuery")};
     plan.settings.resize(std::min(plan.settings.size(), size_t{SharedBlock::settingsCapacity}));
     plan.at = Layout::of(game, plan.settings.size() + 1);
     if (plan.clock == 0) {

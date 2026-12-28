@@ -47,6 +47,16 @@ The loader has no window, so it uses notifications of the console, from `notify`
 running: *Waiting 2 minutes for the game to start*, or *Game found* when the game is there. After that it only
 speaks up when it stops, with the reason. In story mode the menu itself shows which buttons open it.
 
+## Newer versions
+
+`update.cpp` reads one small file over HTTPS once the menu is in the game: `menu/VERSION` on the default branch, whose address
+the GitHub workflow passes as `UPDATE_URL`. Other builds have no address and never look. The answer only counts when it is a
+version number. The certificate is not checked, and nothing is downloaded or installed. The setting `update_check=0` turns it off.
+The loader shows a notification of the console, and About (`about.cpp`) a text in the game's own help box.
+
+The request runs on a thread of its own. The libraries for it are opened before, on the main thread: that uses the same way
+into the system as the work on the game, which two threads must not use at the same time.
+
 ## The three hooks
 
 | Hook | Place | Calls |

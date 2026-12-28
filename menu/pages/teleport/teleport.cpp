@@ -147,6 +147,11 @@ constexpr int32_t mostLists = 200;
 uint32_t tourList[1];
 uint32_t tourNow[mostLists];
 
+/* The same as the ids of the entries plus 1, or 0. Another version of the menu may have its places in another order, so
+ * these are what counts in a saved file. */
+uint32_t tourLastId[1];
+uint32_t tourIds[mostLists];
+
 /* The lists of all sections, counted from 0. */
 const CatalogGroup *listAt(int32_t index) {
     for (const PlaceSection &section : placeSections) {
@@ -164,8 +169,54 @@ void rememberPlace(const CatalogEntry &entry) {
         if (&entry >= group->entries.begin() && &entry < group->entries.end()) {
             tourList[0] = static_cast<uint32_t>(i) + 1;
             tourNow[i] = static_cast<uint32_t>(&entry - group->entries.begin()) + 1;
+            tourLastId[0] = tourIds[i] = static_cast<uint32_t>(entry.id) + 1;
             return;
         }
+    }
+}
+
+struct TourPlace {
+    int32_t list = -1;
+    int32_t row = 0; /* from 1 */
+};
+
+TourPlace tourPlaceOf(uint32_t id) {
+    const CatalogGroup *group = nullptr;
+    for (int32_t i = 0; i < mostLists && (group = listAt(i)) != nullptr; i++) {
+        for (const CatalogEntry &entry : group->entries) {
+            if (entry.id == id) {
+                return {.list = i, .row = static_cast<int32_t>(&entry - group->entries.begin()) + 1};
+            }
+        }
+    }
+    return {};
+}
+
+/* After loading: finds the saved places in the lists of this version. */
+void findTourPlaces() {
+    static uint32_t rows[mostLists];
+    static uint32_t ids[mostLists];
+    const CatalogGroup *group = nullptr;
+    __builtin_memset(rows, 0, sizeof rows);
+    __builtin_memset(ids, 0, sizeof ids);
+    for (int32_t i = 0; i < mostLists && (group = listAt(i)) != nullptr; i++) {
+        const int32_t size = group->entries.size();
+        const TourPlace place = tourIds[i] != 0 ? tourPlaceOf(tourIds[i] - 1) : TourPlace{};
+        TourPlace found = place;
+        if (place.row == 0 && tourNow[i] != 0) { /* saved up to 1.39.0, or the place is gone and the rest moved up */
+            const auto row = static_cast<int32_t>(tourNow[i] <= static_cast<uint32_t>(size) ? tourNow[i] : size);
+            found = {.list = i, .row = tourIds[i] != 0 ? row - 1 : row};
+        }
+        if (found.row > 0) {
+            rows[found.list] = static_cast<uint32_t>(found.row);
+            ids[found.list] = static_cast<uint32_t>(listAt(found.list)->entries[found.row - 1].id) + 1;
+        }
+    }
+    __builtin_memcpy(tourNow, rows, sizeof rows);
+    __builtin_memcpy(tourIds, ids, sizeof ids);
+    const TourPlace last = tourLastId[0] != 0 ? tourPlaceOf(tourLastId[0] - 1) : TourPlace{};
+    if (last.row != 0) {
+        tourList[0] = static_cast<uint32_t>(last.list) + 1;
     }
 }
 
@@ -564,6 +615,7 @@ void startListAgain() {
         return;
     }
     tourNow[tourList[0] - 1] = 0;
+    tourIds[tourList[0] - 1] = 0;
     showHelp("The next one is the first again.");
 }
 
@@ -581,7 +633,7 @@ enum class Step : uint8_t { Off, Closing, Travel, Arrive, Press, Pause };
 
 struct Collector {
     Step step = Step::Off;
-    int32_t frames = 0; /* in this step; those in which the player is in control */
+    int32_t frames = 0; /* 30 a second, in this step; those in which the player is in control */
     int32_t tries = 0;
     int32_t visited = 0;
     int32_t missed = 0;
@@ -680,7 +732,7 @@ void collect() {
         }
         return;
     }
-    collector.frames++;
+    collector.frames += hasPaceAdvanced() ? 1 : 0;
     if (collector.step == Step::Closing) {
         if (collector.frames > second && padInput().held == 0) {
             setStep(Step::Travel);
@@ -784,7 +836,7 @@ void goToScan() {
     }
     const bool goes = goToTarget(*target, scanKind == 0);
     if (goes) {
-        hintAt = frameNumber() | 1U;
+        hintAt = pacedFrames() | 1U;
     }
 }
 
@@ -1184,7 +1236,7 @@ void scan() {
 
 /* What to point the phone at, some seconds after the message about where it is. */
 void frame() {
-    constexpr uint32_t pause = 120;
+    constexpr int32_t pause = 120;
     watchFinds(markFound);
     updateVisit();
     collect();
@@ -1200,8 +1252,8 @@ void frame() {
         return;
     }
     if (Player::isTeleporting()) {
-        hintAt = frameNumber() | 1U;
-    } else if (frameNumber() - hintAt > pause) {
+        hintAt = pacedFrames() | 1U;
+    } else if (static_cast<int32_t>(pacedFrames() - hintAt) > pause) { /* it may be 1 ahead */
         hintAt = 0;
         const ScanTarget *const target = scanTarget();
         if (target != nullptr) {
@@ -1372,6 +1424,7 @@ void init() {
     visit = {};
     resetFindWatch();
     dropWrongMarks();
+    findTourPlaces();
 }
 
 constexpr Setting settings[] = {
@@ -1384,6 +1437,8 @@ constexpr Setting settings[] = {
     {"teleport_collect_amount", amount, amountNames, 0},
     {"teleport_list", tourList},
     {"teleport_list_places", tourNow},
+    {"teleport_last_id", tourLastId},
+    {"teleport_list_ids", tourIds},
     {"teleport_done", doneBits},
     {"teleport_visited", visitedBits},
     {"teleport_mark_version", markVersion},

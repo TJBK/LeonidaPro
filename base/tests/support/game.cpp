@@ -146,6 +146,7 @@ uint32_t frame(uint32_t buttons) {
     shared.cpuTemperature = game.cpuTemperature;
     shared.chipTemperature = game.chipTemperature;
     shared.fanSpeed = game.fanSpeed;
+    shared.newestVersion = game.newestVersion;
     fake::drawList().count = 0;
     ol_core_tick();
     if (game.isHudVisible) {

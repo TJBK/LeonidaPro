@@ -14,6 +14,13 @@ bool isInPlay();
 /* Game frames since the menu was loaded. */
 uint32_t frameNumber();
 
+/* For waits: goes up by 30 a second at any frame rate, and by at most 1 in a frame. So a wait of 90 takes 3 seconds, or
+ * at least 90 frames when they are slow or the game stands still in between. */
+uint32_t pacedFrames();
+
+/* Whether that number is another one than in the last frame. */
+bool hasPaceAdvanced();
+
 /* How long the last frame took. */
 float frameSeconds();
 

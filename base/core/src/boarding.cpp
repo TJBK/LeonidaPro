@@ -21,7 +21,7 @@ class Boarding {
     void start(const Vehicle &vehicle, int32_t seat) {
         vehicle_ = vehicle;
         seat_ = seat;
-        started_ = frameNumber();
+        started_ = pacedFrames();
         tries_ = 0;
         isRunning_ = true;
     }
@@ -31,7 +31,7 @@ class Boarding {
             return;
         }
         const Player player = Player::current();
-        const uint32_t frames = frameNumber() - started_;
+        const uint32_t frames = pacedFrames() - started_;
         if (player.vehicle() == vehicle_) {
             finish("seated");
         } else if (!vehicle_ || !player.isAlive()) {
@@ -39,7 +39,7 @@ class Boarding {
         } else if (frames >= mostFrames) {
             free(player, "did not work");
             showHelp("You could not be put into it. Walk to it instead.");
-        } else if (frames >= firstTry && (frames - firstTry) % betweenTries == 0) {
+        } else if (frames >= firstTry + (tries_ * betweenTries)) {
             tries_++;
             player.setStaysInSeat(seat_ != seats::driver);
             natives::pedSeat.call(player, vehicle_, seat_);
@@ -59,7 +59,7 @@ class Boarding {
     void finish(const char *result) {
         char line[96];
         TextWriter out(line);
-        out.append("[ol] into a vehicle: ", result, " after ").append(static_cast<int32_t>(frameNumber() - started_));
+        out.append("[ol] into a vehicle: ", result, " after ").append(static_cast<int32_t>(pacedFrames() - started_));
         out.append(" frames, tries ").append(static_cast<int32_t>(tries_));
         log(line);
         isRunning_ = false;

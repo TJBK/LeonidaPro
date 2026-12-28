@@ -163,7 +163,7 @@ void keepStill() {
             each = {};
         } else if (!each.animal.isAlive()) {
             letGo(each); /* or the carcass would hang there */
-        } else if (!each.isFrozen && frameNumber() - each.since >= settling) {
+        } else if (!each.isFrozen && pacedFrames() - each.since >= settling) {
             each.animal.setFrozen(true);
             each.isFrozen = true;
         }
@@ -194,7 +194,7 @@ void useNew(const Person &animal) {
     animal.stop();
     for (Still &each : still) {
         if (!each.animal) {
-            each = {.animal = animal, .since = frameNumber(), .isFrozen = false};
+            each = {.animal = animal, .since = pacedFrames(), .isFrozen = false};
             return;
         }
     }
@@ -202,7 +202,7 @@ void useNew(const Person &animal) {
 
 void makeNext() {
     constexpr uint32_t longest = 600; /* frames. A loading screen can end the work without an answer. */
-    if (making && frameNumber() - makingSince > longest) {
+    if (making && pacedFrames() - makingSince > longest) {
         making = nullptr;
     }
     if (making || nextOrder >= orderCount) {
@@ -216,7 +216,7 @@ void makeNext() {
                       useNew)) {
         making = order.animal;
         isUnwanted = false;
-        makingSince = frameNumber();
+        makingSince = pacedFrames();
         nextOrder++;
     }
 }

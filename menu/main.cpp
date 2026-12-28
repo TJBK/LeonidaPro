@@ -85,7 +85,7 @@ const Feature *const features[] = {
     &fitnessFeature, &itemsFeature,  &ground::feature, &dropFeature, &rangesFeature, &movesFeature,   &secretsFeature,
     &unlockFeature, &garageFeature, &radioFeature, &aimbotFeature, &recoilFeature, &snowFeature,
     &cameraFeature, &playerCameraFeature, &crashCameraFeature, &shakeFeature, &frameRateFeature,
-    &resolutionFeature, &densityFeature, &huntingFeature, &frameLogFeature,
+    &resolutionFeature, &densityFeature, &huntingFeature, &frameLogFeature, &aboutFeature,
 };
 
 } // namespace

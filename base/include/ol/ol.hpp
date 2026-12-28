@@ -43,6 +43,7 @@
 #include "ol/text.hpp"
 #include "ol/theme.hpp"
 #include "ol/types.hpp"
+#include "ol/update.hpp"
 #include "ol/vehicle.hpp"
 #include "ol/vehicle_list.hpp"
 #include "ol/vehicle_model.hpp"

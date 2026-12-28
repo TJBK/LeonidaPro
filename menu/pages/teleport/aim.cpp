@@ -4,7 +4,7 @@ using namespace ol;
 
 namespace {
 
-constexpr int32_t checkEvery = 12; /* frames, for the camera to follow */
+constexpr int32_t checkEvery = 12; /* paced frames, for the camera to follow */
 
 /* From half a turn to one side to half a turn to the other. */
 float signedAngle(float angle) {
@@ -62,8 +62,9 @@ bool Aim::update(float higher) {
         turn_.before = turn;
         tilt_.before = tilt;
     }
-    const bool isCheck = !isFirst && frames_ % checkEvery == 0;
-    frames_++;
+    const bool isCounted = isFirst || hasPaceAdvanced();
+    const bool isCheck = isCounted && !isFirst && frames_ % checkEvery == 0;
+    frames_ += isCounted ? 1 : 0;
     pretendRightStick({.x = push(turn_, turn, isCheck), .y = push(tilt_, tilt, isCheck)});
     const float larger = __builtin_fabsf(turn) > __builtin_fabsf(tilt) ? turn : tilt;
     off_ = static_cast<int32_t>(__builtin_fabsf(larger) / degree);

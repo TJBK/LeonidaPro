@@ -31,16 +31,18 @@ class Topple {
         ol::Entity person;
         bool isPulled = false;
         uint32_t since = 0;
+        uint32_t sprays = 0;
 
         /* Returns false once they lie down, or when nothing helps. */
-        [[nodiscard]] bool update() const {
+        [[nodiscard]] bool update() {
             constexpr uint32_t jets = 4;
             constexpr uint32_t framesBetween = 10;
-            const uint32_t age = ol::frameNumber() - since;
+            const uint32_t age = ol::pacedFrames() - since;
             if (!person || age >= jets * framesBetween || (menu::natives::pedIsDown.call<uint32_t>(person) & 1U) != 0) {
                 return false;
             }
-            if (age % framesBetween == 0) {
+            if (age >= sprays * framesBetween) {
+                sprays++;
                 spray();
             }
             return true;
@@ -61,7 +63,7 @@ class Topple {
     };
 
     void add(const ol::Entity &person, bool isPulled) {
-        falling_.add({.person = person, .isPulled = isPulled, .since = ol::frameNumber()});
+        falling_.add({.person = person, .isPulled = isPulled, .since = ol::pacedFrames()});
     }
 
     FixedList<Fall, 32> falling_;

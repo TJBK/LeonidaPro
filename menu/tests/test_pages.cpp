@@ -8,6 +8,7 @@
 #include "teleport/scan_list.hpp"
 #include "teleport/teleport.hpp"
 #include "people/model_list.hpp"
+#include "ol_build.hpp"
 
 #include "ol/ol.hpp"
 
@@ -16,6 +17,7 @@
 #include <cstring>
 #include <set>
 #include <string>
+#include <vector>
 
 using namespace ol;
 
@@ -215,8 +217,64 @@ TEST(placesAreInTheWorld) {
             }
         }
     }
-    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886 - 1); /* one was there twice */
+    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886 - 2 + 3 - 30); /* one was there twice, one is only a leftover of the game; a wreck has four spots with coins; repeats at one spot are one pin */
     CHECK_EQUAL(static_cast<int32_t>(places.size()), total);
+}
+
+/* "Car Showroom" of the game is 80 m below a street, with nothing there. */
+TEST(carDealershipsAreAboveTheGround) {
+    int32_t seen = 0;
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            if (std::string(group.name) == "Car Dealerships") {
+                for (const CatalogEntry &entry : group.entries) {
+                    CHECK(spotOf(entry).z > 0.0F);
+                    seen++;
+                }
+            }
+        }
+    }
+    CHECK_EQUAL(seen, 5);
+}
+
+TEST(theFirstWreckHasFourSpotsWithCoins) {
+    int32_t seen = 0;
+    std::set<uint32_t> records;
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            for (const CatalogEntry &entry : group.entries) {
+                if (std::string(entry.name).find("Nuestra Señora del Ocio: ") == 0) {
+                    const Vec3 spot = spotOf(entry);
+                    CHECK(spot.distance({.x = -483.0F, .y = -5265.0F, .z = -30.0F}) < 20.0F);
+                    CHECK_EQUAL(std::string(group.name), std::string("Gold Doubloons"));
+                    CHECK(hasFind(entry)); /* one record for each spot, also when it has three coins */
+                    records.insert(recordOf(entry));
+                    seen++;
+                }
+            }
+        }
+    }
+    CHECK_EQUAL(seen, 4);
+    CHECK_EQUAL(records.size(), size_t{4});
+}
+
+/* The source named a thing after the nearest shop, "Fumigation House (book swap, 142 m)", which is somewhere else. */
+TEST(placesAreNamedByWhereTheyAre) {
+    int32_t withoutHeight = 0;
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            std::set<std::string> names;
+            for (const CatalogEntry &entry : group.entries) {
+                const std::string name = entry.name;
+                CHECK(name.find(" m)") == std::string::npos);
+                CHECK(name.size() < 80);
+                names.insert(name);
+                withoutHeight += spotOf(entry).z < -1000.0F ? 1 : 0;
+            }
+            CHECK(names.size() + 3 > static_cast<size_t>(group.entries.size()));
+        }
+    }
+    CHECK(withoutHeight < 2700);
 }
 
 TEST(everyPlaceListOpensAndTeleports) {
@@ -378,7 +436,7 @@ TEST(anyListGoesOnFromTheLastPlace) {
     CHECK(!Player::isTeleporting());
     test::press(test::openCombo);
     const std::string saved = test::game.saved;
-    CHECK(saved.find("teleport_list_places=") != std::string::npos);
+    CHECK(saved.find("teleport_list_ids=") != std::string::npos);
 
     test::start(saved.c_str());
     test::putRest(needs<Player::teleportNeeds>);
@@ -395,6 +453,47 @@ TEST(anyListGoesOnFromTheLastPlace) {
     CHECK(test::select("Reached"));
     CHECK(test::shows(("2 of " + std::to_string(chosen->entries.size())).c_str()) ||
           test::shows(("2 of " + std::to_string(chosen->entries.size()) + ": " + chosen->entries[1].name).c_str()));
+}
+
+namespace {
+
+/* The same characters as in the settings file. */
+std::string savedAs(const std::vector<uint32_t> &numbers) {
+    constexpr char digits[] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_";
+    std::string text;
+    for (const uint32_t number : numbers) {
+        for (int32_t shift = 30; shift >= 0; shift -= 6) {
+            text += digits[(number >> static_cast<uint32_t>(shift)) & 63U];
+        }
+    }
+    return text + "\n";
+}
+
+/* What Reached says after a start with these settings: list and place, both as text. */
+bool reaches(const std::string &settings, const CatalogGroup &group, int32_t row) {
+    test::start(settings.c_str());
+    test::putRest(needs<Player::teleportNeeds>);
+    test::openMenu();
+    const bool isThere = test::choose("Teleport") && test::choose("Go through a list") && test::select("Reached");
+    const std::string count = std::to_string(row) + " of " + std::to_string(group.entries.size());
+    return isThere && test::shows(group.name) &&
+           (test::shows(count.c_str()) || test::shows((count + ": " + group.entries[row - 1].name).c_str()));
+}
+
+} // namespace
+
+/* A new version may add places to a list, move them or take them away. */
+TEST(aSavedPlaceIsFoundAgainInAnotherOrder) {
+    const CatalogGroup &group = placeSections[0].groups[1]; /* the second list */
+    const uint32_t id = group.entries[4].id + 1U;
+    const std::string rows = "teleport_list=" + savedAs({2}) + "teleport_list_places=" + savedAs({0, 9});
+    CHECK(reaches(rows, group, 9)); /* a file of 1.39.0 or older has only rows */
+    CHECK(reaches(rows + "teleport_last_id=" + savedAs({id}) + "teleport_list_ids=" + savedAs({0, id}), group, 5));
+    const std::string moved = "teleport_list=" + savedAs({1}) + "teleport_list_places=" + savedAs({9});
+    CHECK(reaches(moved + "teleport_last_id=" + savedAs({id}) + "teleport_list_ids=" + savedAs({id}), group, 5)); /* also in another list */
+    CHECK(reaches(rows + "teleport_list_ids=" + savedAs({0, 60'000}), group, 8)); /* the place is gone */
+    const auto size = static_cast<int32_t>(group.entries.size());
+    CHECK(reaches("teleport_list=" + savedAs({2}) + "teleport_list_places=" + savedAs({0, 4'000'000'000U}), group, size));
 }
 
 TEST(aMagazineInAPenthouseIsNotLookedForOnTheStreet) {
@@ -647,6 +746,98 @@ int32_t runScan(int32_t frames, uint32_t held = 0) {
 
 } // namespace
 
+TEST(tellsAboutANewVersion) {
+    const auto shown = [](int32_t newestOne, const char *text) {
+        startWith("");
+        test::game.newestVersion = newestOne;
+        test::openMenu();
+        return test::choose("About") && test::select("Newest version") && test::shows(text);
+    };
+    const int32_t own = versionNumber(version::menu);
+    CHECK(own > 0);
+    CHECK(shown(newest::notKnownYet, "Looking..."));
+    CHECK(shown(newest::notReached, "GitHub did not answer"));
+    CHECK(shown(newest::notAsked, version::updateUrl[0] == '\0' ? "Not in this build" : "Not looked for"));
+    CHECK(shown(own, (std::string(version::menu) + ", you have it").c_str()));
+    CHECK(shown(999'000'001, "999.0.1, get it on GitHub"));
+    CHECK(shown(1, "0.0.1, yours is newer"));
+    CHECK(test::select("Author") && test::shows("xEsurient"));
+    CHECK(test::choose("Look for a new version"));
+    test::press(test::openCombo);
+    CHECK(test::game.saved.find("update_check=0\n") != std::string::npos); /* as the loader reads it */
+}
+
+TEST(newerVersionIsToldOnceInTheHelpBox) {
+    const auto isTold = [] { return test::game.help.find("is out.") != std::string::npos; };
+    const int32_t own = versionNumber(version::menu);
+    for (const int32_t none : {newest::notKnownYet, newest::notReached, newest::notAsked, own, 1}) {
+        startWith("");
+        test::game.newestVersion = none;
+        test::frames(5);
+        CHECK(!isTold());
+    }
+
+    /* The answer comes later, while the game cannot show a text. */
+    startWith("");
+    test::frames(5);
+    const int32_t before = test::game.helpCalls;
+    CHECK(before > 0); /* which buttons open the menu */
+    test::game.newestVersion = 999'000'001;
+    test::game.helpEnabled = 0;
+    test::frames(5);
+    CHECK_EQUAL(test::game.helpCalls, before);
+    test::game.helpEnabled = 1;
+    test::frame();
+    CHECK(isTold());
+    CHECK(test::game.help.find("999.0.1 is out. You have " + std::string(version::menu) + ".") != std::string::npos);
+    for (int32_t i = 0; i < 100; i++) {
+        test::game.clock += 1'000'000; /* so the help box would take the same text again */
+        test::frame();
+    }
+    CHECK_EQUAL(test::game.helpCalls, before + 1);
+
+    /* Known from the start: the buttons that open the menu are told too. */
+    startWith("");
+    test::game.newestVersion = 999'000'001;
+    test::frames(5);
+    CHECK_EQUAL(test::game.helpCalls, 2);
+}
+
+/* At 60 frames a second, where the paced count stays the same for two frames. */
+TEST(whatToScanIsToldSomeSecondsAfterTheArrival) {
+    startWith("teleport_scan_kind=1\n");
+    test::putRest(needs<Player::teleportNeeds>);
+    Move::use();
+    test::put(
+        natives::surfaceHeight, +[](NativeContext *context) {
+            constexpr float height = 4.0F;
+            std::memcpy(context->args[3].p, &height, sizeof height);
+            context->result[0].u = 1;
+        });
+    const auto framesUntil = [](auto isDone) {
+        int32_t count = 0;
+        while (!isDone() && count < 2000) {
+            test::game.clock += 16'667;
+            test::frame();
+            count++;
+        }
+        return count;
+    };
+    test::openMenu();
+    CHECK(test::choose("Teleport"));
+    CHECK(test::choose("Phone scans (WAiNK)"));
+    for (int32_t i = 0; i < 4; i++) { /* starting at even and odd counts */
+        const ScanTarget &target = scanLists[1][i];
+        CHECK(test::choose("Next one"));
+        framesUntil([] { return !Player::isTeleporting(); });
+        test::game.help.clear();
+        const int32_t frames = framesUntil([&target] { return test::game.help.find(target.what) != std::string::npos; });
+        CHECK(frames > 230 && frames < 250);
+        test::game.clock += 16'667;
+        test::frame();
+    }
+}
+
 TEST(thePhoneScansWithTheMenusHelp) {
     for (const bool isInverted : {false, true}) {
         startScanning("teleport_scan_kind=1\n", isInverted);
@@ -826,7 +1017,7 @@ TEST(aDescribedFloorIsKept) {
             }
         }
     }
-    CHECK_EQUAL(roofs, 8);
+    CHECK_EQUAL(roofs, 3); /* the other five have the height of the roof itself */
     CHECK_EQUAL(floors, 3);
 }
 
@@ -896,7 +1087,7 @@ TEST(placesAreFoundFromTheTop) {
     CHECK(finds("ship crate vice", "Nothing found"));
     CHECK(finds("crate vice city 163", "Yellow loot crate: Vice City #163"));
     CHECK(finds("jump thundergolf", "Stunt Jump Thundergolf"));
-    CHECK(finds("fountain youth", "Pet Pep Veterinary (fountain of youth hatch, 63 m)"));
+    CHECK(finds("fountain youth", "Hatch of the Fountain of Youth, Capri"));
     CHECK(finds("raceway refreshments", "Gellhorn International Raceway Refreshments"));
 }
 

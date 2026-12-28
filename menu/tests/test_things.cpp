@@ -267,12 +267,53 @@ TEST(theGameItselfMarksAFind) {
         CHECK(isFound(*entryOf(1)));
         CHECK(unlockFind(*entryOf(1), true) == Unlock::Already);
         CHECK(unlockFind(*entryOf(0), true) == Unlock::Already);
-        CHECK(unlockFind(*entryOf(9), true) == Unlock::Already); /* no record */
+        CHECK(unlockFind(*entryOf(9), true) == Unlock::Missing); /* this game has no record of it */
+        const CatalogEntry shop = {.name = "", .id = 0xffff};
+        CHECK(unlockFind(shop, true) == Unlock::Unknown);
         CHECK_EQUAL(marks, 1);
         CHECK(unlockFind(*entryOf(3), false) == Unlock::Done);
         CHECK_EQUAL(lastShown, 0U);
         test::put(addresses::codeEnd, static_cast<const uint8_t *>(nullptr));
     }
+}
+
+TEST(tellsWhatIsNotInTheGamesList) {
+    test::start("unlock_shows_each=0");
+    fillForUnlock(mark);
+    int32_t missing = 0;
+    int32_t linked = 0;
+    int32_t unknown = 0;
+    int32_t all = 0;
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            for (const CatalogEntry &entry : group.entries) {
+                const Unlock result = unlockFind(entry, false);
+                missing += result == Unlock::Missing ? 1 : 0;
+                unknown += result == Unlock::Unknown ? 1 : 0;
+                linked += hasFind(entry) ? 1 : 0;
+                all++;
+            }
+        }
+    }
+    CHECK_EQUAL(unknown, all - linked);
+    CHECK(missing < linked);
+    CHECK(missing >= linked - 8); /* this game has only four records, and two places can share one */
+    CHECK_EQUAL(unlockRecord(0x12345678, false), Unlock::Missing);
+
+    fillForUnlock(mark);
+    data.managerAt = nullptr; /* no list at all, as while a save loads */
+    CHECK(unlockFind(*entryOf(1), false) == Unlock::Failed);
+
+    fillForUnlock(mark);
+    test::openMenu();
+    CHECK(test::choose("Unlock collectibles"));
+    CHECK(test::choose("Unlock every list"));
+    CHECK(test::choose("Unlock every list"));
+    for (int32_t i = 0; i < 300; i++) {
+        test::game.clock += 16'667;
+        test::frame();
+    }
+    CHECK(test::game.help.find("Not in the game's list: ") != std::string::npos);
 }
 
 TEST(neverCallsAFunctionItDoesNotKnow) {
@@ -380,6 +421,23 @@ TEST(aHideoutIsNoShop) {
         }
     }
     CHECK_EQUAL(found, 1);
+}
+
+TEST(meditationSpotsAreInTheOrderOfTheGuides) {
+    int32_t number = 0;
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            if (std::strcmp(group.name, "Meditation Spots") != 0) {
+                continue;
+            }
+            for (const CatalogEntry &entry : group.entries) {
+                number++;
+                CHECK(std::string(entry.name).starts_with("Meditation " + std::to_string(number) + ": "));
+                CHECK_EQUAL(entry.id, 4491 + number);
+            }
+        }
+    }
+    CHECK_EQUAL(number, 11);
 }
 
 /* As many as the game keeps records of, at least. */

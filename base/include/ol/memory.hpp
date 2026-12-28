@@ -8,14 +8,15 @@
  *     const auto health = memory::read<float>(person + 0x280);
  *     memory::write<float>(person + 0x280, 200.0F);
  *
- * Null, wild and code addresses are refused: reads give 0 and writes return false. An address that
- * looks right but is no longer mapped still crashes the game, so read pointers fresh each time
- * instead of keeping them.
+ * Null, wild and code addresses are refused, and so is memory that the game has given back: reads
+ * give 0 and writes return false. In the game's pool (0x80000000000 and up) that is not known, so an
+ * address there that is gone still crashes the game. Still read pointers fresh each time instead of keeping them: the
+ * game can use the same place for something else, or give it back in the middle of a frame.
  */
 
 namespace ol::memory {
 
-/* Whether `size` bytes at this address may be game data. */
+/* Whether `size` bytes at this address can be read as game data. */
 bool isReadable(uintptr_t address, size_t size);
 
 /* Fills `out` with zeros when it may not be read. */

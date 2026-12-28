@@ -8,6 +8,8 @@ namespace {
 
 Weapon falling = Weapon::None;
 uint32_t startedAt;
+constexpr uint32_t stepFrames = 30;
+uint32_t nextStep; /* since the start */
 bool isDropped; /* at least once */
 
 void finish(const char *message) {
@@ -16,19 +18,20 @@ void finish(const char *message) {
 }
 
 void start(Weapon weapon) {
+    nextStep = stepFrames;
     falling = weapon;
-    startedAt = frameNumber();
+    startedAt = pacedFrames();
     isDropped = false;
 }
 
 /* It has to be in the hands first, which takes a moment. */
 void update() {
-    constexpr uint32_t stepFrames = 30;
     constexpr uint32_t mostFrames = 240;
-    const uint32_t waited = frameNumber() - startedAt;
-    if (falling == Weapon::None || waited == 0 || waited % stepFrames != 0) {
+    const uint32_t waited = pacedFrames() - startedAt;
+    if (falling == Weapon::None || waited < nextStep) {
         return;
     }
+    nextStep = waited + stepFrames;
     const Player player = Player::current();
     const Inventory inventory = player.inventory();
     const bool isCarried = inventory.hasWeapon(falling);
