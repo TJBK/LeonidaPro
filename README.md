@@ -1,48 +1,175 @@
+<div align="center">
+
+<img src="menu/assets/header.png" alt="The header of the menu: a city skyline and palm trees at sunset" width="700">
+
 # LeonidaPro
 
-A story-mode menu for GTA VI on a jailbroken PS5: OpenLeonidaMenu 0.4 as the base, with the features of LeonidaX in English.
+**A story-mode menu for GTA VI on a jailbroken PS5.**<br>
+Teleports to over 10,000 places, collectibles, vehicles, weapons, world, camera and more.
 
-- **Games:** `PPSA01547` and `PPSA38500`, versions `01.002.001` and `01.003.001`. On any other version it stops without writing to the game.
-- **Send** `LeonidaPro.elf` to port 9021, before the game starts or while you play. No ps5debug needed. Use no other menu at the same time.
-- **Open** with R3 + D-pad Right (can be changed in the settings), in story mode. A notification shows that the menu is running.
-- **Files on the console:** `/data/leonidapro/loader.log` and `settings.ini`.
-- **New versions:** a build from GitHub asks GitHub once per start for the newest version and shows a notification and a text in the game's help box when there is one. Turn it off in About.
-- Rows that your game version does not support are grey.
-- **License:** MIT, see `LICENSE`. By James St-Pierre (OpenLeonidaMenu); tables and native ids from LeonidaX by a0yark (MIT).
+[![Download](https://img.shields.io/github/v/release/xEsurient/LeonidaPro?label=download&color=ff7a6b)](https://github.com/xEsurient/LeonidaPro/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/xEsurient/LeonidaPro/release.yml?branch=main&label=build)](https://github.com/xEsurient/LeonidaPro/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-6b4a7a)](LICENSE)
 
-> For your own console and game, in single player only. Back up your story save first.
+[Website](https://xesurient.github.io/LeonidaPro/) · [Changelog](https://xesurient.github.io/LeonidaPro/changelog.html)
 
-## Two parts
+[Quick start](#quick-start) · [Features](#features) · [Good to know](#good-to-know) · [Problems](#problems) · [Build](#build) · [Credits](#credits)
 
-| Folder | What it is |
+</div>
+
+> [!NOTE]
+> LeonidaPro is a fork of **[OpenLeonidaMenu](https://github.com/jamesst20/OpenLeonidaMenu)** by James St-Pierre. Its
+> 0.4 release is the base: the loader, the drawing, the controls and the C++ API.
+
+> [!WARNING]
+> For your own console and your own game, in single player only. **Back up your story save first.** Some options, such as
+> unlocking collectibles, cannot be undone.
+
+## Quick start
+
+1. Download `LeonidaPro-v….elf` from the [latest release](https://github.com/xEsurient/LeonidaPro/releases/latest).
+2. Send it to your PS5 on **port 9021** with any payload sender, before the game starts or while you play.
+3. Load into story mode. A notification tells you that the menu is running.
+4. Press **R3 + D-pad Right** to open it.
+
+Or let the PS5 download it, with updates: add this source to
+[PS5 Payload Manager](https://github.com/itsPLK/ps5-payload-manager)
+([how to](https://xesurient.github.io/LeonidaPro/#ps5)).
+
+```
+https://xesurient.github.io/LeonidaPro/payloads.json
+```
+
+| Button | What it does |
 |---|---|
-| `base/` | Loading, drawing, controls, the API, offsets and tests. A fork leaves this alone, so it can take updates without conflicts. |
-| `menu/` | The menu itself: name, version, pages, features, colors, images. A fork changes anything here. |
+| R3 + D-pad Right | Open the menu (you can change it in Settings) |
+| Cross | Choose |
+| D-pad Left / Right | Change a value |
+| Square | Reset a value |
+| R3 | Search |
+| Triangle | Put a row on the quick wheel |
+| Circle | Back, or hold it to close. The menu opens again on the same page |
 
-To make your own menu, start with [base/docs/FORKING.md](base/docs/FORKING.md).
+You need a jailbroken PS5 with an ELF loader. ps5debug is not needed. Do not use another menu at the same time.
+
+### Supported games
+
+| | |
+|---|---|
+| Game | `PPSA01547`, `PPSA38500` |
+| Version | `01.003.001`, `01.002.001` |
+| Tested on | PS5 Pro, firmware 14.42, game `PPSA01547` `01.003.001` |
+
+On any other version the menu stops without writing to the game. Options that your version does not support are grey.
+
+## Features
+
+### Teleport
+
+- **Over 10,000 places**: landmarks, collectibles, shops, ATMs, safes, vehicle spawns, stunt jumps, 416 easter eggs and
+  much more. Long lists are split by region, district or type.
+- **Lands where you want to be**: on the right floor, in front of a thing instead of inside it, and only once the room
+  has loaded. For a place that is only roughly known, you land next to it with a mark on the map.
+- **Easter eggs in order**: those with several steps are numbered, with codes, times and buttons in the names.
+- **Go through a list** place by place. A check mark shows what the game counts as found, an eye where you have been.
+- **Phone scans**: goes to the next thing to scan and helps you to point the phone at it.
+- To your waypoint, your last vehicle or your own saved places.
+
+### Everything else
+
+| Page | What is on it |
+|---|---|
+| **Player** | God mode, endless stamina and focus, no ragdoll, wanted level, flying, super jump, air dash, glide, slow motion |
+| **Fitness and relationship** | Levels and body of Lucia and Jason, training, and how well they get on |
+| **Weapons** | All weapons and special versions, endless ammo, aimbot and recoil, shooting range medals |
+| **Items** | Any item, a stash bag, or items on the ground to pick up |
+| **Clothes and looks** | The wardrobe, piece by piece |
+| **Vehicles** | Get any vehicle, parts and paint, a garage with 100 slots, boost, endless fuel |
+| **Unlock collectibles** | One at a time, a whole list, or all of them |
+| **Money** | Cash and bank |
+| **People** | Bodyguards, people and animals, and the animals that Bret wants |
+| **World** | Weather, snow, time, traffic and people on the streets |
+| **Camera** | Field of view, first person, free, top-down and orbit camera |
+| **Chaos** | Meteor shower, black hole, explosions, launching vehicles |
+| **Misc** | 60 FPS, resolution, overlay, radio, master key, safe codes, the whole map |
+| **Settings** | Themes, size and place of the menu, and its buttons |
+
+The **overlay** shows FPS, frame times, temperatures, fan speed and more, with one switch for all of it.
+
+## Good to know
+
+- **Save in another slot** before you unlock collectibles or win medals. Those become part of your story save.
+- **60 FPS** lifts the limit of the game. What you get depends on the scene and the resolution.
+- **New versions**: a build from this page asks GitHub once per start for the newest version, and tells you when there is
+  one. You can turn that off in About.
+- The menu keeps its files in `/data/leonidapro/`: `settings.ini` and `loader.log`.
+
+## Problems
+
+[Open an issue](https://github.com/xEsurient/LeonidaPro/issues) with:
+
+- your firmware, and the game and menu versions (both are in About)
+- what you did just before, with the name of the row or the place
+- `/data/leonidapro/loader.log` from your console. Look through it before you share it.
 
 ## Build
 
-You need `clang`, `ld.lld`, `llvm-objcopy` and `llvm-nm` (LLVM), Python 3.9 or newer, and for the
-payload the PS5 payload SDK in `/opt/ps5-payload-sdk` or wherever `PS5_PAYLOAD_SDK` points.
+You need LLVM (`clang`, `ld.lld`, `llvm-objcopy`, `llvm-nm`), Python 3.9 or newer, and the
+[PS5 payload SDK](https://github.com/ps5-payload-dev/sdk) in `/opt/ps5-payload-sdk` or wherever `PS5_PAYLOAD_SDK` points.
 
 ```sh
-make                              # build/leonidapro.elf, with debug information
 make release                      # a build to give away, in build/release/
-make deploy PS5_HOST=<address>    # build it and send it to the console, port 9021
+make deploy PS5_HOST=<address>    # build it and send it to the console
 make test                         # run the tests on your computer
-make check                        # everything that must pass before a commit
 make help                         # the other commands
 ```
 
-On macOS, put Homebrew's LLVM on the path first: `export PATH="$PATH:/opt/homebrew/opt/llvm/bin"`.
-`make check` also needs `clang-format`, `clang-tidy` and `ruff`.
+<details>
+<summary>macOS, and checks before a commit</summary>
 
-## More
+On macOS, put Homebrew's LLVM on the path first:
 
-- [FORKING.md](base/docs/FORKING.md): make your own menu, with an example, and keep it up to date
-- [API.md](base/docs/API.md): what a page or feature can use
-- [OFFSETS.md](base/docs/OFFSETS.md): game addresses, and supporting another game version
-- [LOADER.md](base/docs/LOADER.md): how the menu gets into the game
-- [RENDERING.md](base/docs/RENDERING.md): how it is drawn
-- [NATIVES.md](base/docs/NATIVES.md) and [HOOKS.md](base/docs/HOOKS.md): facts about the game
+```sh
+export PATH="$PATH:/opt/homebrew/opt/llvm/bin"
+```
+
+`make check` runs everything that has to pass before a commit. It also needs `clang-format`, `clang-tidy` and `ruff`.
+
+</details>
+
+On GitHub, a push to `main` with a new number in `menu/VERSION` builds, tests and releases that version.
+
+### How it is divided
+
+| Folder | What it is |
+|---|---|
+| `base/` | From OpenLeonidaMenu, with changes of our own: loading, drawing, controls, the API, offsets and tests |
+| `menu/` | LeonidaPro itself: pages, lists, colors and pictures |
+
+The documents of the base explain how it works:
+[API](base/docs/API.md) ·
+[Loader](base/docs/LOADER.md) ·
+[Rendering](base/docs/RENDERING.md) ·
+[Offsets](base/docs/OFFSETS.md) ·
+[Natives](base/docs/NATIVES.md) ·
+[Hooks](base/docs/HOOKS.md)
+
+To make a menu of your own, start with [OpenLeonidaMenu](https://github.com/jamesst20/OpenLeonidaMenu) and its
+[guide for forks](base/docs/FORKING.md).
+
+## Credits
+
+- **[OpenLeonidaMenu](https://github.com/jamesst20/OpenLeonidaMenu)** by James St-Pierre: the base of this menu (MIT)
+- **LeonidaX** by a0yark: tables and native ids (MIT)
+- **LeonidaPro** by [xEsurient](https://github.com/xEsurient)
+
+Places and names come from the game itself and from maps made by players, corrected and sorted for this menu:
+
+- [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) by jeanropke
+- [gta6karte.de](https://gta6karte.de/en/map/)
+- [gta6-maps.net](https://gta6-maps.net/) and [Progressbar](https://progressbar.gg/gta6/map/), with data of the Open GTA 6
+  Map by fbritoferreira ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); names and positions were changed
+
+## License
+
+MIT, see [LICENSE](LICENSE). This is a fan project. It has nothing to do with Rockstar Games, Take-Two or Sony.

@@ -218,7 +218,7 @@ TEST(placesAreInTheWorld) {
             }
         }
     }
-    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886 - 2 + 3 - 30 + 4 - 46 + 136 - 15 - 4); /* one was there twice, one is only a leftover of the game; a wreck has four spots with coins; repeats at one spot are one pin; entrances of bunkers and a lift; labs and stations that were there twice; easter eggs of another map, and those told twice */
+    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886 - 2 + 3 - 30 + 4 - 46 + 136 - 15 - 4 - 4); /* one was there twice, one is only a leftover of the game; a wreck has four spots with coins; repeats at one spot are one pin; entrances of bunkers and a lift; labs and stations that were there twice; easter eggs of another map, those told twice; magazines that were there twice */
     CHECK_EQUAL(static_cast<int32_t>(places.size()), total);
 }
 
@@ -594,7 +594,7 @@ TEST(aMagazineInAPenthouseIsNotLookedForOnTheStreet) {
     CHECK(test::choose("Collecting"));
     const std::string label = "Curiosities (" + std::to_string(placeSections[0].groups[1].entries.size()) + ")";
     CHECK(test::choose(label.c_str()));
-    CHECK(test::choose("Pout Magazine"));
+    CHECK(test::choose("Pout Magazine: Orange-Purple Neon Cat Eye"));
     test::frames(200);
     CHECK(!Player::isTeleporting());
     const Vec3 end = Move::argument<Vec3>(2);
@@ -1328,7 +1328,7 @@ TEST(settingsKeysAreUnique) {
     }
 }
 
-/* A book swap: its record is not known, so the place where the player is gets the mark. */
+/* A message in a bottle: its record is not known, so the place where the player is gets the mark. */
 TEST(aFindWithoutALinkMarksWhereThePlayerIs) {
     struct {
         uint32_t record;
@@ -1348,11 +1348,11 @@ TEST(aFindWithoutALinkMarksWhereThePlayerIs) {
     startWith("");
     test::putRest(needs<Player::teleportNeeds>);
     test::put(menu::addresses::discoverables, &managerAt);
-    const CatalogGroup *swaps = nullptr;
+    const CatalogGroup *bottles = nullptr;
     for (const CatalogGroup &group : placeSections[0].groups) {
-        swaps = std::string(group.name) == "Book Swaps" ? &group : swaps;
+        bottles = std::string(group.name) == "Messages in Bottles" ? &group : bottles;
     }
-    CHECK(swaps != nullptr);
+    CHECK(bottles != nullptr && !hasFind(bottles->entries[1]));
     walker = {};
     test::put(
         natives::entityMove, +[](NativeContext *context) { std::memcpy(&walker, &context->args[2], sizeof walker); });
@@ -1367,18 +1367,18 @@ TEST(aFindWithoutALinkMarksWhereThePlayerIs) {
     const auto openList = [&](const std::string &counts) {
         CHECK(test::choose("Places and collectibles"));
         CHECK(test::choose("Collecting"));
-        CHECK(test::choose(("Book Swaps (" + counts + ")").c_str()));
+        CHECK(test::choose(("Messages in Bottles (" + counts + ")").c_str()));
     };
     const auto goBack = [] {
         for (int32_t i = 0; i < 3; i++) {
             test::press(buttons::circle);
         }
     };
-    const std::string all = std::to_string(swaps->entries.size());
+    const std::string all = std::to_string(bottles->entries.size());
     test::openMenu();
     CHECK(test::choose("Teleport"));
     openList(all);
-    CHECK(test::choose(swaps->entries[1].name));
+    CHECK(test::choose(bottles->entries[1].name));
     for (int32_t i = 0; i < 600; i++) {
         test::game.clock += 33'333;
         test::frame();
@@ -1388,7 +1388,7 @@ TEST(aFindWithoutALinkMarksWhereThePlayerIs) {
     goBack();
     test::press(test::openCombo);
     CHECK(test::game.saved.find("teleport_visited=") != std::string::npos);
-    walker = spotOf(swaps->entries[1]) + Vec3{.x = 2.0F};
+    walker = spotOf(bottles->entries[1]) + Vec3{.x = 2.0F};
     state[0x20] = 5;
     test::frames(5);
     test::openMenu();

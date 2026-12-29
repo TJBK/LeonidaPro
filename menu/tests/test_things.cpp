@@ -536,11 +536,77 @@ TEST(aWholeKindGetsItsMarks) {
     }
 }
 
+/* The game counts a magazine once, whichever of its copies was read. */
+TEST(oneCopyOfAMagazineIsEnough) {
+    CHECK_EQUAL(findCopies.size(), 10);
+    for (const List<const uint32_t> &copies : findCopies) {
+        const CatalogEntry *place = nullptr;
+        int32_t places = 0;
+        for (const PlaceSection &section : placeSections) {
+            for (const CatalogGroup &group : section.groups) {
+                for (const CatalogEntry &entry : group.entries) {
+                    if (recordOf(entry) == copies[0]) {
+                        CHECK_EQUAL(std::string(group.name), std::string("Magazines, Books and Comics"));
+                        place = &entry;
+                        places++;
+                    }
+                }
+            }
+        }
+        CHECK(place != nullptr && places >= 2);
+        test::start("");
+        test::putRest(needs<Player::teleportNeeds>);
+        fillForUnlock(mark);
+        const uint32_t last = copies[copies.size() - 1];
+        data.nodes[0].record = last;
+        data.nodes[1].record = copies[0];
+        for (const Node *&bucket : data.buckets) {
+            bucket = nullptr;
+        }
+        for (Node *const node : {&data.nodes[0], &data.nodes[1]}) {
+            node->next = data.buckets[node->record % bucketCount];
+            data.buckets[node->record % bucketCount] = node;
+        }
+        uint8_t *const read = data.states[0] + 0x20;
+        data.states[1][0x20] = 0;
+        *read = 0;
+        CHECK_EQUAL(titleOf(last), copies[0]);
+        CHECK(!isFound(*place));
+        *read = 5; /* another copy than the one that stands for the title */
+        CHECK(isFound(*place));
+        CHECK_EQUAL(countFinds({&copies[0], 1}).found, 1);
+        CHECK(unlockFind(*place, false) == Unlock::Already);
+        *read = 0;
+        CHECK(unlockFind(*place, false) == Unlock::Done);
+        CHECK(isFound(*place));
+    }
+}
+
+/* All 27 titles, and the seven Pick Your Path books of the book swaps. */
+TEST(everythingToReadHasItsRecord) {
+    std::set<uint32_t> titles;
+    std::set<uint32_t> swaps;
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            for (const CatalogEntry &entry : group.entries) {
+                if (std::string(group.name) == "Magazines, Books and Comics" && hasFind(entry)) {
+                    titles.insert(recordOf(entry));
+                } else if (std::string(group.name) == "Book Swaps") {
+                    CHECK(hasFind(entry));
+                    swaps.insert(recordOf(entry));
+                }
+            }
+        }
+    }
+    CHECK_EQUAL(titles.size(), 27U);
+    CHECK_EQUAL(swaps.size(), 7U);
+}
+
 /* The page with the counts goes by their order. */
 TEST(theKindsAreInTheOrderOfThePage) {
     constexpr const char *names[] = {"Cocaine Flamingos",     "Meteorites",     "Street Art",     "No Flusher Tags",
-                                     "Billboards and Murals", "Luxury Watches", "Clothing Finds", "Styling magazines",
-                                     "Tattoo magazines"};
+                                     "Billboards and Murals", "Luxury Watches", "Clothing Finds", "Styling Magazines",
+                                     "Tattoo Magazines"};
     for (int32_t i = 0; i < static_cast<int32_t>(sizeof names / sizeof *names); i++) {
         CHECK_EQUAL(std::string(findKinds[i].name), std::string(names[i]));
     }

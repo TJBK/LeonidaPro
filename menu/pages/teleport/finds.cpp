@@ -162,7 +162,35 @@ bool findNode(uint32_t record, Node &found) {
     return result;
 }
 
+/* All records of the same title, or none when there is only this one. */
+List<const uint32_t> copiesOf(uint32_t record) {
+    for (const List<const uint32_t> &copies : findCopies) {
+        for (const uint32_t copy : copies) {
+            if (copy == record) {
+                return copies;
+            }
+        }
+    }
+    return {};
+}
+
+bool isAnyFound(List<const uint32_t> records) {
+    // NOLINTNEXTLINE(readability-use-anyofallof): there is no standard library here
+    for (const uint32_t record : records) {
+        Node node = {};
+        if (findNode(record, node) && isFound(node)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
+
+uint32_t titleOf(uint32_t record) {
+    const List<const uint32_t> copies = copiesOf(record);
+    return copies.size() > 0 ? copies[0] : record;
+}
 
 uint32_t recordOf(const CatalogEntry &entry) {
     int32_t first = 0;
@@ -184,7 +212,8 @@ uint32_t recordOf(const CatalogEntry &entry) {
 
 bool isFound(const CatalogEntry &entry) {
     Node node = {};
-    return findNode(recordOf(entry), node) && isFound(node);
+    const uint32_t record = recordOf(entry);
+    return (findNode(record, node) && isFound(node)) || isAnyFound(copiesOf(record));
 }
 
 FindCount countFinds(List<const uint32_t> records) {
@@ -193,7 +222,7 @@ FindCount countFinds(List<const uint32_t> records) {
         Node node = {};
         if (findNode(record, node)) {
             count.all++;
-            count.found += isFound(node) ? 1 : 0;
+            count.found += isFound(node) || isAnyFound(copiesOf(record)) ? 1 : 0;
             count.sold += isSold(node) ? 1 : 0;
         }
     }
@@ -244,7 +273,7 @@ Unlock unlock(uint32_t record, bool showsMessage) {
     if (!memory::isReadable(node.state, statusAt + 1)) {
         return Unlock::Failed;
     }
-    if ((memory::read<uint8_t>(node.state + statusAt) & foundBit) != 0) {
+    if ((memory::read<uint8_t>(node.state + statusAt) & foundBit) != 0 || isAnyFound(copiesOf(record))) {
         return Unlock::Already;
     }
     /* Only a function that is known to be the right one is called. */

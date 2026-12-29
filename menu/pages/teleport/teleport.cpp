@@ -373,10 +373,11 @@ uint32_t findsSeen; /* since the arrival at a scan */
 
 void markFound(uint32_t record) {
     findsSeen++;
+    const uint32_t title = titleOf(record);
     const CatalogEntry *marked = nullptr;
     float distance = 0.0F;
     for (const Find &find : allFinds) { /* a thing can be in two lists */
-        const CatalogEntry *const entry = find.record == record ? entryWithId(find.entry) : nullptr;
+        const CatalogEntry *const entry = find.record == title ? entryWithId(find.entry) : nullptr;
         if (entry != nullptr) {
             setDone(*entry, true);
             marked = entry;

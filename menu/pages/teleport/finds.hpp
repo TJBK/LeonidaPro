@@ -22,6 +22,13 @@ struct FindKind {
 
 extern const ol::List<const FindKind> findKinds;
 
+/* Magazines with several copies, each with a record of its own. The game counts the title once, whichever copy was read.
+ * The first record stands for the title in `allFinds`. */
+extern const ol::List<const ol::List<const uint32_t>> findCopies;
+
+/* The record that stands for the title that this one is a copy of, or the same record. */
+uint32_t titleOf(uint32_t record);
+
 /* Whether the player has found what is there. False too for a place that the game keeps no record of. */
 bool isFound(const ol::CatalogEntry &entry);
 
