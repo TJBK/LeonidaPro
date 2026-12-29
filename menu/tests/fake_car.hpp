@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 /*
@@ -47,12 +48,27 @@ class FakeCar {
         }
         table = {.unknown = {}, .count = static_cast<uint32_t>(places.size()), .places = places.data()};
         assetMemory = reinterpret_cast<uintptr_t>(assets.data());
+        variants = {.unknown = {}, .count = 0, .places = nullptr};
         wornIds = worn;
         writeLook();
         Entities::set(0, kindField, ol::EntityKind::Vehicle);
         Entities::set(0, idField, 3U);
         std::memcpy(archetype + modelField, &model, sizeof model);
         Entities::set(0, archetypeField, static_cast<const uint8_t *>(archetype));
+    }
+
+    /* Gives the model a ready-made look with these parts. Call it after use(). */
+    static void giveLook(std::vector<uint32_t> ids) {
+        variantIds = std::move(ids);
+        variantData = {.unknown = {}, .count = static_cast<uint32_t>(variantIds.size()), .unknown2 = 0, .ids = variantIds.data()};
+        const size_t number = parts.size();
+        assets.resize(number + 2); /* a variant is longer than a part */
+        assets[number] = {.unknown1 = {}, .data = &variantData, .unknown2 = 0, .isLoaded = 1, .unknown3 = {}};
+        std::memcpy(reinterpret_cast<uint8_t *>(&assets[number]) + 0x28, &model, sizeof model);
+        variantPlace = static_cast<uint32_t>(number * sizeof(Asset));
+        assetMemory = reinterpret_cast<uintptr_t>(assets.data());
+        variants = {.unknown = {}, .count = 1, .places = &variantPlace};
+        writeLook();
     }
 
     static bool wears(uint32_t part) { return std::ranges::find(wornIds, part) != wornIds.end(); }
@@ -88,6 +104,13 @@ class FakeCar {
         uint8_t unknown[0x14];
         uint32_t count;
         const uint32_t *places;
+    };
+
+    struct VariantData {
+        uint8_t unknown[0x20];
+        uint32_t count;
+        uint32_t unknown2;
+        const uint32_t *ids;
     };
 
     static void add(ol::NativeContext *context) {
@@ -128,8 +151,11 @@ class FakeCar {
     static inline std::vector<uint32_t> wornIds;
     static inline Table table;
     static inline const Table *tablePointer = &table;
-    static inline const Table noVariants = {.unknown = {}, .count = 0, .places = nullptr};
-    static inline const Table *variantsPointer = &noVariants;
+    static inline std::vector<uint32_t> variantIds;
+    static inline VariantData variantData;
+    static inline uint32_t variantPlace;
+    static inline Table variants;
+    static inline const Table *variantsPointer = &variants;
     static inline uintptr_t assetMemory;
     alignas(8) static inline uint8_t archetype[modelField + sizeof model];
     alignas(8) static inline uint8_t look[lookParts + 0x10];

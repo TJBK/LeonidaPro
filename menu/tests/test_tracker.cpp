@@ -94,17 +94,42 @@ TEST(aNewVehicleKeepsTheGamesTracker) {
 
 TEST(aNewVehicleGetsTheChosenTracker) {
     spawnSaved("garage0=00000700000000000a00000k\nvehicle_new_tracker=3\nvehicle_trackers=1\n");
+    FakeCar::giveLook({engine, advanced});
+    test::frames(70);
     CHECK(FakeCar::wears(advanced));
     CHECK(!FakeCar::wears(tracker));
     CHECK(FakeCar::wears(engine));
-
-    useCar(); /* the game fits its own later */
-    test::frames(40);
-    CHECK(FakeCar::wears(advanced));
-    CHECK(!FakeCar::wears(tracker));
 
     test::press(buttons::circle); /* back from the garage */
     CHECK(test::choose("Remove the tracker"));
     test::frames(70);
     CHECK(!FakeCar::wears(advanced)); /* it does not come back */
+}
+
+/* It keeps its own when the game never gives the chosen one to the model. */
+TEST(aNewVehicleOnlyGetsATrackerThatFitsIt) {
+    spawnSaved("garage0=00000700000000000a00000k\nvehicle_new_tracker=3\n");
+    test::frames(70);
+    CHECK(!FakeCar::wears(advanced));
+    CHECK(FakeCar::wears(tracker));
+}
+
+TEST(theTrackerSettingLeavesTheLastVehicleAlone) {
+    spawnSaved("garage0=00000700000000000a00000k\nvehicle_new_tracker=1\n");
+    FakeCar::giveLook({engine, advanced});
+    test::press(buttons::circle);
+    CHECK(test::select("Tracker on new vehicles"));
+    for (int32_t i = 0; i < 5; i++) {
+        test::press(buttons::padRight);
+        test::frames(70);
+        CHECK(FakeCar::wears(tracker));
+        CHECK(!FakeCar::wears(advanced));
+    }
+}
+
+/* The build that had more trackers may have saved one of those. */
+TEST(aSavedTrackerThatIsGoneIsNone) {
+    spawnSaved("garage0=00000700000000000a00000k\nvehicle_new_tracker=5\n");
+    test::frames(70);
+    CHECK(!FakeCar::wears(tracker));
 }

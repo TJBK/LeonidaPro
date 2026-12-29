@@ -179,33 +179,33 @@ void removeTracker(const Vehicle &vehicle) {
 /* What the new ones get. The first two are not parts. */
 constexpr int32_t noTracker = 0;
 constexpr int32_t gamesTracker = 1;
-constexpr const char *trackerNames[] = {"None",     "The game's own", "Basic", "Advanced", "Advanced with alarm",
-                                        "Military", "Aircraft",       nullptr};
-constexpr uint32_t trackerParts[] = {
-    0,
-    0,
-    textKeyOf("basic_tracker"),
-    textKeyOf("advanced_tracker"),
-    textKeyOf("advanced_tracker_alarm"),
-    textKeyOf("military_tracker"),
-    textKeyOf("aircraft_tracker"),
-};
+constexpr const char *trackerNames[] = {"None", "The game's own", "Standard", "Advanced", nullptr};
+constexpr uint32_t trackerParts[] = {0, 0, textKeyOf("integrated_tracker"), textKeyOf("advanced_tracker")};
 static_assert(count(trackerNames) == count(trackerParts) + 1);
 
-int32_t fittingsLeft; /* so that a tracker that the player takes off later stays off */
+int32_t lastTracker;    /* what lastMade gets: the setting may change after it */
+int32_t checksUntilFit; /* 0 when there is nothing to fit */
+
+/* Only one that the game itself gives to this model, and only once: a build that kept changing it crashed. */
+void fitTracker(const Vehicle &vehicle, uint32_t id) {
+    static VehiclePart room[mostFittingParts];
+    for (const VehiclePart &part : vehicle.fittingParts(room)) {
+        if (part.id == id && part.slot == tracker) {
+            log("vehicle: fits the chosen tracker"); /* before it, to find a crash */
+            vehicle.fit(part);
+            return;
+        }
+    }
+    showHelp("The game has no such tracker for this vehicle.");
+}
 
 void setNewTracker() {
-    if (newTracker == noTracker) {
+    if (lastTracker == noTracker) {
         if (lastMade.partIn(tracker)) {
             removeTracker(lastMade);
         }
-    } else if (newTracker != gamesTracker && fittingsLeft > 0) {
-        fittingsLeft--;
-        const VehiclePart wanted = partOf(trackerParts[newTracker]);
-        if (wanted && lastMade.partIn(tracker) != wanted) {
-            lastMade.fit(wanted);
-            menu::natives::vehicleTracker.call(lastMade, true);
-        }
+    } else if (checksUntilFit > 0 && --checksUntilFit == 0) {
+        fitTracker(lastMade, trackerParts[lastTracker]);
     }
 }
 
@@ -300,7 +300,7 @@ void bring(const Vehicle &vehicle) {
 
 void forgetNewTracker(const Vehicle &vehicle) {
     if (vehicle == lastMade) {
-        fittingsLeft = 0;
+        checksUntilFit = 0;
     }
 }
 
@@ -404,11 +404,10 @@ void useNew(const Vehicle &vehicle, VehicleResult result) {
     if (newParts.size() > 0) {
         vehicle.wear(newParts);
     }
-    fittingsLeft = 10;
+    lastTracker = newTracker;
+    checksUntilFit = newTracker > gamesTracker ? 2 : 0; /* once, after its own parts are there */
     if (newTracker == noTracker) {
         removeTracker(vehicle);
-    } else {
-        setNewTracker();
     }
     if (entersNew) {
         const Player player = Player::current();
@@ -536,7 +535,7 @@ constexpr Item items[] = {
     Toggle("Get in at once", entersNew),
     Toggle("Remove the last one I got", removesOld).about("A trailer only replaces the last trailer"),
     Choice("Tracker on new vehicles", newTracker, trackerNames)
-        .about("None takes it off each vehicle that you get here.")
+        .about("For the next one that you get. Only a tracker that the game has for it.")
         .needs(needs<trackerNeeds>),
     Submenu("Change parts and paint", partsPage).icon(icons::carGear),
     Submenu("Garage", garagePage).icon(icons::chest).about("Save up to 100 vehicles with their parts and paint."),
