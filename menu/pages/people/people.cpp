@@ -141,6 +141,7 @@ constexpr Setting settings[] = {
     {"people_safe_guards", guardsAreSafe, false},
     {"people_guards_on_map", showsGuards, true},
     {"people_guard_colour", guardColour, colourRange},
+    {"people_convoy_car", convoyCar, convoyCarNames, 0},
 };
 
 constexpr Item items[] = {
@@ -166,6 +167,9 @@ constexpr Item items[] = {
         .icon(icons::carSide)
         .onChange(changeConvoy)
         .about("While you are in a vehicle, two in each car. Call some bodyguards first.")
+        .needs(needs<convoyNeeds>),
+    Choice("Convoy car", convoyCar, convoyCarNames)
+        .about("The kind the game makes for them from now on. Cars that are already driving keep going.")
         .needs(needs<convoyNeeds>),
     Section("Get somebody"),
     Submenu("People and animals", modelsPage).icon(icons::person),

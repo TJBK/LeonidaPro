@@ -269,15 +269,19 @@ bool isReady() {
     return true;
 }
 
-void winOne() {
-    if (isReady()) {
-        Winner::one().start(chosenCourse, 1);
+/* Asks again when another course is chosen than at the first press. */
+template <int32_t most> void winHere() {
+    static SecondPress second;
+    static int32_t asked;
+    if (chosenCourse != asked) {
+        second = {};
+        asked = chosenCourse;
     }
-}
-
-void winCourse() {
-    if (isReady()) {
-        Winner::one().start(chosenCourse, allRounds);
+    char question[128];
+    TextWriter(question).append("This cannot be undone. Press again for ", most == 1 ? "one gold" : "all gold", " at ",
+                                courseNames[chosenCourse], ".");
+    if ((Winner::one().isOn() || second.confirms(question)) && isReady()) {
+        Winner::one().start(chosenCourse, most);
     }
 }
 
@@ -301,10 +305,10 @@ constexpr Item items[] = {
     Info("Gold medals", [](TextWriter &out) { writeGolds(out, -1); }).needs(needs<rangeNeeds>),
     Choice("Course", chosenCourse, courseNames),
     Info("Gold at this course", [](TextWriter &out) { writeGolds(out, chosenCourse); }).needs(needs<rangeNeeds>),
-    Action("Win one gold here", winOne)
+    Action("Win one gold here", winHere<1>)
         .about("Save your game afterwards and load that save, which opens locked rounds. Not while a round is running.")
         .needs(needs<rangeWinNeeds>),
-    Action("Win all gold here", winCourse)
+    Action("Win all gold here", winHere<allRounds>)
         .about("Every level of this course. Also unlocks them.")
         .needs(needs<rangeWinNeeds>),
     Action("Win every gold medal", winAll)
@@ -321,4 +325,7 @@ constexpr Item items[] = {
 
 const Page rangesPage = {.title = "Shooting ranges", .items = ranges::items, .hasFixedRows = true};
 
-const Feature rangesFeature = {.init = [] { ranges::chosenCourse = 0; }};
+/* The next save must not get the medals. */
+constexpr Events rangesEvents = {.playEnded = [] { ranges::Winner::one().cancel(); }};
+
+const Feature rangesFeature = {.init = [] { ranges::chosenCourse = 0; }, .events = &rangesEvents};

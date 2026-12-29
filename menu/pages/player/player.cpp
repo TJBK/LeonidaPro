@@ -49,11 +49,6 @@ EntitySwitch breath(endlessBreath, [](const Entity &entity, bool on) {
 EntitySwitch unseen(policeIgnores, [](const Entity &entity, bool on) { menu::natives::policeIgnore.call(entity, on); });
 EntitySwitch hiding(invisible, [](const Entity &entity, bool on) { entity.setVisible(!on); });
 
-void protectLanding() {
-    isLanding = true;
-    inTheAir = pacedFrames();
-}
-
 void watchFall(const Player &player, bool isOnFoot) {
     constexpr float fastFall = -5.0F;
     constexpr float standing = 1.4F;
@@ -324,6 +319,11 @@ constexpr Item items[] = {
 };
 
 } // namespace
+
+void protectLanding() {
+    isLanding = true;
+    inTheAir = pacedFrames();
+}
 
 void bracePlayer() {
     isBraced = true;

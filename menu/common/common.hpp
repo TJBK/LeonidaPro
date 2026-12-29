@@ -15,6 +15,12 @@ inline bool isEvery(uint32_t frames) {
     return ol::hasPaceAdvanced() && ol::pacedFrames() % frames == 0;
 }
 
+/* False in game versions where the address is not known. */
+inline bool isMissionOn() {
+    return menu::addresses::missionFlag.isKnown() &&
+           ol::memory::read<uint8_t>(menu::addresses::missionFlag.get()) != 0;
+}
+
 /* Something that a mission needs is left alone, or the mission may fail or hang. */
 inline bool isFree(const ol::Entity &entity) {
     return !entity.isFromMission();

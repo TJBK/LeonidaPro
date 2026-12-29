@@ -236,6 +236,8 @@ TEST(thePageChangesTheCriminalProfile) {
     test::press(buttons::padRight);
     CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened); /* not before Cross */
     test::press(buttons::cross);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened); /* the first press only asks */
+    test::press(buttons::cross);
     CHECK(fitness::profileOf(Who::Lucia) == Profile::Violent);
     CHECK(fitness::profileOf(Who::Jason) == Profile::Irredeemable);
 }
@@ -262,6 +264,7 @@ TEST(theLockHoldsTheCriminalProfile) {
     CHECK(test::select("Criminal profile")); /* a worse one, but chosen */
     test::press(buttons::padRight);
     test::press(buttons::padRight);
+    test::press(buttons::cross);
     test::press(buttons::cross);
     const Profile chosen = fitness::profileOf(Who::Lucia);
     CHECK(chosen > Profile::Hardened && chosen < Profile::Irredeemable);
@@ -443,6 +446,8 @@ TEST(thePageShowsAndChangesThem) {
     test::press(buttons::padRight);
     CHECK_EQUAL(fitness::relationship(), 70); /* not before Cross */
     test::press(buttons::cross);
+    CHECK_EQUAL(fitness::relationship(), 70); /* the first press only asks */
+    test::press(buttons::cross);
     CHECK_EQUAL(fitness::relationship(), 75);
     CHECK(test::select("Focus level"));
     CHECK(test::shows(">Level 2<"));
@@ -452,6 +457,7 @@ TEST(thePageShowsAndChangesThem) {
     CHECK_EQUAL(AppRecord::of(Who::Jason).level(Skill::Focus), 3);
 
     CHECK(test::choose("Max out Lucia and Jason"));
+    test::press(buttons::cross);
     for (const Who who : {Who::Lucia, Who::Jason}) {
         for (const Skill skill : {Skill::Strength, Skill::Stamina, Skill::Focus}) {
             CHECK_EQUAL(AppRecord::of(who).level(skill), 4);
@@ -501,6 +507,11 @@ TEST(aBodyStaysAsItWasSet) {
     gameSetsBodies(40);
     test::frames(40);
     CHECK_EQUAL(fitness::bodyOf(Who::Lucia, Skill::Strength), 40);
+
+    begin(("start_all_off=1\n" + saved.substr(saved.find("fitness_bodies="))).c_str()); /* a clean start */
+    gameSetsBodies(40);
+    test::frames(40);
+    CHECK_EQUAL(fitness::bodyOf(Who::Lucia, Skill::Strength), 40);
 }
 
 TEST(aBodyIsOnlyKeptWhenWanted) {
@@ -508,6 +519,7 @@ TEST(aBodyIsOnlyKeptWhenWanted) {
     test::openMenu();
     CHECK(test::choose("Fitness and relationship"));
     CHECK(test::choose("Max out Lucia and Jason"));
+    test::press(buttons::cross);
     CHECK_EQUAL(fitness::bodyOf(Who::Jason, Skill::Focus), 100);
     gameSetsBodies(40);
     test::frames(40);
@@ -594,6 +606,7 @@ TEST(theRelationshipChangesInTheGamesWay) {
         test::press(buttons::padRight);
     }
     test::press(buttons::cross);
+    test::press(buttons::cross);
     CHECK_EQUAL(fitness::relationship(), 100);
     CHECK_EQUAL(numberAt(data.bond + 0x188), 80); /* the story's own again */
     CHECK_EQUAL(data.bond[0x191], 1);
@@ -617,6 +630,7 @@ TEST(onlyLuciaHasAFifthLevelOfStrength) {
     CHECK(test::choose("Fitness and relationship"));
     CHECK(test::shows(">Level 5<"));
     CHECK(test::choose("Max out Lucia and Jason"));
+    test::press(buttons::cross);
     CHECK_EQUAL(lucia.level(Skill::Strength), 5); /* not taken away */
     CHECK_EQUAL(AppRecord::of(Who::Jason).level(Skill::Strength), 4);
 
@@ -795,6 +809,7 @@ TEST(aProfileThatTheGameDoesNotChangeIsWritten) {
     CHECK(test::select("Criminal profile"));
     test::press(buttons::padRight);
     test::press(buttons::cross);
+    test::press(buttons::cross);
     CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened); /* it gets some time for it */
     test::frames(40);
     CHECK(fitness::profileOf(Who::Lucia) == Profile::Violent);
@@ -817,6 +832,7 @@ TEST(theGameHearsOfEachChangeOnce) {
     CHECK(test::choose("Fitness and relationship"));
     CHECK(test::select("Criminal profile")); /* Psycho now */
     test::press(buttons::padLeft);
+    test::press(buttons::cross);
     test::press(buttons::cross);
     CHECK(test::game.help.empty() || test::game.help.find("criminal profile") == std::string::npos);
     test::frames(20); /* the check comes first */
@@ -859,6 +875,7 @@ TEST(theFreezeHoldsTheRelationship) {
 
     CHECK(test::select("Relationship")); /* another one, chosen */
     test::press(buttons::padRight);
+    test::press(buttons::cross);
     test::press(buttons::cross);
     test::frames(70);
     CHECK_EQUAL(fitness::relationship(), 75);
@@ -921,4 +938,60 @@ TEST(aMissionCanChangeAFrozenRelationship) {
     set(data.bond + 0x17c, 20); /* frozen again, at that */
     test::frames(70);
     CHECK_EQUAL(fitness::relationship(), 50);
+}
+
+/* --- The second press ----------------------------------------------------------------------------- */
+
+TEST(maxingOutAsksFirst) {
+    begin();
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    const Memory before = data;
+    CHECK(test::choose("Max out Lucia and Jason"));
+    CHECK_EQUAL(std::memcmp(&before, &data, sizeof data), 0);
+    test::frames(400); /* too late, so it asks again */
+    test::press(buttons::cross);
+    CHECK_EQUAL(std::memcmp(&before, &data, sizeof data), 0);
+    test::press(buttons::cross);
+    CHECK_EQUAL(AppRecord::of(Who::Lucia).level(Skill::Focus), 4);
+}
+
+TEST(anotherRelationshipAsksAgain) {
+    begin();
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::select("Relationship"));
+    test::press(buttons::padRight);
+    test::press(buttons::cross);
+    CHECK(test::game.help.find("again for 75%") != std::string::npos);
+    test::press(buttons::padRight);
+    test::press(buttons::cross);
+    CHECK_EQUAL(fitness::relationship(), 70);
+    CHECK(test::game.help.find("again for 80%") != std::string::npos);
+    test::press(buttons::cross);
+    CHECK_EQUAL(fitness::relationship(), 80);
+}
+
+TEST(anotherProfileOrPersonAsksAgain) {
+    begin();
+    CHECK(fitness::setProfile(Who::Jason, Profile::Hardened)); /* the same row for both */
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::select("Criminal profile"));
+    test::press(buttons::cross);
+    test::press(buttons::padRight);
+    test::press(buttons::cross);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened);
+    CHECK(test::game.help.find("make Lucia Violent") != std::string::npos);
+
+    CHECK(test::select("Person"));
+    test::press(buttons::padRight);
+    CHECK(test::select("Criminal profile"));
+    test::press(buttons::padRight);
+    test::press(buttons::cross);
+    CHECK(fitness::profileOf(Who::Jason) == Profile::Hardened);
+    CHECK(test::game.help.find("make Jason Violent") != std::string::npos);
+    test::press(buttons::cross);
+    CHECK(fitness::profileOf(Who::Jason) == Profile::Violent);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened);
 }

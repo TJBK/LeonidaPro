@@ -325,3 +325,57 @@ TEST(theRangePageAsksBeforeEverything) {
     test::frames(60);
     CHECK_EQUAL(begun.size(), now);
 }
+
+TEST(anotherSaveGetsNoMedalsAndNoSecondPress) {
+    const auto loadASave = [] {
+        test::game.loading = 1;
+        test::frames(3);
+        test::game.loading = 0;
+        while (!isInPlay()) {
+            test::frame();
+        }
+    };
+    startGame();
+    Winner::one().start(-1, ranges::allRounds);
+    test::frames(20);
+    CHECK(Winner::one().isOn());
+    loadASave();
+    CHECK(!Winner::one().isOn());
+
+    startGame();
+    test::openMenu();
+    CHECK(test::choose("Weapons"));
+    CHECK(test::choose("Gold medals"));
+    CHECK(test::choose("Win every gold medal"));
+    loadASave();
+    test::openMenu(); /* on the same page */
+    CHECK(test::choose("Win every gold medal"));
+    CHECK(!Winner::one().isOn()); /* it asks again */
+    test::press(buttons::cross);
+    CHECK(Winner::one().isOn());
+}
+
+TEST(goldAtOneCourseAsksFirst) {
+    for (const char *const row : {"Win one gold here", "Win all gold here"}) {
+        startGame();
+        test::openMenu();
+        CHECK(test::choose("Weapons"));
+        CHECK(test::choose("Gold medals"));
+        CHECK(test::choose(row));
+        test::frames(20);
+        CHECK_EQUAL(begun.size(), 0U);
+        CHECK(test::select("Course"));
+        test::press(buttons::padRight);
+        CHECK(test::choose(row)); /* another course, so it asks again */
+        test::frames(20);
+        CHECK_EQUAL(begun.size(), 0U);
+        CHECK(test::game.help.find("Griffin: Compound") != std::string::npos);
+        test::press(buttons::cross);
+        CHECK(Winner::one().isOn());
+        test::press(buttons::cross); /* stops it at once */
+        CHECK(!Winner::one().isOn());
+        CHECK(test::game.help.find("Stopped.") != std::string::npos);
+        test::press(buttons::cross); /* and does not count as a first press */
+        CHECK(!Winner::one().isOn());
+    }
+}

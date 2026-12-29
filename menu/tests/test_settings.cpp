@@ -1,5 +1,6 @@
 #include "check.hpp"
 #include "game.hpp"
+#include "recorded.hpp"
 
 #include "ol/ol.hpp"
 
@@ -34,4 +35,86 @@ TEST(resetLayoutRestoresIt) {
     CHECK(test::choose("Reset layout"));
     CHECK_EQUAL(config.theme.scale, 115);
     CHECK_EQUAL(config.theme.anchor, static_cast<int32_t>(Anchor::Right));
+}
+
+/* --- Start with everything off ------------------------------------------------------------------- */
+
+namespace {
+
+/* Every switch of every feature, saved as on. */
+std::string everythingOn(const char *first) {
+    std::string text = first;
+    for (const Feature *const feature : menuDefinition.features) {
+        for (const Setting &setting : feature->settings) {
+            if (setting.toggle() && std::string(setting.key()) != "start_all_off") {
+                text += std::string(setting.key()) + "=1\n";
+            }
+        }
+    }
+    return text;
+}
+
+bool isOn(const std::string &key) {
+    for (const Feature *const feature : menuDefinition.features) {
+        for (const Setting &setting : feature->settings) {
+            if (setting.key() == key) {
+                return *setting.toggle();
+            }
+        }
+    }
+    CHECK(false);
+    return false;
+}
+
+} // namespace
+
+TEST(switchesThatChangeTheGameStartOff) {
+    const std::string saved = everythingOn("start_all_off=1\nplayer_run_speed=45\nweapon_explosion=1\n");
+    test::start(saved.c_str());
+    test::frame();
+    CHECK(isOn("start_all_off"));
+    for (const char *const key :
+         {"player_god", "player_invisible", "weapon_ammo", "vehicle_fuel", "vehicle_passes", "world_clock_stands",
+          "world_clock_races", "world_master_key", "fitness_keeps_training", "fitness_no_breaks",
+          "fitness_keeps_profile",
+          "moves_air_dash", "moves_wingsuit", "aimbot", "silent_aim", "no_recoil", "snowy_ground", "people_safe_guards",
+          "radio_on_foot"}) {
+        CHECK(!isOn(key));
+    }
+    for (const char *const key :
+         {"sixty_fps", "first_person_on_foot", "first_person_in_vehicles", "no_crash_camera", "overlay", "fps",
+          "fitness_keeps_body", "vehicle_enters_new", "world_keep_weather", "aimbot_police"}) {
+        CHECK(isOn(key));
+    }
+    CHECK(test::game.help.find("Everything is off") == std::string::npos);
+    test::openMenu();
+    test::press(test::openCombo);
+    CHECK(test::game.saved.find("player_run_speed=45") != std::string::npos);
+    CHECK(test::game.saved.find("weapon_explosion=1\n") == std::string::npos);
+}
+
+TEST(noFrameSeesASwitchThatStartsOff) {
+    using Invincible = test::Recorded<natives::entityInvincible>;
+    test::start("start_all_off=1\nplayer_god=1\n");
+    Invincible::use();
+    test::frames(40);
+    CHECK_EQUAL(Invincible::count, 0);
+}
+
+TEST(switchesComeBackByDefault) {
+    test::start(everythingOn("").c_str()); /* an old file, without the switch */
+    test::frame();
+    CHECK(!isOn("start_all_off"));
+    CHECK(isOn("player_god"));
+    CHECK(isOn("radio_on_foot"));
+    CHECK(isOn("sixty_fps"));
+}
+
+TEST(startingWithEverythingOffIsARowAndIsSaved) {
+    test::start();
+    test::openMenu();
+    CHECK(test::choose("Settings"));
+    CHECK(test::choose("Start with everything off"));
+    test::press(test::openCombo);
+    CHECK(test::game.saved.find("start_all_off=1\n") != std::string::npos);
 }

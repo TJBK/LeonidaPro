@@ -10,6 +10,8 @@ constexpr Item items[] = {
     Toggle("Search with R3", config.search)
         .needs(needs<typingNeeds>)
         .about("Finds rows by their name, on this page and the pages below it."),
+    Toggle("Start with everything off", startsAllOff)
+        .about("Switches that change the game are off after each load of the menu. Numbers and choices stay."),
     Section("Open menu"),
     Choice("Open menu: left button", config.openLeft, openLeftNames),
     Choice("Open menu: right button", config.openRight, openRightNames),
@@ -20,5 +22,7 @@ constexpr Item items[] = {
 };
 
 } // namespace
+
+bool startsAllOff;
 
 const Page settingsPage = {.title = "Settings", .items = items};

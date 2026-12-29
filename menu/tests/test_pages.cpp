@@ -27,6 +27,8 @@ namespace {
 
 using Invincible = test::Recorded<natives::entityInvincible>;
 using Velocity = test::Recorded<natives::entitySetVelocity>;
+using Explosion = test::Recorded<natives::pedExplosion>;
+using RayStart = test::Recorded<natives::rayStart>;
 using Move = test::Recorded<natives::entityMove>;
 using Freeze = test::Recorded<natives::entityFreeze>;
 using Health = test::Recorded<natives::entityHealth>;
@@ -124,6 +126,63 @@ TEST(superJumpLandsSafely) {
     CHECK_EQUAL(Invincible::args[2].i, 0);
 }
 
+TEST(explosiveShotsComeOnceForEachPressWhileAiming) {
+    startWith("weapon_explosion=1\n");
+    Explosion::use();
+    RayStart::use();
+    RayStart::result = 1;
+    Vec3 cameraForward = {.y = 1.0F};
+    test::put(addresses::cameraForward, &cameraForward);
+    test::put(natives::cameraPosition, +[](NativeContext *context) {
+        std::memcpy(context->result, &fake::playerPosition, sizeof(Vec3));
+    });
+    test::put(natives::rayResult, +[](NativeContext *context) {
+        constexpr int32_t hit = 1;
+        const Vec3 end = fake::playerPosition + Vec3{.y = 20.0F};
+        std::memcpy(context->args[1].p, &hit, sizeof hit);
+        std::memcpy(context->args[2].p, &end, sizeof end);
+        context->result[0].u = 2;
+    });
+    test::putRest(needs<natives::pedExplosion, cameraRayNeeds>);
+    test::openMenu();
+    CHECK(test::choose("Weapons"));
+    CHECK(test::select("Explosive shots"));
+    test::press(buttons::padRight);
+    test::press(test::openCombo);
+
+    test::press(buttons::r2);
+    CHECK_EQUAL(Explosion::count, 0); /* not aiming */
+    for (int32_t i = 0; i < 12; i++) {
+        test::frame(buttons::l2 | buttons::r2);
+    }
+    CHECK_EQUAL(Explosion::count, 1); /* held down: a burst cannot flood the game */
+    for (int32_t i = 0; i < 3; i++) {
+        test::frame(buttons::l2);
+        test::frame(buttons::l2 | buttons::r2);
+    }
+    CHECK_EQUAL(Explosion::count, 4);
+}
+
+TEST(glideProtectsTheLandingAndThenLetsGo) {
+    startWith("");
+    Invincible::use();
+    test::put(natives::entityVelocity, +[](NativeContext *context) {
+        const Vec3 falling = {.z = -8.0F};
+        std::memcpy(context->result, &falling, sizeof falling);
+    });
+    test::putRest(needs<Entity::velocityNeeds, Entity::invincibleNeeds, natives::entityHeight>);
+    test::openMenu();
+    CHECK(test::choose("Player"));
+    CHECK(test::choose("More moves"));
+    CHECK(test::choose("Glide"));
+    Height::result = bitsOf(10.0F);
+    test::frames(2);
+    CHECK_EQUAL(Invincible::args[2].i, 1);
+    Height::result = bitsOf(1.0F);
+    test::frames(40);
+    CHECK_EQUAL(Invincible::args[2].i, 0);
+}
+
 TEST(neverWantedClearsTheStars) {
     startWith("player_never_wanted=1\n");
     Stars::use();
@@ -149,7 +208,8 @@ TEST(ammoIsLeftAloneUntilItIsOn) {
 }
 
 TEST(nothingIsDoneToAVehicleOnFoot) {
-    startWith("vehicle_fuel=1\nvehicle_unbreakable=1\nvehicle_boosts=1\nvehicle_jumps=1\nvehicle_repairs=1\n");
+    startWith("vehicle_fuel=1\n"
+              "vehicle_unbreakable=1\nvehicle_boosts=1\nvehicle_jumps=1\nvehicle_repairs=1\n");
     Fuel::use();
     test::frames(100);
     test::frame(buttons::l3 | buttons::r3);
@@ -167,6 +227,107 @@ TEST(weatherIsSetWithCross) {
     CHECK(test::choose("Weather"));
     CHECK_EQUAL(SetWeather::count, 1);
     CHECK_EQUAL(static_cast<uint32_t>(SetWeather::args[0].u), static_cast<uint32_t>(ol::Weather::Shower));
+}
+
+namespace {
+
+using ClearWeather = test::Recorded<natives::weatherClear>;
+
+void useWeatherNatives() {
+    SetWeather::use();
+    ClearWeather::use();
+}
+
+bool isWeather(Weather weather, bool stays) {
+    return static_cast<uint32_t>(SetWeather::args[0].u) == static_cast<uint32_t>(weather) &&
+           (SetWeather::args[2].u != 0) == stays;
+}
+
+} // namespace
+
+TEST(keepingTheWeatherWorksAtOnce) {
+    startWith("world_weather=8\n");
+    useWeatherNatives();
+    test::openMenu();
+    CHECK(test::choose("World"));
+    CHECK(test::choose("Keep this weather"));
+    CHECK(test::choose("Keep this weather"));
+    CHECK_EQUAL(SetWeather::count, 0); /* the player has set none yet */
+
+    CHECK(test::choose("Weather"));
+    CHECK(isWeather(Weather::Shower, true));
+    test::press(buttons::padRight); /* only looked at */
+    CHECK(test::choose("Keep this weather"));
+    CHECK_EQUAL(SetWeather::count, 2);
+    CHECK(isWeather(Weather::Shower, false));
+    test::press(buttons::cross);
+    CHECK_EQUAL(SetWeather::count, 3);
+    CHECK(isWeather(Weather::Shower, true));
+
+    CHECK(test::choose("Natural weather"));
+    CHECK_EQUAL(ClearWeather::count, 1);
+    CHECK(test::choose("Keep this weather"));
+    CHECK_EQUAL(SetWeather::count, 3);
+}
+
+TEST(turningEverythingOffGivesTheWeatherBack) {
+    startWith("");
+    useWeatherNatives();
+    test::openMenu();
+    CHECK(test::choose("Turn everything off"));
+    CHECK_EQUAL(ClearWeather::count, 0); /* it is the game's own */
+    CHECK(test::choose("World"));
+    CHECK(test::choose("Weather"));
+    test::press(buttons::circle);
+    CHECK(test::choose("Turn everything off"));
+    CHECK_EQUAL(ClearWeather::count, 1);
+    CHECK(test::choose("Turn everything off"));
+    CHECK_EQUAL(ClearWeather::count, 1);
+}
+
+TEST(chaosIsNeverSavedAndGoesOff) {
+    using Explosion = test::Recorded<natives::explosion>;
+    using Cars = test::FakeEntities<1>;
+    startWith("chaos_fire=1\nchaos_hole=1\n"); /* from an older version */
+    Cars::use(EntityKind::Vehicle);
+    Cars::set(0, 0x100, 1);
+    test::putRest(needs<Entity::velocityNeeds>);
+    Explosion::use();
+    test::put(natives::surfaceHeight, +[](NativeContext *context) { context->result[0].u = 1; });
+    test::frames(600);
+    CHECK_EQUAL(Explosion::count, 0);
+    CHECK_EQUAL(Velocity::count, 0);
+
+    test::openMenu();
+    CHECK(test::choose("Chaos"));
+    CHECK(test::choose("Meteor shower"));
+    CHECK(test::choose("Black hole for vehicles"));
+    test::frames(600);
+    CHECK(Explosion::count > 0);
+    CHECK(Velocity::count > 0);
+
+    static uint8_t mission;
+    mission = 1;
+    test::put(menu::addresses::missionFlag, &mission);
+    Explosion::count = Velocity::count = 0;
+    test::frames(600);
+    CHECK_EQUAL(Explosion::count, 0);
+    CHECK_EQUAL(Velocity::count, 0);
+    CHECK(test::shows("Paused for the mission."));
+    mission = 0;
+    test::frames(600);
+    CHECK(Explosion::count > 0);
+    CHECK(Velocity::count > 0);
+    CHECK(!test::shows("Paused for the mission."));
+    test::press(buttons::circle);
+    CHECK(test::choose("Turn everything off"));
+    Explosion::count = Velocity::count = 0;
+    test::frames(600);
+    CHECK_EQUAL(Explosion::count, 0);
+    CHECK_EQUAL(Velocity::count, 0);
+    test::press(test::openCombo);
+    CHECK(!test::game.saved.empty());
+    CHECK(test::game.saved.find("chaos_") == std::string::npos);
 }
 
 TEST(flyingFreezesAndLetsGo) {

@@ -114,16 +114,13 @@ void pullIn() {
 
 void frame() {
     explodeNext();
-    if (!Player::isTeleporting()) {
+    if (!Player::isTeleporting() && !isMissionOn()) {
         rainFire();
         pullIn();
     }
 }
 
-constexpr Setting settings[] = {
-    {"chaos_fire", rainsFire, false},
-    {"chaos_hole", pullsVehicles, false},
-};
+constexpr const char *paused = "Paused for the mission. It comes back by itself after it.";
 
 constexpr auto near = needs<nearbyNeeds, Entity::velocityNeeds>;
 
@@ -132,8 +129,9 @@ constexpr Item items[] = {
     Toggle("Meteor shower", rainsFire)
         .icon(icons::bomb)
         .about("Explosions around you. Turn on god mode first.")
+        .pausedWhile(isMissionOn, paused)
         .needs(needs<natives::explosion, natives::surfaceHeight>),
-    Toggle("Black hole for vehicles", pullsVehicles).needs(near),
+    Toggle("Black hole for vehicles", pullsVehicles).pausedWhile(isMissionOn, paused).needs(near),
     Section("Once"),
     Action("Explosion 15 m ahead", explodeAhead).needs(needs<natives::pedExplosion>),
     Action("Shockwave", shockwave)
@@ -150,6 +148,12 @@ constexpr Item items[] = {
 
 } // namespace
 
-const Feature chaosFeature = {.settings = settings, .frame = frame};
+void stopChaos() {
+    rainsFire = pullsVehicles = false;
+    waitingCount = 0;
+}
+
+/* Nothing of it is saved, so a load never starts with it. */
+const Feature chaosFeature = {.init = stopChaos, .frame = frame};
 
 const Page chaosPage = {.title = "Chaos", .items = items};

@@ -1,6 +1,7 @@
 #include "fitness/fitness.hpp"
 
 #include "common/common.hpp"
+#include "common/second_press.hpp"
 #include "fitness/records.hpp"
 
 using namespace ol;
@@ -67,9 +68,7 @@ void holdBodies() {
 }
 
 void leaveBodies() {
-    for (uint32_t &wanted : wantedBodies) {
-        wanted = 0;
-    }
+    forgetBodies();
     showHelp("Strength, stamina and focus are the game's again.");
 }
 
@@ -104,8 +103,9 @@ void finish(bool worked, const char *done) {
     look();
 }
 
+Task settling; /* the relationship */
+
 bool changeBond(int32_t value) {
-    static Task settling;
     if (!fitness::changeRelationship(value)) {
         return fitness::setRelationship(value);
     }
@@ -114,7 +114,27 @@ bool changeBond(int32_t value) {
     return true;
 }
 
+/* For what is part of the save. Asks again when `value` is another one than at the first press. */
+struct SecondPressFor {
+    SecondPress press;
+    int32_t asked = -1;
+
+    bool confirms(int32_t value, const char *question) {
+        if (value != asked) {
+            press = {};
+            asked = value;
+        }
+        return press.confirms(question);
+    }
+};
+
 void applyBond() {
+    static SecondPressFor second;
+    char question[96];
+    TextWriter(question).append("This changes the story and your save. Press again for ", bondLevel, "%.");
+    if (!second.confirms(bondLevel, question)) {
+        return;
+    }
     const bool worked = changeBond(bondLevel);
     if (worked && keepsBond) {
         keptBond = bondLevel + 1;
@@ -129,10 +149,6 @@ void changeKeptBond() {
     keptBond = 0;
     bondTries = 0;
     storyChecks = 0;
-}
-
-bool isMissionOn() {
-    return menu::addresses::missionFlag.isKnown() && memory::read<uint8_t>(menu::addresses::missionFlag.get()) != 0;
 }
 
 /* Until the freeze is back. */
@@ -236,7 +252,14 @@ bool putProfile(Who who, Profile wanted) {
 }
 
 void applyProfile() {
+    static SecondPressFor second;
     const int32_t wanted = profile;
+    char question[96];
+    TextWriter(question).append("This changes your save. Press again to make ", personNames[person], " ",
+                                profileNames[wanted], ".");
+    if (!second.confirms((person * count(profileNames)) + wanted, question)) {
+        return;
+    }
     const bool worked = putProfile(chosen(), static_cast<Profile>(wanted));
     if (worked && keepsProfile) {
         keptProfiles[person] = static_cast<uint32_t>(wanted) + 1;
@@ -341,6 +364,10 @@ template <Skill skill> void writePoints(TextWriter &out) {
 }
 
 void maxOut() {
+    static SecondPress second;
+    if (!second.confirms("This changes your save and cannot be undone. Press again to max out both.")) {
+        return;
+    }
     bool worked = true;
     for (const Who who : everyone) {
         const AppRecord record = AppRecord::of(who);
@@ -408,12 +435,12 @@ constexpr auto allNeeds = listOf<fitness::appNeeds, fitness::bodyNeeds>;
 constexpr Item items[] = {
     Action("Max out Lucia and Jason", maxOut)
         .icon(icons::star)
-        .about("All fitness levels to 4, and strength, stamina and focus to 100.")
+        .about("All fitness levels to 4, and strength, stamina and focus to 100. Asks for a second press.")
         .needs(needs<allNeeds>),
     Section("Together"),
     Number("Relationship", bondLevel, percent, "%")
         .icon(icons::heart)
-        .about("Press Cross to use it. It is part of the story, and of your save.")
+        .about("Press Cross twice to use it. It is part of the story, and of your save.")
         .onConfirm(applyBond)
         .needs(needs<fitness::relationshipNeeds>),
     Toggle("Freeze the relationship", keepsBond)
@@ -428,7 +455,7 @@ constexpr Item items[] = {
     Info("Now", writeProfile).needs(needs<fitness::relationshipNeeds>),
     Choice("Criminal profile", profile, profileNames)
         .withoutPosition()
-        .about("Press Cross to use it. It is part of your save, and crimes still change it. Also undoes Irredeemable.")
+        .about("Press Cross twice to use it. It is part of your save. Crimes still change it. Undoes Irredeemable too.")
         .onConfirm(applyProfile)
         .needs(needs<fitness::relationshipNeeds>),
     Toggle("Lock the criminal profile", keepsProfile)
@@ -489,8 +516,23 @@ constexpr Item items[] = {
     Action("Leave them to the game again", leaveBodies).about("For both. Forgets what you set.").needs(needs<fitness::bodyNeeds>),
 };
 
+/* What still waits was meant for the save that was played. */
+constexpr Events events = {
+    .playEnded =
+        [] {
+            settling.cancel();
+            profileCheck.cancel();
+        },
+};
+
 } // namespace
 
-const Feature fitnessFeature = {.settings = settings, .frame = frame};
+void forgetBodies() {
+    for (uint32_t &wanted : wantedBodies) {
+        wanted = 0;
+    }
+}
+
+const Feature fitnessFeature = {.settings = settings, .frame = frame, .events = &events};
 
 const Page fitnessPage = {.title = "Fitness and relationship", .items = items, .opened = open, .hasFixedRows = true};

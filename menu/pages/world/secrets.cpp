@@ -166,6 +166,8 @@ class SafeCodes {
         }
     }
 
+    void stop() { isRunning_ = false; }
+
   private:
     void learn(uintptr_t first, int32_t place) {
         const uintptr_t group = first + (static_cast<uintptr_t>(place / SafeGroup::places) * sizeof(SafeGroup));
@@ -268,6 +270,15 @@ constexpr Item items[] = {
         .about("It stays in your save, so you have to press it twice."),
 };
 
+/* The next save must not get the rest. */
+constexpr Events events = {
+    .playEnded =
+        [] {
+            safeCodes.stop();
+            revealer.reset();
+        },
+};
+
 } // namespace
 
 const Feature secretsFeature = {
@@ -279,6 +290,7 @@ const Feature secretsFeature = {
             safeCodes.update();
             revealer.update();
         },
+    .events = &events,
 };
 
 const Page secretsPage = {.title = "Doors, safes and map", .items = items};
