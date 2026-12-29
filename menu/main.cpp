@@ -3,6 +3,7 @@
 #include "chaos/chaos.hpp"
 #include "clothes/clothes.hpp"
 #include "common/common.hpp"
+#include "common/second_press.hpp"
 #include "fitness/fitness.hpp"
 #include "items/ground.hpp"
 #include "items/items.hpp"
@@ -38,24 +39,37 @@ using namespace ol;
 
 namespace {
 
-const Feature *const switches[] = {&playerFeature, &weaponsFeature, &vehicleFeature, &worldFeature, &chaosFeature,
-                                   &fitnessFeature, &movesFeature, &secretsFeature, &aimbotFeature, &recoilFeature,
-                                   &snowFeature, &playerCameraFeature, &crashCameraFeature, &frameRateFeature,
-                                   &peopleFeature};
+/* Their switches change the game. */
+const Feature *const switches[] = {&playerFeature, &weaponsFeature, &vehicleFeature, &worldFeature,
+                                   &fitnessFeature, &movesFeature, &secretsFeature, &aimbotFeature,
+                                   &recoilFeature, &snowFeature, &peopleFeature, &radioFeature};
 
-void turnAllOff() {
+/* These only change how it looks, so they come back after a load. */
+const Feature *const viewSwitches[] = {&playerCameraFeature, &crashCameraFeature, &frameRateFeature};
+
+/* Only the variables, so this also works before play has begun. */
+void turnSwitchesOff() {
     for (const Feature *const feature : switches) {
         turnOff(*feature);
     }
+    stopExplosiveShots(); /* a choice and no switch */
+    forgetBodies();       /* numbers that would be written over those of the save */
+}
+
+void turnAllOff() {
+    turnSwitchesOff();
+    for (const Feature *const feature : viewSwitches) {
+        turnOff(*feature);
+    }
+    stopChaos();
+    giveWeatherBack();
     stopFlying();
     moves::stop();
     stopAutoDrive();
     turnVehicleDevicesOff();
     hasConvoy = false;
     changeConvoy();
-    stopExplosiveShots();
     resetCamera();
-    turnOff(radioFeature);
     stopEveryCar();
     snowfall = 0;
     trafficPercent = densityRange.max;
@@ -93,7 +107,20 @@ constexpr Item items[] = {
 
 constexpr Page mainPage = {.title = "Main Menu", .items = items};
 
+/* For who wants to be sure that an option that crashes the game does not come back and crash it again. */
+constexpr Setting startSettings[] = {{"start_all_off", startsAllOff, false}};
+
+constexpr Events startEvents = {.playEnded = SecondPress::forgetAll};
+
+const Feature startFeature = {.settings = startSettings, .init = [] {
+                                  if (startsAllOff) {
+                                      turnSwitchesOff();
+                                  }
+                              },
+                              .events = &startEvents};
+
 const Feature *const features[] = {
+    &startFeature, /* the first, so that no other feature sees a switch on */
     &playerFeature, &weaponsFeature, &vehicleFeature, &teleportFeature,   &moneyFeature,
     &peopleFeature, &worldFeature,   &chaosFeature,   &quickWheelFeature, &overlayFeature,
     &quickAccessFeature, &hotkeysFeature, &pinsFeature,

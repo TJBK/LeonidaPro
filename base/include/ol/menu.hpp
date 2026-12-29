@@ -323,6 +323,9 @@ struct Page {
 
 bool isMenuOpen();
 
+/* Goes one page back after the row that calls it was used, for a page on which the player picks something. */
+void requestBack();
+
 /* The row under the cursor, for a page that shows in the world what its rows stand for. nullptr while the menu is
  * closed. */
 const Item *selectedItem();

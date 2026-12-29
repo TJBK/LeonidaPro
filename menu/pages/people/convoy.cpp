@@ -6,6 +6,10 @@
 using namespace ol;
 
 bool hasConvoy;
+int32_t convoyCar;
+
+/* Ordinary road cars with room for two in front. The first is the one the convoy always had. */
+const char *const convoyCarNames[] = {"Granger", "Bison", "'98 Stanier", "'19 Buffalo", "Baller", nullptr};
 
 namespace {
 
@@ -13,6 +17,11 @@ constexpr int32_t mostCars = 4;
 constexpr int32_t ridersPerCar = 2;
 constexpr float carLength = 12.0F; /* metres, with some room */
 constexpr uint32_t often = 30;     /* paced frames */
+
+/* The models of the names above, in their order. */
+constexpr VehicleModel convoyCarModels[] = {VehicleModel::Granger, VehicleModel::Bison, VehicleModel::Stanier98,
+                                            VehicleModel::Buffalo19, VehicleModel::Baller};
+static_assert(count(convoyCarModels) == count(convoyCarNames) - 1);
 
 /* Where the player drove, so that a car can be put on the road behind them. */
 class Trail {
@@ -216,8 +225,9 @@ void requestCar(const Vehicle &target) {
     if (point == nullptr) {
         return; /* once the player has driven a little, there is a free piece of road */
     }
-    isWaiting = requestVehicle({.model = VehicleModel::Granger, .position = point->position, .forward = point->forward},
-                               appeared);
+    /* Only cars made from now on get the chosen model; the ones driving keep going as they are. */
+    isWaiting = requestVehicle(
+        {.model = convoyCarModels[convoyCar], .position = point->position, .forward = point->forward}, appeared);
 }
 
 bool isInCar(const Person &guard) {

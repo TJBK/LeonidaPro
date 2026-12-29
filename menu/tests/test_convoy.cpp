@@ -23,12 +23,14 @@ constexpr int32_t queued = 5;
 
 Person guards[3];
 int32_t requests;
+uint64_t askedModel; /* the model of the last car the game was asked for */
 int32_t removed;
 int32_t health[FakeTraffic::size];
 uint32_t riders[8];
 
-int32_t create(const void * /*options*/, const void * /*extras*/, int32_t *answer) {
+int32_t create(const void *options, const void * /*extras*/, int32_t *answer) {
     requests++;
+    askedModel = *static_cast<const uint64_t *>(options);
     *answer = queued;
     return 9;
 }
@@ -65,6 +67,8 @@ void begin(int32_t guardCount) {
     ModelLoaded::use();
     ModelLoaded::result = 1;
     requests = removed = 0;
+    askedModel = 0;
+    convoyCar = 0; /* Granger, the first of the names */
     for (uint32_t &rider : riders) {
         rider = 0xffffffff;
     }
@@ -181,4 +185,44 @@ TEST(everybodyComesAlongWhenItIsOff) {
     drive(60.0F);
     CHECK_EQUAL(Follow::count, orders);
     CHECK_EQUAL(requests, 1);
+}
+
+TEST(newCarsAreTheChosenKind) {
+    begin(1);
+    convoyCar = 1; /* Bison, the second of the names */
+    CHECK_EQUAL(convoyCarNames[convoyCar], infoOf(VehicleModel::Bison)->englishName);
+    drive(60.0F);
+    CHECK_EQUAL(requests, 1);
+    CHECK_EQUAL(askedModel, static_cast<uint64_t>(VehicleModel::Bison));
+    end();
+}
+
+TEST(carsAlreadyDrivingKeepGoingWhenTheKindChanges) {
+    begin(2);
+    appear(firstCar);
+    convoyCar = 1; /* for the cars made from now on */
+    drive(260.0F);
+    frames(400);
+    const float distance = FakeTraffic::places[firstCar].distance(FakeTraffic::places[0]);
+    CHECK(distance >= 50.0F && distance < 80.0F); /* it still comes along behind the player */
+    CHECK(isIn(0, firstCar) && isIn(1, firstCar));
+    CHECK_EQUAL(requests, 1); /* the old car is kept, not replaced */
+    end();
+}
+
+TEST(theConvoyCarChoiceSavesAndLoads) {
+    test::start("people_role=1\npeople_convoy_car=2\n"); /* the old keys still load, and so does the new one */
+    CHECK_EQUAL(convoyCar, 2);
+    CHECK_EQUAL(convoyCarNames[convoyCar], infoOf(VehicleModel::Stanier98)->englishName);
+    test::putRest(needs<convoyNeeds>);
+    test::openMenu();
+    CHECK(test::choose("People"));
+    CHECK(test::select("Bodyguards drive behind me"));
+    test::press(buttons::padDown); /* the row right below the switch */
+    CHECK(test::shows("Convoy car"));
+    test::press(buttons::padRight);
+    CHECK_EQUAL(convoyCar, 3);
+    CHECK_EQUAL(convoyCarNames[convoyCar], infoOf(VehicleModel::Buffalo19)->englishName);
+    test::press(test::openCombo); /* saves */
+    CHECK(test::game.saved.find("people_convoy_car=3\n") != std::string::npos);
 }

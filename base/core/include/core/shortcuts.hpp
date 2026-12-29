@@ -101,7 +101,6 @@ void showAddTo(Navigation &navigation);
 
 /* What a row wants the menu to do next. It takes effect after the row was used. */
 void requestPage(const Page &page);
-void requestBack();
 void followRequests(Navigation &navigation);
 
 } // namespace ol

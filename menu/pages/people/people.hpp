@@ -7,6 +7,10 @@ extern const ol::Feature peopleFeature;
 
 /* Bodyguards who drive behind the player in their own vehicles. */
 extern bool hasConvoy;
+
+/* The kind of car they get, for the ones made from now on. */
+extern int32_t convoyCar;
+extern const char *const convoyCarNames[];
 void changeConvoy();
 void updateConvoy(ol::List<const ol::Person> guards);
 

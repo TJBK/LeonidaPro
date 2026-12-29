@@ -10,7 +10,8 @@ using namespace ol;
 
 namespace {
 
-int32_t weather;
+int32_t weather;     /* the one in the row, which may not be in use */
+int32_t usedWeather; /* what the player has set, plus 1; 0 is left to the game */
 bool keepsWeather;
 bool clockStands;
 bool clockRaces;
@@ -44,6 +45,22 @@ void writeTime(TextWriter &out) {
     out.append(now.hour, now.minute < 10 ? ":0" : ":", now.minute);
 }
 
+void sendWeather() {
+    if (usedWeather != 0) {
+        World::setWeather(weathers[usedWeather - 1], keepsWeather);
+    }
+}
+
+void useWeather() {
+    usedWeather = weather + 1;
+    sendWeather();
+}
+
+void useNaturalWeather() {
+    usedWeather = 0;
+    World::resetWeather();
+}
+
 /* The game sets its own speed again now and then. */
 void frame() {
     static bool wasChanged;
@@ -55,10 +72,6 @@ void frame() {
         World::setMinuteLength(World::normalMinute);
     }
     wasChanged = isChanged;
-}
-
-void useWeather() {
-    World::setWeather(weathers[weather], keepsWeather);
 }
 
 constexpr Setting settings[] = {
@@ -82,8 +95,8 @@ constexpr Item items[] = {
         .about("Press Cross to use it. The sky changes slowly.")
         .onConfirm(useWeather)
         .needs(needs<World::weatherNeeds>),
-    Toggle("Keep this weather", keepsWeather),
-    Action("Natural weather", World::resetWeather).needs(needs<World::weatherNeeds>),
+    Toggle("Keep this weather", keepsWeather).about("For the weather that you set here.").onChange(sendWeather),
+    Action("Natural weather", useNaturalWeather).needs(needs<World::weatherNeeds>),
     Section("Snow"),
     Choice("Snowfall", snowfall, snowfallNames).needs(needs<snowfallNeeds>).about("In any weather and any season."),
     Toggle("Snow on the ground", snowyGround).needs(needs<snowyGroundNeeds>).about("Covers the ground around you."),
@@ -115,6 +128,12 @@ constexpr Item items[] = {
 
 } // namespace
 
-const Feature worldFeature = {.settings = settings, .frame = frame};
+void giveWeatherBack() {
+    if (usedWeather != 0) {
+        useNaturalWeather();
+    }
+}
+
+const Feature worldFeature = {.settings = settings, .init = [] { usedWeather = 0; }, .frame = frame};
 
 const Page worldPage = {.title = "World", .items = items};

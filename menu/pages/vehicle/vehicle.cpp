@@ -3,6 +3,7 @@
 #include "vehicle/garage.hpp"
 
 #include "common/common.hpp"
+#include "common/fixed_list.hpp"
 #include "vehicle/looks.hpp"
 
 using namespace ol;
@@ -136,7 +137,6 @@ void drive(const Vehicle &vehicle) {
     constexpr float topSpeed = 140.0F;  /* metres per second: the world does not load faster */
     constexpr float onTheGround = 2.5F; /* metres */
     constexpr float enginePart = 0.1F;  /* metres per second squared, for each percent */
-    constexpr float jumpSpeed = 7.0F;
     const Input &pad = padInput();
     const Vec3 velocity = vehicle.velocity();
     const Vec3 ahead = vehicle.forward();
@@ -147,9 +147,32 @@ void drive(const Vehicle &vehicle) {
                velocity.length() < topSpeed && vehicle.height() < onTheGround) {
         vehicle.push(ahead, static_cast<float>(enginePower) * enginePart * seconds);
     }
-    if (jumps && pad.isPressed(buttons::r3) && !pad.isHeld(buttons::padRight)) {
+}
+
+/* It jumps when R3 is let go of, as R3 with another button opens the menu or the wheel, or is a hotkey. A button that
+ * one of them uses is gone from the input without being let go of. Runs in every frame, to forget what it must. */
+void jump(const Vehicle &vehicle) {
+    constexpr uint32_t shortPress = 12; /* frames */
+    constexpr float jumpSpeed = 7.0F;
+    static Vehicle armed;
+    static uint32_t since;
+    const Input &pad = padInput();
+    if (!jumps || isMenuOpen() || Player::isTeleporting() || pad.isPressed(~buttons::r3)) {
+        armed = {};
+        return;
+    }
+    if (pad.isPressed(buttons::r3)) {
+        armed = vehicle;
+        since = pacedFrames();
+    }
+    if (pad.isHeld(buttons::r3)) {
+        return;
+    }
+    const bool isLetGo = ((pad.released | pad.pressed) & buttons::r3) != 0;
+    if (vehicle && armed == vehicle && isLetGo && pacedFrames() - since <= shortPress) {
         vehicle.push({.z = 1.0F}, jumpSpeed);
     }
+    armed = {};
 }
 
 void drawSpeed(const Vehicle &vehicle) {
@@ -205,6 +228,7 @@ void frame() {
     updateDevices(vehicle);
     passThrough(passesThrough ? vehicle : Vehicle());
     updateTrackers(vehicle);
+    jump(vehicle);
     if (!vehicle) {
         return;
     }
@@ -267,8 +291,20 @@ void bring(const Vehicle &vehicle) {
     vehicle.putOnGround();
 }
 
+/* The last ones that the player made theirs, for a removal that already waits. */
+FixedList<Vehicle, 32> mine;
+
 void own(const Vehicle &vehicle) {
     constexpr int32_t open = 1;
+    if (!mine.has(vehicle)) {
+        if (mine.isFull()) {
+            mine.remove(0);
+        }
+        mine.add(vehicle);
+    }
+    if (vehicle == lastMade) {
+        lastMade = {}; /* so the next one does not take its place */
+    }
     removeTracker(vehicle);
     menu::natives::vehicleLock.call(vehicle, open);
     menu::natives::vehicleOwner.call(vehicle, Player::current());
@@ -389,7 +425,11 @@ void useNew(const Vehicle &vehicle, VehicleResult result) {
     }
     if (removesOld && old) {
         /* The player leaves it first, which may need some tries. */
-        Scheduler::later({.seconds = 4.5F}, [old] { old.remove(); });
+        Scheduler::later({.seconds = 4.5F}, [old] {
+            if (!mine.has(old)) { /* asked then, as the player may make it theirs while this waits */
+                old.remove();
+            }
+        });
     }
 }
 
@@ -548,7 +588,9 @@ constexpr Item items[] = {
         .about("Speeds up faster and goes faster on the ground.")
         .needs(needs<Entity::velocityNeeds, natives::entityHeight>),
     Number("Engine power", enginePower, engineRange, "%"),
-    Toggle("Jump with R3", jumps).needs(needs<Entity::velocityNeeds>),
+    Toggle("Jump with R3", jumps)
+        .about("A short press on its own. It jumps when you let go.")
+        .needs(needs<Entity::velocityNeeds>),
     Toggle("Drive through other vehicles", passesThrough)
         .needs(needs<nearbyNeeds, menu::natives::entityPassThrough, menu::natives::entityPassThroughNone>),
     Action("Stop at once", withVehicle<stopNow>).needs(needs<Entity::velocityNeeds>),

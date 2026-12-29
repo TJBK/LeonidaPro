@@ -77,8 +77,11 @@ constexpr Item items[] = {
     Action("Take away", take).needs(needs<Player::moneyNeeds>),
 };
 
+/* The next save must not get the rest. */
+constexpr Events events = {.playEnded = [] { adding.cancel(); }};
+
 } // namespace
 
-const Feature moneyFeature = {.settings = settings};
+const Feature moneyFeature = {.settings = settings, .events = &events};
 
 const Page moneyPage = {.title = "Money", .items = items};

@@ -33,6 +33,7 @@ class Winner {
     /* Shows the gold medals that the player has but the map does not, and gives them the time that they lack. */
     void repair();
     void stop(const char *why);
+    void cancel() { task_.cancel(); }
 
     static Winner &one() { return winner; }
 

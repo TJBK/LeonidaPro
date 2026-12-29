@@ -326,6 +326,9 @@ void stopUnlocking() {
     resetFindRepair();
 }
 
+/* The next save must not get the rest. */
+constexpr Events unlockEvents = {.playEnded = stopUnlocking};
+
 const Feature unlockFeature = {
     .settings = settings,
     .init =
@@ -335,6 +338,7 @@ const Feature unlockFeature = {
             resetSaleItems();
             resetFindRepair();
         },
+    .events = &unlockEvents,
 };
 
 const Page unlockPage = {

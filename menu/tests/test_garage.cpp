@@ -134,7 +134,7 @@ TEST(spawnsASavedCar) {
     CHECK_EQUAL(requested, 0x100000005);
 
     CHECK(test::choose("Clear this slot"));
-    CHECK_EQUAL(test::game.help, "This deletes the saved vehicle. Press again to do it.");
+    CHECK_EQUAL(test::game.help, "Bank 2, slot 3 has A vehicle. Press again to delete it.");
     CHECK(test::choose("Clear this slot"));
     CHECK(test::choose("Spawn saved car"));
     CHECK_EQUAL(test::game.help, "This slot is empty.");
@@ -248,4 +248,71 @@ TEST(aTrailerNeitherSeatsThePlayerNorTakesTheirTruck) {
     waitForVehicle(102);
     test::frames(60);
     CHECK(Seat::count > 0); /* as with everything else */
+}
+
+TEST(asksBeforeItReplacesOrClearsAnotherSlot) {
+    test::start("garage0=000005000001\ngarage1=000005000001\n");
+    FakeCar::use({{.id = 10, .slot = PartSlot::Engine}}, {10});
+    test::openMenu();
+    CHECK(test::choose("Vehicles"));
+    CHECK(test::choose("Garage"));
+
+    for (const char *row : {"Save current car here", "Clear this slot"}) {
+        const std::string what = std::string(row) == "Clear this slot" ? "delete" : "replace";
+        CHECK(test::choose(row));
+        CHECK_EQUAL(test::game.help, "Bank 1, slot 1 has A vehicle. Press again to " + what + " it.");
+        CHECK(test::select("Garage slot"));
+        test::press(buttons::padRight);
+        CHECK(test::choose(row));
+        CHECK_EQUAL(test::game.help, "Bank 1, slot 2 has A vehicle. Press again to " + what + " it.");
+        CHECK(test::select("Garage slot"));
+        test::press(buttons::padLeft);
+    }
+    test::press(test::openCombo);
+    CHECK(test::game.saved.find("garage0=000005000001") != std::string::npos); /* still as it was */
+
+    test::press(test::openCombo);
+    CHECK(test::choose("Save current car here"));
+    CHECK(test::choose("Save current car here"));
+    CHECK_EQUAL(test::game.help, "Vehicle saved.");
+    test::press(test::openCombo);
+    CHECK(test::game.saved.find("garage0=000007000000") != std::string::npos);
+    CHECK(test::game.saved.find("garage1=000005000001") != std::string::npos);
+}
+
+TEST(clearingAsksAgainAfterTheSlotWasReplaced) {
+    test::start("garage0=000005000001\n");
+    FakeCar::use({{.id = 10, .slot = PartSlot::Engine}}, {10});
+    test::openMenu();
+    CHECK(test::choose("Vehicles"));
+    CHECK(test::choose("Garage"));
+    CHECK(test::choose("Clear this slot"));
+    CHECK(test::choose("Save current car here"));
+    CHECK(test::choose("Save current car here"));
+    CHECK_EQUAL(test::game.help, "Vehicle saved.");
+    CHECK(test::choose("Clear this slot"));
+    CHECK_EQUAL(test::game.help, "Bank 1, slot 1 has A vehicle. Press again to delete it.");
+}
+
+TEST(picksASavedCarByName) {
+    openVehicles("garage12=000005000001\ngarage99=000005000001\n");
+    CHECK(test::choose("Garage"));
+    CHECK(test::choose("Saved vehicles"));
+    CHECK(test::select("Bank 10, slot 10: A vehicle"));
+    CHECK(test::choose("Bank 2, slot 3: A vehicle"));
+    CHECK(test::select("Clear this slot")); /* back on the Garage page */
+    CHECK_EQUAL(requests, 0);
+    test::press(test::openCombo);
+    CHECK(test::game.saved.find("garage_bank=2\n") != std::string::npos);
+    CHECK(test::game.saved.find("garage_slot=3\n") != std::string::npos);
+    CHECK(test::game.saved.find("garage12=000005000001\n") != std::string::npos);
+}
+
+TEST(saysThatNothingIsSaved) {
+    test::start();
+    test::openMenu();
+    CHECK(test::choose("Vehicles"));
+    CHECK(test::choose("Garage"));
+    CHECK(test::choose("Saved vehicles"));
+    CHECK(test::shows("Nothing is saved yet"));
 }

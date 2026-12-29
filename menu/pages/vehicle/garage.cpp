@@ -72,12 +72,42 @@ void writeChosen(TextWriter &out) {
     }
 }
 
+/* Asks before the saved vehicle of the chosen slot goes. A second press only counts for the slot that was named,
+ * and for the same row: the other one may have changed what is in it. */
+class SlotQuestion {
+  public:
+    bool confirms(const char *what) {
+        if (asked_ != &chosen() || what_ != what) {
+            asked_ = &chosen();
+            what_ = what;
+            press_ = {};
+        }
+        char text[160];
+        TextWriter out(text);
+        out.append("Bank ", bank, ", slot ", slot, " has ");
+        writeChosen(out);
+        out.append(". Press again to ", what, " it.");
+        return press_.confirms(text);
+    }
+
+  private:
+    SecondPress press_;
+    const SavedCar *asked_ = nullptr;
+    const char *what_ = nullptr;
+};
+
+SlotQuestion question;
+
+constexpr const char *replaces = "replace";
+constexpr const char *deletes = "delete";
+
 void save() {
-    if (const Vehicle vehicle = Player::current().lastVehicle()) {
+    const Vehicle vehicle = Player::current().lastVehicle();
+    if (!vehicle) {
+        showHelp("Get in a vehicle first.");
+    } else if (chosen().isEmpty() || question.confirms(replaces)) {
         chosen().save(vehicle);
         showHelp("Vehicle saved.");
-    } else {
-        showHelp("Get in a vehicle first.");
     }
 }
 
@@ -93,14 +123,48 @@ void spawn() {
 
 /* The quick wheel can use this row too, where nothing shows which slot it is. */
 void clearChosen() {
-    static SecondPress second;
     if (chosen().isEmpty()) {
         showHelp("This slot is empty.");
-    } else if (second.confirms("This deletes the saved vehicle. Press again to do it.")) {
+    } else if (question.confirms(deletes)) {
         chosen().clear();
         showHelp("The slot is empty now.");
     }
 }
+
+/* --- The saved vehicles by name ----------------------------------------------------------------- */
+
+Item savedItems[count(cars)];
+char savedLabels[count(cars)][64];
+
+void pickSaved(const Item &item) {
+    const auto index = static_cast<int32_t>(&item.context<SavedCar>() - cars);
+    bank = (index / slots.max) + 1;
+    slot = (index % slots.max) + 1;
+    requestBack();
+}
+
+extern Page savedPage;
+
+void openSaved(const Page & /*page*/) {
+    int32_t used = 0;
+    for (int32_t i = 0; i < count(cars); i++) {
+        if (cars[i].isEmpty()) {
+            continue;
+        }
+        const VehicleInfo *const info = infoOf(cars[i].model());
+        TextWriter(savedLabels[used])
+            .append("Bank ", (i / slots.max) + 1, ", slot ", (i % slots.max) + 1, ": ",
+                    info ? nameOf(*info) : "A vehicle");
+        savedItems[used] = Action(savedLabels[used], pickSaved).with(&cars[i]);
+        used++;
+    }
+    if (used == 0) {
+        savedItems[used++] = Info("Nothing is saved yet", [](TextWriter & /*out*/) {});
+    }
+    savedPage.items = {savedItems, used};
+}
+
+Page savedPage = {.title = "Saved vehicles", .opened = openSaved};
 
 /* --- Settings -------------------------------------------------------------------------------- */
 
@@ -140,9 +204,10 @@ constexpr Item items[] = {
     Number("Garage bank", bank, banks).about("10 banks with 10 slots each: room for 100 vehicles."),
     Number("Garage slot", slot, slots),
     Info("In this slot", writeChosen),
+    Submenu("Saved vehicles", savedPage).about("Pick one by name. It only chooses its bank and slot."),
     Action("Save current car here", save)
         .needs(needs<Vehicle::partNeeds>)
-        .about("Keeps the model and its parts in the menu settings; replaces what is there."),
+        .about("Keeps the model and its parts. Asks once more before it replaces one."),
     Action("Spawn saved car", spawn).needs(needs<vehicleNeeds, Vehicle::partNeeds>),
     Action("Clear this slot", clearChosen).about("Asks once more before it deletes the saved vehicle."),
 };

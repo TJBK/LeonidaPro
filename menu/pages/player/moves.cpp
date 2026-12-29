@@ -1,6 +1,7 @@
 #include "player/moves.hpp"
 
 #include "common/common.hpp"
+#include "player/player.hpp"
 
 using namespace ol;
 
@@ -132,6 +133,7 @@ void glide(const Player &player) {
     }
     isGliding = isGliding || player.velocity().z < -fallSpeed;
     if (isGliding) {
+        protectLanding();
         Vec3 velocity = camera.horizontal().normalized() * speed;
         velocity.z = (camera.z < 0.0F ? camera.z * speed : 0.0F) - sinkSpeed;
         player.setVelocity(velocity);
@@ -182,8 +184,8 @@ constexpr Item items[] = {
     Number("Dash speed", dashSpeed, dashRange, " m/s").needs(airNeeds),
     Toggle("Glide", wingsuit)
         .icon(icons::plane)
-        .about("When you fall, you glide to where the camera looks. Look down to dive.")
-        .needs(needs<Entity::velocityNeeds, natives::entityHeight>),
+        .about("When you fall, you glide to where the camera looks. Look down to dive. Switch it off to use a parachute.")
+        .needs(needs<Entity::velocityNeeds, Entity::invincibleNeeds, natives::entityHeight>),
     Action("Drop from the sky", dropFromSky)
         .about("Puts you 1200 m up, with a parachute if you have none.")
         .needs(needs<Player::teleportNeeds, Inventory::itemNeeds>),
