@@ -246,6 +246,7 @@ TEST(thePageChangesTheCriminalProfile) {
 
 TEST(theLockHoldsTheCriminalProfile) {
     begin();
+    test::frames(700); /* the wait after loading */
     uint8_t *const score = personIn(0, 3) + 0x14c;
     test::openMenu();
     CHECK(test::choose("Fitness and relationship"));
@@ -279,14 +280,18 @@ TEST(theLockHoldsTheCriminalProfile) {
     CHECK(fitness::profileOf(Who::Lucia) == Profile::Psycho);
 }
 
-TEST(theLockWaitsForTheGameAndRemembers) {
-    begin("fitness_keeps_profile=1\nfitness_profiles=000002000000\n");
-    set(personIn(0, 3) + 0x14c, -90.0F);
-    data.bondAt = 0;
+TEST(theLockLeavesAnotherSaveAlone) {
+    begin("fitness_keeps_profile=1\nfitness_profiles=000002000000\n"); /* from an older version */
+    CHECK(fitness::setProfile(Who::Lucia, Profile::Violent)); /* comes late */
+    test::frames(900);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Violent);
+    test::game.loading = 1;
+    test::frames(5);
+    test::game.loading = 0;
     test::frames(70);
-    data.bondAt = at(data.bond);
-    test::frames(70);
-    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened);
+    CHECK(fitness::setProfile(Who::Lucia, Profile::Psycho)); /* the other save, which comes late */
+    test::frames(900);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Psycho);
 }
 
 TEST(aLevelStartsItsWeeksAgain) {
@@ -496,23 +501,23 @@ TEST(aBodyStaysAsItWasSet) {
     CHECK_EQUAL(fitness::bodyOf(Who::Lucia, Skill::Focus), 40); /* not set by the user */
     CHECK_EQUAL(fitness::bodyOf(Who::Jason, Skill::Strength), 40);
 
-    test::press(test::openCombo);
-    const std::string saved = test::game.saved;
-    begin(saved.c_str()); /* the game starts again */
-    test::frames(40);
-    CHECK_EQUAL(fitness::bodyOf(Who::Lucia, Skill::Strength), 95);
-    CHECK_EQUAL(fitness::bodyOf(Who::Jason, Skill::Strength), 95); /* his own */
-
-    test::openMenu();
-    CHECK(test::choose("Fitness and relationship"));
     CHECK(test::choose("Leave them to the game again"));
     gameSetsBodies(40);
     test::frames(40);
     CHECK_EQUAL(fitness::bodyOf(Who::Lucia, Skill::Strength), 40);
+}
 
-    begin(("start_all_off=1\n" + saved.substr(saved.find("fitness_bodies="))).c_str()); /* a clean start */
+TEST(aBodyIsNotKeptInAnotherSave) {
+    begin();
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::choose("Max out Lucia and Jason"));
+    test::press(buttons::cross);
+    test::game.loading = 1;
+    test::frames(5);
     gameSetsBodies(40);
-    test::frames(40);
+    test::game.loading = 0;
+    test::frames(70);
     CHECK_EQUAL(fitness::bodyOf(Who::Lucia, Skill::Strength), 40);
 }
 
@@ -848,6 +853,7 @@ TEST(theGameHearsOfEachChangeOnce) {
 
 TEST(theFreezeHoldsTheRelationship) {
     begin();
+    test::frames(700); /* the wait after loading */
     test::openMenu();
     CHECK(test::choose("Fitness and relationship"));
     CHECK(test::choose("Freeze the relationship"));
@@ -891,19 +897,48 @@ TEST(theFreezeHoldsTheRelationship) {
     CHECK_EQUAL(fitness::relationship(), 40);
 }
 
-TEST(theFreezeWaitsForTheGameAndRemembers) {
-    begin("fitness_keeps_relationship=1\nfitness_relationship=81\n");
-    CHECK_EQUAL(fitness::relationship(), 80);
-    data.bondAt = 0;
+TEST(theFreezeLeavesAnotherSaveAlone) {
+    begin();
+    test::frames(700); /* the wait after loading */
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::choose("Freeze the relationship"));
     test::frames(70);
-    data.bondAt = at(data.bond);
-    set(data.bond + 0x17c, 10);
+    CHECK_EQUAL(fitness::relationship(), 70);
+    test::game.loading = 1;
+    test::frames(5);
+    test::game.loading = 0;
     test::frames(70);
-    CHECK_EQUAL(fitness::relationship(), 80);
+    set(data.bond + 0x17c, 30); /* the other save, which comes late */
+    test::frames(900);
+    CHECK_EQUAL(fitness::relationship(), 30);
+    set(data.bond + 0x17c, 50); /* frozen there */
+    test::frames(70);
+    CHECK_EQUAL(fitness::relationship(), 30);
+}
+
+TEST(theFreezeLeavesTheSaveAloneAfterARestart) {
+    begin("fitness_keeps_relationship=1\nfitness_relationship=81\n"); /* the save has 70 */
+    test::frames(70);
+    set(data.bond + 0x17c, 40); /* comes late */
+    test::frames(900);
+    CHECK_EQUAL(fitness::relationship(), 40);
+}
+
+TEST(theFreezeWaitsWhenSwitchedOnRightAfterLoading) {
+    begin();
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::choose("Freeze the relationship"));
+    test::frames(70);
+    set(data.bond + 0x17c, 40); /* comes late */
+    test::frames(900);
+    CHECK_EQUAL(fitness::relationship(), 40);
 }
 
 TEST(theFreezeStopsWhenTheGameRefuses) {
-    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    begin("fitness_keeps_relationship=1\n");
+    test::frames(700); /* the wait after loading */
     test::putRest(needs<fitness::relationshipNatives>);
     using Points = test::Recorded<menu::natives::relationshipSetPoints>;
     Points::use();
@@ -915,7 +950,8 @@ TEST(theFreezeStopsWhenTheGameRefuses) {
 }
 
 TEST(aMissionCanChangeAFrozenRelationship) {
-    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    begin("fitness_keeps_relationship=1\n");
+    test::frames(700); /* the wait after loading */
     static uint8_t mission;
     mission = 1;
     test::put(menu::addresses::missionFlag, &mission);
@@ -926,7 +962,7 @@ TEST(aMissionCanChangeAFrozenRelationship) {
     CHECK(test::choose("Fitness and relationship"));
     CHECK(test::shows("Off"));
     static_cast<void>(test::choose("Freeze the relationship")); /* does nothing now */
-    CHECK(test::shows("Paused for the mission."));
+    CHECK(test::shows("Paused for a mission"));
 
     mission = 0;
     test::frames(70);
@@ -934,7 +970,7 @@ TEST(aMissionCanChangeAFrozenRelationship) {
     test::frames(900);
     CHECK_EQUAL(fitness::relationship(), 50);
     CHECK(!test::shows("Off"));
-    CHECK(!test::shows("Paused for the mission."));
+    CHECK(!test::shows("Paused for a mission"));
     CHECK(test::game.help.find("elationship") == std::string::npos); /* nothing on the screen */
 
     set(data.bond + 0x17c, 20); /* frozen again, at that */
@@ -943,7 +979,8 @@ TEST(aMissionCanChangeAFrozenRelationship) {
 }
 
 TEST(theFreezeLeavesAMissionThatBeginsAlone) {
-    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    begin("fitness_keeps_relationship=1\n");
+    test::frames(700); /* the wait after loading */
     static uint8_t mission;
     mission = 0;
     test::put(menu::addresses::missionFlag, &mission);
@@ -964,7 +1001,8 @@ TEST(theFreezeLeavesAMissionThatBeginsAlone) {
 }
 
 TEST(theFreezeNeedsTheMissionFlag) {
-    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    begin("fitness_keeps_relationship=1\n");
+    test::frames(700); /* the wait after loading */
     test::remove(menu::addresses::missionFlag);
     set(data.bond + 0x17c, 40);
     test::frames(200);
