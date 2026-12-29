@@ -322,7 +322,7 @@ namespace {
 /* What letting go does with a row. */
 void writeUse(TextWriter &out, const Item &item) {
     if (!item.isAvailable()) {
-        out.append("Does not work in this version of the game");
+        out.append(item.isSupported() ? "Paused right now" : "Does not work in this version of the game");
     } else if (item.confirmFunction() || item.kind() == ItemKind::Action) {
         out.append("Let go to use it");
     } else if (item.kind() == ItemKind::Toggle) {

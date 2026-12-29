@@ -79,7 +79,7 @@ RowUse useRowAt(const RowPath &path) {
         return {};
     }
     if (!found.item->isAvailable()) {
-        return {.result = UsedRow::Unavailable};
+        return {.result = UsedRow::Unavailable, .item = found.item};
     }
     if (found.item->kind() == ItemKind::Submenu && !found.item->confirmFunction()) {
         const FoundPage page = openPage(path.text);

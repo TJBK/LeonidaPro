@@ -585,6 +585,23 @@ void settleRelationship(int32_t value) {
     memory::write<uint8_t>(manager + lockedField, locked);
 }
 
+bool isRelationshipHeld() {
+    const uintptr_t manager = areKnown(needs<relationshipNeeds>) ? bond() : 0;
+    return manager != 0 && memory::read<uint16_t>(manager + 0x190) != 0;
+}
+
+int32_t relationshipToKeep(int32_t value) {
+    const uintptr_t manager = areKnown(needs<relationshipNeeds>) ? bond() : 0;
+    if (manager == 0 || memory::read<uint16_t>(manager + 0x190) != 0) {
+        return -1;
+    }
+    const auto now = memory::read<int32_t>(manager + 0x17c);
+    const auto most = memory::read<int32_t>(manager + 0x188);
+    const auto least = memory::read<int32_t>(manager + 0x18c);
+    const int32_t allowed = value > most ? most : value < least ? least : value;
+    return now == value || now == allowed ? -1 : allowed;
+}
+
 bool setRelationship(int32_t value) {
     const uintptr_t manager = areKnown(needs<relationshipNeeds>) ? bond() : 0;
     const bool isHeld = manager != 0 && memory::read<uint16_t>(manager + 0x190) != 0;

@@ -535,7 +535,7 @@ uint32_t hashOfRows(const Page &page) {
 
 void writeItemValue(const Item &item, TextWriter &out) {
     if (!item.isAvailable()) {
-        out.append("Unavailable");
+        out.append(item.isSupported() && item.kind() == ItemKind::Toggle ? "Off" : "Unavailable");
         return;
     }
     switch (item.kind()) {
