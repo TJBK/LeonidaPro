@@ -279,7 +279,14 @@ void own(const Vehicle &vehicle) {
 void removeTrackerNow(const Vehicle &vehicle) {
     const bool hasOne = static_cast<bool>(vehicle.partIn(tracker));
     removeTracker(vehicle);
-    showHelp(!hasOne ? "This vehicle has no tracker." : vehicle.partIn(tracker) ? "The game kept the tracker." : "The tracker is gone.");
+    if (!hasOne) {
+        showHelp("This vehicle has no tracker.");
+        return;
+    }
+    /* The game takes it off some frames later. */
+    Scheduler::later({.frames = 30}, [vehicle] {
+        showHelp(vehicle.partIn(tracker) ? "The game kept the tracker." : "The tracker is gone.");
+    });
 }
 
 void openDoors(const Vehicle &vehicle) {

@@ -5,6 +5,8 @@
 
 #include "ol/ol.hpp"
 
+#include <string>
+
 /* Trackers, which are parts of a vehicle. */
 
 using namespace ol;
@@ -30,11 +32,30 @@ TEST(takesTheTrackerOff) {
     test::frames(70);
     CHECK(FakeCar::wears(tracker)); /* a car from the street keeps it until asked */
     CHECK(test::choose("Remove the tracker"));
+    test::frames(70);
     CHECK_EQUAL(test::game.help, "The tracker is gone.");
     CHECK(!FakeCar::wears(tracker));
     CHECK(FakeCar::wears(engine));
     CHECK(test::choose("Remove the tracker"));
     CHECK_EQUAL(test::game.help, "This vehicle has no tracker.");
+}
+
+TEST(waitsUntilTheGameTookTheTrackerOff) {
+    begin();
+    test::put(natives::vehiclePartRemove, +[](NativeContext * /*context*/) {});
+    CHECK(test::choose("Remove the tracker"));
+    CHECK(std::string(test::game.help) != "The game kept the tracker.");
+    FakeCar::use({{.id = engine, .slot = PartSlot::Engine}}, {engine}); /* now it is off */
+    test::frames(70);
+    CHECK_EQUAL(test::game.help, "The tracker is gone.");
+}
+
+TEST(saysWhenTheGameKeepsTheTracker) {
+    begin();
+    test::put(natives::vehiclePartRemove, +[](NativeContext * /*context*/) {});
+    CHECK(test::choose("Remove the tracker"));
+    test::frames(70);
+    CHECK_EQUAL(test::game.help, "The game kept the tracker.");
 }
 
 TEST(alwaysTakesTrackersOff) {
