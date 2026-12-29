@@ -44,9 +44,20 @@ TEST(alwaysTakesTrackersOff) {
     CHECK(FakeCar::wears(engine));
 }
 
-/* The last one here, as the menu remembers the vehicle that it made. */
-TEST(aNewVehicleHasNoTracker) {
-    begin("garage0=00000700000000000a00000k\n"); /* a saved car with both parts */
+/* The last ones here, as the menu remembers the vehicle that it made. */
+namespace {
+
+constexpr uint32_t advanced = textKeyOf("advanced_tracker");
+
+void useCar() {
+    constexpr auto slot = static_cast<PartSlot>(textKeyOf("tracker"));
+    FakeCar::use({{.id = engine, .slot = PartSlot::Engine}, {.id = tracker, .slot = slot}, {.id = advanced, .slot = slot}},
+                 {engine, tracker});
+}
+
+void spawnSaved(const char *settings) {
+    begin(settings);
+    useCar();
     test::putRest(needs<vehicleNeeds>);
     using ModelLoaded = test::Recorded<natives::modelLoaded>;
     ModelLoaded::use();
@@ -61,11 +72,39 @@ TEST(aNewVehicleHasNoTracker) {
     test::frames(5);
     test::FakeEntities<1>::set(0, 0x9c, 4U); /* another one now */
     test::frames(5);
+}
+
+} // namespace
+
+TEST(aNewVehicleHasNoTracker) {
+    spawnSaved("garage0=00000700000000000a00000k\n"); /* a saved car with both parts */
     CHECK(!FakeCar::wears(tracker));
     CHECK(FakeCar::wears(engine));
 
-    FakeCar::use({{.id = engine, .slot = PartSlot::Engine}, {.id = tracker, .slot = static_cast<PartSlot>(textKeyOf("tracker"))}},
-                 {engine, tracker}); /* the game fits it later */
+    useCar(); /* the game fits it later */
     test::frames(40);
     CHECK(!FakeCar::wears(tracker));
+}
+
+TEST(aNewVehicleKeepsTheGamesTracker) {
+    spawnSaved("garage0=00000700000000000a00000k\nvehicle_new_tracker=1\nvehicle_trackers=1\n");
+    test::frames(70);
+    CHECK(FakeCar::wears(tracker));
+}
+
+TEST(aNewVehicleGetsTheChosenTracker) {
+    spawnSaved("garage0=00000700000000000a00000k\nvehicle_new_tracker=3\nvehicle_trackers=1\n");
+    CHECK(FakeCar::wears(advanced));
+    CHECK(!FakeCar::wears(tracker));
+    CHECK(FakeCar::wears(engine));
+
+    useCar(); /* the game fits its own later */
+    test::frames(40);
+    CHECK(FakeCar::wears(advanced));
+    CHECK(!FakeCar::wears(tracker));
+
+    test::press(buttons::circle); /* back from the garage */
+    CHECK(test::choose("Remove the tracker"));
+    test::frames(70);
+    CHECK(!FakeCar::wears(advanced)); /* it does not come back */
 }
