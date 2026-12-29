@@ -172,6 +172,7 @@ constexpr Item items[] = {
     Submenu("Wardrobe", listPage)
         .icon(icons::hanger)
         .about("Cross puts a piece on, and takes off the one with a check mark."),
+    Submenu("Body shape", bodyShapePage).icon(icons::dumbbell).about("Fat and muscle, for the whole body or a part of it."),
 };
 
 } // namespace

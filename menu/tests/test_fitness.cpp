@@ -11,6 +11,7 @@
 
 using namespace ol;
 using fitness::AppRecord;
+using fitness::Profile;
 using fitness::Skill;
 using fitness::Who;
 
@@ -28,6 +29,7 @@ struct Memory {
     alignas(16) uint8_t bodies[2][0x40] = {};
     alignas(16) uint8_t kinds[2][0x80] = {};
     alignas(16) uint8_t bond[0x200] = {};
+    alignas(16) uint8_t profiles[2][0x1710] = {}; /* groups of 16 people */
     uintptr_t scriptStart = 0;
     uint64_t scriptSize = sizeof scripts;
     uintptr_t managerAt = 0;
@@ -67,6 +69,17 @@ uint8_t *addList(uint8_t *field, uint32_t place, std::vector<std::pair<int32_t, 
         set(pairData + 0x2c + (i * 8), pairs[i].second);
     }
     return pairData + 0x28;
+}
+
+uint8_t *personIn(int32_t group, int32_t place) {
+    return data.profiles[group] + 0x10 + (place * 0x170);
+}
+
+void addPerson(int32_t group, int32_t place, uint32_t name, float score, int32_t breaks) {
+    data.profiles[group][place] = 0x12;
+    set(personIn(group, place), name);
+    set(personIn(group, place) + 0x14c, score);
+    set(personIn(group, place) + 0x150, breaks);
 }
 
 uint8_t *times[2];
@@ -119,6 +132,12 @@ void fill() {
     set<uint32_t>(data.manager + 0x8, 0x6b8);
     set(data.bond + 0x17c, 70);
     set(data.bond + 0x188, 100);
+    set<uint32_t>(data.bond + 0x148, 2);
+    set(data.bond + 0x150, at(data.profiles[0]));
+    std::memset(data.profiles[0], 0x80, 16);
+    std::memset(data.profiles[1], 0x80, 16);
+    addPerson(0, 3, 0x2fe5af54, -26.0F, 0);
+    addPerson(1, 15, 0x257e5bac, -100.0F, 3);
     data.scriptStart = at(data.scripts);
     data.managerAt = at(data.manager);
     data.bondAt = at(data.bond);
@@ -150,6 +169,119 @@ TEST(readsWhatTheConsoleHad) {
     CHECK_EQUAL(fitness::bodyOf(Who::Lucia, Skill::Strength), 90);
     CHECK_EQUAL(fitness::bodyOf(Who::Jason, Skill::Stamina), 93);
     CHECK_EQUAL(fitness::relationship(), 70);
+}
+
+TEST(setsTheCriminalProfile) {
+    begin();
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened);
+    CHECK(fitness::profileOf(Who::Jason) == Profile::Irredeemable);
+    const Memory before = data;
+    CHECK(!fitness::setProfile(Who::Jason, Profile::Irredeemable));
+    CHECK(!fitness::setProfile(Who::Jason, Profile::Unknown));
+    CHECK_EQUAL(std::memcmp(&before, &data, sizeof data), 0);
+
+    CHECK(fitness::setProfile(Who::Jason, Profile::Professional));
+    CHECK(fitness::profileOf(Who::Jason) == Profile::Professional);
+    CHECK_EQUAL(numberAt(personIn(1, 15) + 0x150), 0);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened);
+    for (const Profile wanted : {Profile::Psycho, Profile::Violent, Profile::Hardened, Profile::Professional}) {
+        CHECK(fitness::setProfile(Who::Lucia, wanted));
+        CHECK(fitness::profileOf(Who::Lucia) == wanted);
+    }
+    Memory expected = before; /* nothing else has changed */
+    set(expected.profiles[0] + 0x10 + (3 * 0x170) + 0x14c, 0.0F);
+    set(expected.profiles[1] + 0x10 + (15 * 0x170) + 0x14c, 0.0F);
+    set(expected.profiles[1] + 0x10 + (15 * 0x170) + 0x150, 0);
+    CHECK_EQUAL(std::memcmp(&expected, &data, sizeof data), 0);
+}
+
+TEST(leavesAStrangeProfileAlone) {
+    const auto isLeftAlone = [] {
+        const Memory before = data;
+        const bool isUnknown = fitness::profileOf(Who::Lucia) == Profile::Unknown;
+        return isUnknown && !fitness::setProfile(Who::Lucia, Profile::Violent) && std::memcmp(&before, &data, sizeof data) == 0;
+    };
+    begin();
+    set(personIn(0, 3) + 0x14c, 5000.0F);
+    CHECK(isLeftAlone());
+    set(personIn(0, 3) + 0x14c, __builtin_nanf(""));
+    CHECK(isLeftAlone());
+    begin();
+    set(personIn(0, 3) + 0x150, 77);
+    CHECK(isLeftAlone());
+    begin();
+    data.profiles[0][3] = 0x80; /* not used any more */
+    CHECK(isLeftAlone());
+    for (const uint32_t count : {0U, 3U, 128U, 0xffffffffU}) {
+        begin();
+        set(data.bond + 0x148, count);
+        CHECK(isLeftAlone());
+    }
+    begin();
+    set<uint64_t>(data.bond + 0x150, 0);
+    CHECK(isLeftAlone());
+    begin();
+    set<uint64_t>(data.bond + 0x150, 0x1234567);
+    CHECK(isLeftAlone());
+    data.bondAt = 0;
+    CHECK(isLeftAlone());
+}
+
+TEST(thePageChangesTheCriminalProfile) {
+    begin();
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::select("Criminal profile"));
+    CHECK(test::shows(">Hardened<"));
+    test::press(buttons::padRight);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened); /* not before Cross */
+    test::press(buttons::cross);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Violent);
+    CHECK(fitness::profileOf(Who::Jason) == Profile::Irredeemable);
+}
+
+TEST(theLockHoldsTheCriminalProfile) {
+    begin();
+    uint8_t *const score = personIn(0, 3) + 0x14c;
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::choose("Lock the criminal profile"));
+    test::frames(70);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened);
+    CHECK(fitness::profileOf(Who::Jason) == Profile::Irredeemable); /* left as it was */
+
+    set(score, -90.0F); /* a crime */
+    set(personIn(0, 3) + 0x150, 3);
+    test::frames(70);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened);
+
+    set(score, 0.0F); /* what is better stays */
+    test::frames(70);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Professional);
+
+    CHECK(test::select("Criminal profile")); /* a worse one, but chosen */
+    test::press(buttons::padRight);
+    test::press(buttons::padRight);
+    test::press(buttons::cross);
+    const Profile chosen = fitness::profileOf(Who::Lucia);
+    CHECK(chosen > Profile::Hardened && chosen < Profile::Irredeemable);
+    test::frames(70);
+    CHECK(fitness::profileOf(Who::Lucia) == chosen);
+
+    CHECK(test::choose("Lock the criminal profile"));
+    set(score, -90.0F);
+    test::frames(70);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Psycho);
+}
+
+TEST(theLockWaitsForTheGameAndRemembers) {
+    begin("fitness_keeps_profile=1\nfitness_profiles=000002000000\n");
+    set(personIn(0, 3) + 0x14c, -90.0F);
+    data.bondAt = 0;
+    test::frames(70);
+    data.bondAt = at(data.bond);
+    test::frames(70);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened);
 }
 
 TEST(aLevelStartsItsWeeksAgain) {

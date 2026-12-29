@@ -97,4 +97,14 @@ inline constexpr auto relationshipNatives =
 
 inline constexpr auto relationshipNeeds = ol::listOf<menu::addresses::relationship>;
 
+/* --- Criminal profile --- */
+
+/* Unknown when the game does not have it as expected. Irredeemable is what the game makes of a third breaking point. */
+enum class Profile : uint8_t { Professional, Hardened, Violent, Psycho, Irredeemable, Unknown };
+
+Profile profileOf(Who who);
+
+/* Also takes back the breaking points. Not for Irredeemable. Returns false, and changes nothing, when it is not known. */
+bool setProfile(Who who, Profile profile);
+
 } // namespace fitness

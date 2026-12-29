@@ -204,6 +204,43 @@ uintptr_t bond() {
     return areLimits && now >= 0 && now <= mostRelationship ? manager : 0; /* it may be outside of them after a change */
 }
 
+/* --- Criminal profile --------------------------------------------------------------------------- */
+
+/* The same object has a table of people. It is made of groups: 16 bytes that say which places are used, then the places. */
+constexpr int32_t placesPerGroup = 16;
+constexpr uint64_t placeSize = 0x170;
+constexpr uint64_t groupSize = placesPerGroup + (placesPerGroup * placeSize);
+constexpr uint64_t profileScore = 0x14c;
+constexpr uint64_t profileBreaks = 0x150; /* breaking points; the third is for good */
+constexpr int32_t mostBreaks = 3;
+
+/* The place of a person, or 0 when anything there is not as it should be. */
+uintptr_t profileAt(Who who) {
+    constexpr uint32_t names[people] = {0x2fe5af54, 0x257e5bac}; /* "lucia", "jason" */
+    constexpr uint32_t mostGroups = 64;
+    constexpr uint8_t firstUnused = 0x80;
+    const uintptr_t manager = areKnown(needs<relationshipNeeds>) ? bond() : 0;
+    const uintptr_t groups = manager != 0 ? memory::readPointer(manager + 0x150) : 0;
+    const auto count = manager != 0 ? memory::read<uint32_t>(manager + 0x148) : 0;
+    if (groups == 0 || groups % sizeof(uint64_t) != 0 || count == 0 || count > mostGroups || (count & (count - 1)) != 0) {
+        return 0;
+    }
+    for (uint64_t i = 0; i < count * placesPerGroup; i++) {
+        const uintptr_t group = groups + (i / placesPerGroup * groupSize);
+        const uint64_t k = i % placesPerGroup;
+        const uintptr_t place = group + placesPerGroup + (k * placeSize);
+        if (memory::read<uint8_t>(group + k) >= firstUnused ||
+            memory::read<uint32_t>(place) != names[static_cast<int32_t>(who)]) {
+            continue;
+        }
+        const auto score = memory::read<float>(place + profileScore);
+        const auto breaks = memory::read<int32_t>(place + profileBreaks);
+        const bool isSane = score >= -100.0F && score <= 10.0F && breaks >= 0 && breaks <= mostBreaks;
+        return isSane ? place : 0;
+    }
+    return 0;
+}
+
 constexpr int32_t indexOf(Skill skill) {
     return static_cast<int32_t>(skill);
 }
@@ -465,6 +502,32 @@ bool setRelationship(int32_t value) {
         return false;
     }
     return memory::write<int32_t>(manager + 0x17c, value);
+}
+
+Profile profileOf(Who who) {
+    const uintptr_t place = profileAt(who);
+    if (place == 0) {
+        return Profile::Unknown;
+    }
+    if (memory::read<int32_t>(place + profileBreaks) == mostBreaks) {
+        return Profile::Irredeemable;
+    }
+    const auto score = memory::read<float>(place + profileScore);
+    if (score > -11.0F) {
+        return Profile::Professional;
+    }
+    if (score > -41.0F) {
+        return Profile::Hardened;
+    }
+    return score > -71.0F ? Profile::Violent : Profile::Psycho;
+}
+
+bool setProfile(Who who, Profile profile) {
+    constexpr float scores[] = {0.0F, -26.0F, -56.0F, -85.0F};
+    const auto i = static_cast<uint32_t>(profile);
+    const uintptr_t place = i < sizeof scores / sizeof scores[0] ? profileAt(who) : 0;
+    return place != 0 && memory::write<float>(place + profileScore, scores[i]) &&
+           memory::write<int32_t>(place + profileBreaks, 0);
 }
 
 } // namespace fitness

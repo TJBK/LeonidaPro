@@ -5,6 +5,7 @@
 
 using namespace ol;
 using fitness::AppRecord;
+using fitness::Profile;
 using fitness::Skill;
 using fitness::Who;
 
@@ -12,15 +13,19 @@ namespace {
 
 int32_t person;
 int32_t bondLevel;
+int32_t profile;
 int32_t levels[fitness::skills]; /* from 0 */
 int32_t bodies[fitness::skills];
 bool keepsTraining;
 bool hasNoBreaks;
 bool keepsBody;
+bool keepsProfile;
+uint32_t keptProfiles[fitness::people]; /* plus 1; 0 for the one that is there when it is switched on */
 uint32_t wantedBodies[fitness::people * fitness::skills]; /* what was set, plus 1; 0 is left to the game */
 
 constexpr const char *personNames[] = {"Lucia", "Jason", nullptr};
 constexpr const char *levelNames[] = {"Level 1", "Level 2", "Level 3", "Level 4", nullptr};
+constexpr const char *profileNames[] = {"Professional", "Hardened", "Violent", "Psycho", nullptr};
 constexpr IntRange percent = {.min = 0, .max = 100, .step = 5, .initial = 100};
 constexpr Skill allSkills[] = {Skill::Strength, Skill::Stamina, Skill::Focus};
 constexpr Who everyone[] = {Who::Lucia, Who::Jason};
@@ -75,6 +80,8 @@ void look() {
     }
     const int32_t bond = fitness::relationship();
     bondLevel = bond >= 0 ? bond : 0;
+    const Profile now = fitness::profileOf(chosen());
+    profile = now < Profile::Irredeemable ? static_cast<int32_t>(now) : 0;
 }
 
 void open(const Page & /*page*/) {
@@ -101,6 +108,43 @@ void applyBond() {
     showHelp(worked ? "Relationship changed. If the game does not show it, save and load that save."
                     : "The game does not let it change now. Try again later.");
     look();
+}
+
+void writeProfile(TextWriter &out) {
+    const Profile now = fitness::profileOf(chosen());
+    out.append(now == Profile::Unknown        ? "-"
+               : now == Profile::Irredeemable ? "Irredeemable"
+                                              : profileNames[static_cast<int32_t>(now)]);
+}
+
+void applyProfile() {
+    const bool worked = fitness::setProfile(chosen(), static_cast<Profile>(profile));
+    if (worked && keepsProfile) {
+        keptProfiles[person] = static_cast<uint32_t>(profile) + 1;
+    }
+    finish(worked, "Criminal profile changed.");
+}
+
+void changeKeptProfiles() {
+    for (uint32_t &kept : keptProfiles) {
+        kept = 0;
+    }
+}
+
+/* Only ever makes it better: what the player earns stays. */
+void holdProfiles() {
+    for (const Who who : everyone) {
+        uint32_t &kept = keptProfiles[static_cast<int32_t>(who)];
+        const Profile now = fitness::profileOf(who);
+        if (now == Profile::Unknown) {
+            continue;
+        }
+        if (kept == 0) {
+            kept = static_cast<uint32_t>(now) + 1;
+        } else if (static_cast<uint32_t>(now) + 1 > kept) {
+            fitness::setProfile(who, static_cast<Profile>(kept - 1));
+        }
+    }
 }
 
 template <Skill skill> void applyLevel() {
@@ -177,6 +221,9 @@ void frame() {
     if (keepsBody) {
         holdBodies();
     }
+    if (keepsProfile) {
+        holdProfiles();
+    }
     if (!keepsTraining && !hasNoBreaks) {
         return;
     }
@@ -197,6 +244,8 @@ constexpr Setting settings[] = {
     {"fitness_no_breaks", hasNoBreaks, false},
     {"fitness_keeps_body", keepsBody, true},
     {"fitness_bodies", wantedBodies},
+    {"fitness_keeps_profile", keepsProfile, false},
+    {"fitness_profiles", keptProfiles},
 };
 
 constexpr auto allNeeds = listOf<fitness::appNeeds, fitness::bodyNeeds>;
@@ -214,6 +263,18 @@ constexpr Item items[] = {
         .needs(needs<fitness::relationshipNeeds>),
     Section("Person"),
     Choice("Person", person, personNames).icon(icons::person).about("For the rows below.").onChange(look),
+    Section("Criminal profile"),
+    Info("Now", writeProfile).needs(needs<fitness::relationshipNeeds>),
+    Choice("Criminal profile", profile, profileNames)
+        .withoutPosition()
+        .about("Press Cross to use it. It is part of your save, and crimes still change it. Also undoes Irredeemable.")
+        .onConfirm(applyProfile)
+        .needs(needs<fitness::relationshipNeeds>),
+    Toggle("Lock the criminal profile", keepsProfile)
+        .icon(icons::lock)
+        .about("Crimes do not make it worse, for both. Also after loading another save.")
+        .onChange(changeKeptProfiles)
+        .needs(needs<fitness::relationshipNeeds>),
     Section("Fitness app"),
     Choice("Strength level", levels[0], levelNames)
         .withoutPosition()
