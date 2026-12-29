@@ -561,6 +561,21 @@ TEST(itemsNeedTheirOffsets) {
     CHECK_EQUAL(valueOf(items[1]), "Unavailable");
 }
 
+TEST(aPausedToggleShowsOffAndKeepsItsValue) {
+    static bool isPaused;
+    static constexpr Item items[] = {Toggle("Paused", toggle).pausedWhile([] { return isPaused; })};
+    static constexpr Page page = {.title = "Page", .items = items};
+    isPaused = true;
+    Menu menu(page);
+    toggle = true;
+    CHECK(!menu.tap(buttons::cross).changed);
+    CHECK(toggle);
+    CHECK_EQUAL(valueOf(items[0]), "Off");
+    isPaused = false;
+    CHECK(menu.tap(buttons::cross).changed);
+    CHECK(!toggle);
+}
+
 TEST(categoriesStayBesideTheMenu) {
     Menu menu(nestedPage);
     CHECK(!menu.navigation.categories());

@@ -131,8 +131,9 @@ bool isMissionOn() {
     return menu::addresses::missionFlag.isKnown() && memory::read<uint8_t>(menu::addresses::missionFlag.get()) != 0;
 }
 
-void writeMission(TextWriter &out) {
-    out.append(isMissionOn() ? "Running" : "None");
+/* Until the freeze is back. */
+bool isFreezePaused() {
+    return isMissionOn() || (keepsBond && storyChecks > 0);
 }
 
 /* For loader.log, and on the screen while the relationship is frozen. */
@@ -357,10 +358,10 @@ constexpr Item items[] = {
         .needs(needs<fitness::relationshipNeeds>),
     Toggle("Freeze the relationship", keepsBond)
         .icon(icons::lock)
-        .about("It goes neither up nor down, also after loading another save. A mission can change it, and then it stays at that.")
+        .about("It goes neither up nor down. Missions pause it and can change it, and then it stays at that.")
         .onChange(changeKeptBond)
+        .pausedWhile(isFreezePaused)
         .needs(needs<fitness::relationshipNeeds>),
-    Info("Mission", writeMission).needs(needs<menu::addresses::missionFlag>),
     Section("Person"),
     Choice("Person", person, personNames).icon(icons::person).about("For the rows below.").onChange(look),
     Section("Criminal profile"),

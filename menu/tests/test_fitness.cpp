@@ -680,7 +680,8 @@ TEST(aMissionCanChangeAFrozenRelationship) {
     CHECK_EQUAL(fitness::relationship(), 40);
     test::openMenu();
     CHECK(test::choose("Fitness and relationship"));
-    CHECK(test::shows("Running"));
+    CHECK(test::shows("Off"));
+    static_cast<void>(test::choose("Freeze the relationship")); /* does nothing now */
     CHECK(test::game.help.find("Mission started.") != std::string::npos);
 
     mission = 0;
@@ -689,7 +690,7 @@ TEST(aMissionCanChangeAFrozenRelationship) {
     set(data.bond + 0x17c, 50); /* comes with the end of it */
     test::frames(900);
     CHECK_EQUAL(fitness::relationship(), 50);
-    CHECK(!test::shows("Running"));
+    CHECK(!test::shows("Off"));
     CHECK_EQUAL(test::game.help, "The relationship is frozen at 50%.");
 
     set(data.bond + 0x17c, 20); /* frozen again, at that */

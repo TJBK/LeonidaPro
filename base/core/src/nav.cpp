@@ -477,7 +477,7 @@ int32_t pagePosition(const Page &page, int32_t index) {
 
 void writeItemValue(const Item &item, TextWriter &out) {
     if (!item.isAvailable()) {
-        out.append("Unavailable");
+        out.append(item.isSupported() && item.kind() == ItemKind::Toggle ? "Off" : "Unavailable");
         return;
     }
     switch (item.kind()) {
