@@ -91,6 +91,10 @@ bool setRelationship(int32_t value);
 bool changeRelationship(int32_t value);
 void settleRelationship(int32_t value);
 
+/* What it has to be to stay at `value`: the same or, when the story does not allow that, the nearest that it does.
+ * -1 when there is nothing to change now, also while the story holds it. */
+int32_t relationshipToKeep(int32_t value);
+
 inline constexpr auto relationshipNatives =
     ol::listOf<menu::natives::relationshipSetPoints, menu::natives::relationshipSetTier,
                menu::natives::relationshipSetMax, menu::natives::relationshipSetMin>;

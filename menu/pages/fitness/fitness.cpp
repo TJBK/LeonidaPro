@@ -20,12 +20,16 @@ bool keepsTraining;
 bool hasNoBreaks;
 bool keepsBody;
 bool keepsProfile;
+bool keepsBond;
+int32_t keptBond; /* plus 1; 0 for the one that is there when it is switched on */
+int32_t bondTries;
 uint32_t keptProfiles[fitness::people]; /* plus 1; 0 for the one that is there when it is switched on */
 uint32_t wantedBodies[fitness::people * fitness::skills]; /* what was set, plus 1; 0 is left to the game */
 
 constexpr const char *personNames[] = {"Lucia", "Jason", nullptr};
 constexpr const char *levelNames[] = {"Level 1", "Level 2", "Level 3", "Level 4", nullptr};
 constexpr const char *profileNames[] = {"Professional", "Hardened", "Violent", "Psycho", nullptr};
+constexpr IntRange keptBonds = {.min = 0, .max = fitness::mostRelationship + 1, .step = 1, .initial = 0};
 constexpr IntRange percent = {.min = 0, .max = 100, .step = 5, .initial = 100};
 constexpr Skill allSkills[] = {Skill::Strength, Skill::Stamina, Skill::Focus};
 constexpr Who everyone[] = {Who::Lucia, Who::Jason};
@@ -94,20 +98,45 @@ void finish(bool worked, const char *done) {
     look();
 }
 
-void applyBond() {
+bool changeBond(int32_t value) {
     static Task settling;
-    static int32_t wanted;
-    wanted = bondLevel;
-    bool worked = fitness::changeRelationship(wanted);
-    if (worked) {
-        settling.cancel();
-        settling = Scheduler::later({.frames = 10}, [] { fitness::settleRelationship(wanted); });
-    } else {
-        worked = fitness::setRelationship(wanted);
+    if (!fitness::changeRelationship(value)) {
+        return fitness::setRelationship(value);
+    }
+    settling.cancel();
+    settling = Scheduler::later({.frames = 10}, [value] { fitness::settleRelationship(value); });
+    return true;
+}
+
+void applyBond() {
+    const bool worked = changeBond(bondLevel);
+    if (worked && keepsBond) {
+        keptBond = bondLevel + 1;
+        bondTries = 0;
     }
     showHelp(worked ? "Relationship changed. If the game does not show it, save and load that save."
                     : "The game does not let it change now. Try again later.");
     look();
+}
+
+void changeKeptBond() {
+    keptBond = 0;
+    bondTries = 0;
+}
+
+void holdBond() {
+    constexpr int32_t mostTries = 5; /* in a row: the game may not let it change */
+    const int32_t now = fitness::relationship();
+    if (now >= 0 && keptBond == 0) {
+        keptBond = now + 1;
+    }
+    const int32_t wanted = now >= 0 ? fitness::relationshipToKeep(keptBond - 1) : -1;
+    if (wanted < 0) {
+        bondTries = 0;
+    } else if (bondTries < mostTries) {
+        bondTries++;
+        changeBond(wanted);
+    }
 }
 
 void writeProfile(TextWriter &out) {
@@ -224,6 +253,9 @@ void frame() {
     if (keepsProfile) {
         holdProfiles();
     }
+    if (keepsBond) {
+        holdBond();
+    }
     if (!keepsTraining && !hasNoBreaks) {
         return;
     }
@@ -246,6 +278,8 @@ constexpr Setting settings[] = {
     {"fitness_bodies", wantedBodies},
     {"fitness_keeps_profile", keepsProfile, false},
     {"fitness_profiles", keptProfiles},
+    {"fitness_keeps_relationship", keepsBond, false},
+    {"fitness_relationship", keptBond, keptBonds},
 };
 
 constexpr auto allNeeds = listOf<fitness::appNeeds, fitness::bodyNeeds>;
@@ -260,6 +294,11 @@ constexpr Item items[] = {
         .icon(icons::heart)
         .about("Press Cross to use it. It is part of the story, and of your save.")
         .onConfirm(applyBond)
+        .needs(needs<fitness::relationshipNeeds>),
+    Toggle("Freeze the relationship", keepsBond)
+        .icon(icons::lock)
+        .about("It goes neither up nor down, also after loading another save. The story can still change it for a scene.")
+        .onChange(changeKeptBond)
         .needs(needs<fitness::relationshipNeeds>),
     Section("Person"),
     Choice("Person", person, personNames).icon(icons::person).about("For the rows below.").onChange(look),
