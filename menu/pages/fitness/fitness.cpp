@@ -23,7 +23,6 @@ bool keepsProfile;
 bool keepsBond;
 int32_t keptBond; /* plus 1; 0 for the one that is there when it is switched on */
 int32_t bondTries;
-bool saysFrozen;
 int32_t storyChecks; /* until the freeze goes on after a mission */
 uint32_t keptProfiles[fitness::people]; /* plus 1; 0 for the one that is there when it is switched on */
 uint32_t wantedBodies[fitness::people * fitness::skills]; /* what was set, plus 1; 0 is left to the game */
@@ -136,7 +135,7 @@ bool isFreezePaused() {
     return isMissionOn() || (keepsBond && storyChecks > 0);
 }
 
-/* For loader.log, and on the screen while the relationship is frozen. */
+/* For loader.log. */
 void watchMissions() {
     static bool wasOn;
     static bool wasHeld;
@@ -151,10 +150,6 @@ void watchMissions() {
     TextWriter(text).append("relationship: ", lastBond, " to ", now, isOn ? ", mission running" : ", no mission",
                             isHeld ? ", held by the story" : "", keepsBond ? ", freeze on" : ", freeze off");
     log(text);
-    if (isOn != wasOn && keepsBond) {
-        showHelp(isOn ? "Mission started. The relationship freeze is off for now."
-                      : "Mission over. The relationship freeze comes back in a few seconds.");
-    }
     wasOn = isOn;
     wasHeld = isHeld;
     lastBond = now;
@@ -167,7 +162,6 @@ bool isStorysTurn() {
         storyChecks = checksAfter;
     } else if (storyChecks > 0 && --storyChecks == 0) {
         keptBond = 0;
-        saysFrozen = true;
     }
     return storyChecks > 0;
 }
@@ -184,10 +178,6 @@ void holdBond() {
         char text[96];
         TextWriter(text).append("The relationship is frozen at ", now, "%.");
         log(text);
-        if (saysFrozen) {
-            showHelp(text);
-        }
-        saysFrozen = false;
     }
     const int32_t wanted = now >= 0 ? fitness::relationshipToKeep(keptBond - 1) : -1;
     if (wanted < 0) {
@@ -360,7 +350,7 @@ constexpr Item items[] = {
         .icon(icons::lock)
         .about("It goes neither up nor down. Missions pause it and can change it, and then it stays at that.")
         .onChange(changeKeptBond)
-        .pausedWhile(isFreezePaused)
+        .pausedWhile(isFreezePaused, "Paused for the mission. It comes back by itself a few seconds after it.")
         .needs(needs<fitness::relationshipNeeds>),
     Section("Person"),
     Choice("Person", person, personNames).icon(icons::person).about("For the rows below.").onChange(look),

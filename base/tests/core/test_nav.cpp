@@ -563,7 +563,7 @@ TEST(itemsNeedTheirOffsets) {
 
 TEST(aPausedToggleShowsOffAndKeepsItsValue) {
     static bool isPaused;
-    static constexpr Item items[] = {Toggle("Paused", toggle).pausedWhile([] { return isPaused; })};
+    static constexpr Item items[] = {Toggle("Paused", toggle).about("Normal").pausedWhile([] { return isPaused; }, "Why")};
     static constexpr Page page = {.title = "Page", .items = items};
     isPaused = true;
     Menu menu(page);
@@ -571,7 +571,9 @@ TEST(aPausedToggleShowsOffAndKeepsItsValue) {
     CHECK(!menu.tap(buttons::cross).changed);
     CHECK(toggle);
     CHECK_EQUAL(valueOf(items[0]), "Off");
+    CHECK_EQUAL(std::string(items[0].explanation()), "Why");
     isPaused = false;
+    CHECK_EQUAL(std::string(items[0].explanation()), "Normal");
     CHECK(menu.tap(buttons::cross).changed);
     CHECK(!toggle);
 }

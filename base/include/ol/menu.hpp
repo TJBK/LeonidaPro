@@ -158,10 +158,12 @@ class Item {
         return item;
     }
 
-    /* Greys the item out while this returns true. A toggle then shows as off, and keeps its value for later. */
-    [[nodiscard]] constexpr Item pausedWhile(bool (*isPaused)()) const {
+    /* Greys the item out while this returns true, and says why in place of about(). A toggle then shows as off, and
+     * keeps its value for later. */
+    [[nodiscard]] constexpr Item pausedWhile(bool (*isPaused)(), const char *reason) const {
         Item item = *this;
         item.isPaused_ = isPaused;
+        item.pauseReason_ = reason;
         return item;
     }
 
@@ -174,8 +176,10 @@ class Item {
 
     [[nodiscard]] constexpr const char *label() const { return label_; }
 
-    /* What about() got, or nullptr. */
-    [[nodiscard]] constexpr const char *explanation() const { return explanation_; }
+    /* What about() got, or nullptr. While it is paused, the reason for that. */
+    [[nodiscard]] constexpr const char *explanation() const {
+        return isPaused_ && isPaused_() ? pauseReason_ : explanation_;
+    }
 
     [[nodiscard]] constexpr ItemKind kind() const { return kind_; }
     [[nodiscard]] constexpr bool showsPosition() const { return showsPosition_; }
@@ -223,6 +227,7 @@ class Item {
     const void *context_ = nullptr;
     const OffsetId *needs_ = nullptr;
     bool (*isPaused_)() = nullptr;
+    const char *pauseReason_ = nullptr;
     union {
         ItemFunction action_ = {};
         bool *toggle_;
