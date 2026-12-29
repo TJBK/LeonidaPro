@@ -127,6 +127,7 @@
   },
   "addresses": {
     "relationship": { "address": "0xc71f340", "note": "pointer; now at +0x17c, most at +0x188, held at +0x190" },
+    "mission_flag": { "address": "0xd05cec0", "note": "a byte: 1 while a mission runs" },
     "person_stats": { "address": "0xb543d30", "note": "pointer to the list of what Lucia and Jason can do" },
     "script_memory": { "address": "0xebc5210", "note": "pointer to the memory of the scripts" },
     "script_memory_size": { "address": "0xebc5248" },

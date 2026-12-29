@@ -23,6 +23,7 @@ bool keepsProfile;
 bool keepsBond;
 int32_t keptBond; /* plus 1; 0 for the one that is there when it is switched on */
 int32_t bondTries;
+int32_t storyChecks; /* until the freeze goes on after a mission */
 uint32_t keptProfiles[fitness::people]; /* plus 1; 0 for the one that is there when it is switched on */
 uint32_t wantedBodies[fitness::people * fitness::skills]; /* what was set, plus 1; 0 is left to the game */
 
@@ -122,10 +123,34 @@ void applyBond() {
 void changeKeptBond() {
     keptBond = 0;
     bondTries = 0;
+    storyChecks = 0;
+}
+
+bool isMissionOn() {
+    return menu::addresses::missionFlag.isKnown() && memory::read<uint8_t>(menu::addresses::missionFlag.get()) != 0;
+}
+
+void writeMission(TextWriter &out) {
+    out.append(isMissionOn() ? "Running" : "None");
+}
+
+/* What a mission makes of it stays, also what comes with its end. */
+bool isStorysTurn() {
+    constexpr int32_t checksAfter = 20;
+    if (isMissionOn()) {
+        storyChecks = checksAfter;
+    } else if (storyChecks > 0 && --storyChecks == 0) {
+        keptBond = 0;
+    }
+    return storyChecks > 0;
 }
 
 void holdBond() {
     constexpr int32_t mostTries = 5; /* in a row: the game may not let it change */
+    if (isStorysTurn()) {
+        bondTries = 0;
+        return;
+    }
     const int32_t now = fitness::relationship();
     if (now >= 0 && keptBond == 0) {
         keptBond = now + 1;
@@ -297,9 +322,10 @@ constexpr Item items[] = {
         .needs(needs<fitness::relationshipNeeds>),
     Toggle("Freeze the relationship", keepsBond)
         .icon(icons::lock)
-        .about("It goes neither up nor down, also after loading another save. The story can still change it for a scene.")
+        .about("It goes neither up nor down, also after loading another save. A mission can change it, and then it stays at that.")
         .onChange(changeKeptBond)
         .needs(needs<fitness::relationshipNeeds>),
+    Info("Mission", writeMission).needs(needs<menu::addresses::missionFlag>),
     Section("Person"),
     Choice("Person", person, personNames).icon(icons::person).about("For the rows below.").onChange(look),
     Section("Criminal profile"),

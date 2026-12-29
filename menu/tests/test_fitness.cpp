@@ -669,3 +669,27 @@ TEST(theFreezeStopsWhenTheGameRefuses) {
     test::frames(600);
     CHECK_EQUAL(Points::count, 5);
 }
+
+TEST(aMissionCanChangeAFrozenRelationship) {
+    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    static uint8_t mission;
+    mission = 1;
+    test::put(menu::addresses::missionFlag, &mission);
+    set(data.bond + 0x17c, 40);
+    test::frames(900);
+    CHECK_EQUAL(fitness::relationship(), 40);
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::shows("Running"));
+
+    mission = 0;
+    test::frames(70);
+    set(data.bond + 0x17c, 50); /* comes with the end of it */
+    test::frames(900);
+    CHECK_EQUAL(fitness::relationship(), 50);
+    CHECK(!test::shows("Running"));
+
+    set(data.bond + 0x17c, 20); /* frozen again, at that */
+    test::frames(70);
+    CHECK_EQUAL(fitness::relationship(), 50);
+}
