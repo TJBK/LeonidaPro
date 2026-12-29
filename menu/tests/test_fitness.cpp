@@ -827,3 +827,98 @@ TEST(theGameHearsOfEachChangeOnce) {
     }
     CHECK_EQUAL(test::game.help, "Lucia now has the criminal profile Violent.");
 }
+
+TEST(theFreezeHoldsTheRelationship) {
+    begin();
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::choose("Freeze the relationship"));
+    test::frames(70);
+    CHECK_EQUAL(fitness::relationship(), 70);
+    for (const int32_t changed : {40, 95}) {
+        set(data.bond + 0x17c, changed);
+        test::frames(70);
+        CHECK_EQUAL(fitness::relationship(), 70);
+    }
+
+    data.bond[0x190] = 1; /* a scene of the story */
+    set(data.bond + 0x17c, 40);
+    test::frames(70);
+    CHECK_EQUAL(fitness::relationship(), 40);
+    data.bond[0x190] = 0;
+    test::frames(70);
+    CHECK_EQUAL(fitness::relationship(), 70);
+
+    set(data.bond + 0x188, 60); /* the most that the story allows */
+    set(data.bond + 0x17c, 40);
+    test::frames(70);
+    CHECK_EQUAL(fitness::relationship(), 60);
+    set(data.bond + 0x188, 100);
+    test::frames(70);
+    CHECK_EQUAL(fitness::relationship(), 70);
+
+    CHECK(test::select("Relationship")); /* another one, chosen */
+    test::press(buttons::padRight);
+    test::press(buttons::cross);
+    test::frames(70);
+    CHECK_EQUAL(fitness::relationship(), 75);
+    set(data.bond + 0x17c, 40);
+    test::frames(70);
+    CHECK_EQUAL(fitness::relationship(), 75);
+
+    CHECK(test::choose("Freeze the relationship"));
+    set(data.bond + 0x17c, 40);
+    test::frames(70);
+    CHECK_EQUAL(fitness::relationship(), 40);
+}
+
+TEST(theFreezeWaitsForTheGameAndRemembers) {
+    begin("fitness_keeps_relationship=1\nfitness_relationship=81\n");
+    CHECK_EQUAL(fitness::relationship(), 80);
+    data.bondAt = 0;
+    test::frames(70);
+    data.bondAt = at(data.bond);
+    set(data.bond + 0x17c, 10);
+    test::frames(70);
+    CHECK_EQUAL(fitness::relationship(), 80);
+}
+
+TEST(theFreezeStopsWhenTheGameRefuses) {
+    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    test::putRest(needs<fitness::relationshipNatives>);
+    using Points = test::Recorded<menu::natives::relationshipSetPoints>;
+    Points::use();
+    test::frames(70);
+    CHECK_EQUAL(Points::count, 0); /* nothing to change */
+    set(data.bond + 0x17c, 40);
+    test::frames(600);
+    CHECK_EQUAL(Points::count, 5);
+}
+
+TEST(aMissionCanChangeAFrozenRelationship) {
+    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    static uint8_t mission;
+    mission = 1;
+    test::put(menu::addresses::missionFlag, &mission);
+    set(data.bond + 0x17c, 40);
+    test::frames(900);
+    CHECK_EQUAL(fitness::relationship(), 40);
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::shows("Off"));
+    static_cast<void>(test::choose("Freeze the relationship")); /* does nothing now */
+    CHECK(test::shows("Paused for the mission."));
+
+    mission = 0;
+    test::frames(70);
+    set(data.bond + 0x17c, 50); /* comes with the end of it */
+    test::frames(900);
+    CHECK_EQUAL(fitness::relationship(), 50);
+    CHECK(!test::shows("Off"));
+    CHECK(!test::shows("Paused for the mission."));
+    CHECK(test::game.help.find("elationship") == std::string::npos); /* nothing on the screen */
+
+    set(data.bond + 0x17c, 20); /* frozen again, at that */
+    test::frames(70);
+    CHECK_EQUAL(fitness::relationship(), 50);
+}

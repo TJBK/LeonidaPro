@@ -199,7 +199,8 @@ RowUse useHotkey(const RowPath &path) {
     if (use.result == UsedRow::Gone) {
         showHelp("The menu no longer has the row of this hotkey.");
     } else if (use.result == UsedRow::Unavailable) {
-        showHelp("This does not work in this version of the game.");
+        showHelp(use.item->isSupported() ? "This is paused right now."
+                                         : "This does not work in this version of the game.");
     } else if (use.result == UsedRow::Changed) {
         char text[160];
         TextWriter out(text);

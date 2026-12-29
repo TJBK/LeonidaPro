@@ -158,6 +158,15 @@ class Item {
         return item;
     }
 
+    /* Greys the item out while this returns true, and says why in place of about(). A toggle then shows as off, and
+     * keeps its value for later. */
+    [[nodiscard]] constexpr Item pausedWhile(bool (*isPaused)(), const char *reason) const {
+        Item item = *this;
+        item.isPaused_ = isPaused;
+        item.pauseReason_ = reason;
+        return item;
+    }
+
     /* The same item under another name. */
     [[nodiscard]] constexpr Item named(const char *label) const {
         Item item = *this;
@@ -175,8 +184,10 @@ class Item {
 
     [[nodiscard]] constexpr const char *label() const { return label_; }
 
-    /* What about() got, or nullptr. */
-    [[nodiscard]] constexpr const char *explanation() const { return explanation_; }
+    /* What about() got, or nullptr. While it is paused, the reason for that. */
+    [[nodiscard]] constexpr const char *explanation() const {
+        return isPaused_ && isPaused_() ? pauseReason_ : explanation_;
+    }
 
     /* What id() got, or nullptr. */
     [[nodiscard]] constexpr const char *fixedId() const { return id_; }
@@ -186,11 +197,14 @@ class Item {
 
     template <typename T> [[nodiscard]] const T &context() const { return *static_cast<const T *>(context_); }
 
+    /* Whether the running game version has its offsets. */
+    [[nodiscard]] bool isSupported() const { return areKnown(needs_); }
+
     /* The icon for the current value. */
     [[nodiscard]] Icon currentIcon() const;
 
-    /* False for one that the running game version has no offsets for. */
-    [[nodiscard]] bool isAvailable() const { return areKnown(needs_); }
+    /* False for one that the running game version has no offsets for, or that is paused. */
+    [[nodiscard]] bool isAvailable() const { return areKnown(needs_) && !(isPaused_ && isPaused_()); }
 
     /* What it holds, for the kinds that have it. */
     [[nodiscard]] constexpr const ItemFunction &action() const { return action_; }
@@ -224,6 +238,8 @@ class Item {
     ItemFunction onConfirm_;
     const void *context_ = nullptr;
     const OffsetId *needs_ = nullptr;
+    bool (*isPaused_)() = nullptr;
+    const char *pauseReason_ = nullptr;
     union {
         ItemFunction action_ = {};
         bool *toggle_;

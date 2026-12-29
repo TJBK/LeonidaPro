@@ -99,12 +99,19 @@ inline constexpr int32_t mostRelationship = 100;
 /* -1 when it is not known. */
 int32_t relationship();
 
+/* Whether the story keeps it from changing. */
+bool isRelationshipHeld();
+
 /* Returns false while the story holds it. */
 bool setRelationship(int32_t value);
 
 /* The same in the way of the game, also while the story holds it. Call the second one some frames later. */
 bool changeRelationship(int32_t value);
 void settleRelationship(int32_t value);
+
+/* What it has to be to stay at `value`: the same or, when the story does not allow that, the nearest that it does.
+ * -1 when there is nothing to change now, also while the story holds it. */
+int32_t relationshipToKeep(int32_t value);
 
 inline constexpr auto relationshipNatives =
     ol::listOf<menu::natives::relationshipSetPoints, menu::natives::relationshipSetTier,
