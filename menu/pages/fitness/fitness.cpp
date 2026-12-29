@@ -25,7 +25,7 @@ bool keepsBond;
 int32_t keptBond; /* plus 1; 0 for the one that is there when it is switched on */
 int32_t bondTries;
 constexpr int32_t checksAfter = 20;
-int32_t storyChecks; /* until the freeze goes on after a mission */
+int32_t storyChecks; /* until the freeze goes on after a mission or a loading screen */
 uint32_t keptProfiles[fitness::people]; /* plus 1; 0 for the one that is there when it is switched on */
 uint32_t wantedBodies[fitness::people * fitness::skills]; /* what was set, plus 1; 0 is left to the game */
 
@@ -153,7 +153,6 @@ void applyBond() {
 void changeKeptBond() {
     keptBond = 0;
     bondTries = 0;
-    storyChecks = 0;
 }
 
 /* Without the flag, it would work against the missions. */
@@ -165,7 +164,7 @@ bool isFreezePaused() {
 }
 
 constexpr Pause freezePause = {.isOn = isFreezePaused,
-                               .reason = "Paused for the mission. It comes back by itself about 20 seconds after it."};
+                               .reason = "Paused for a mission or a loaded save. It comes back by itself about 20 seconds after it."};
 
 /* For loader.log. */
 void watchMissions() {
@@ -197,9 +196,9 @@ bool isStorysTurn() {
     return storyChecks > 0;
 }
 
-void holdBond() {
+void holdBond(bool isPaused) {
     constexpr int32_t mostTries = 5; /* in a row: the game may not let it change */
-    if (isStorysTurn()) {
+    if (isPaused) {
         bondTries = 0;
         return;
     }
@@ -410,9 +409,12 @@ void frame() {
     if (keepsProfile) {
         holdProfiles();
     }
-    if (keepsBond && areKnown(needs<freezeNeeds>)) {
-        watchMissions();
-        holdBond();
+    if (areKnown(needs<freezeNeeds>)) {
+        const bool isPaused = isStorysTurn(); /* also counts while the freeze is off */
+        if (keepsBond) {
+            watchMissions();
+            holdBond(isPaused);
+        }
     }
     if (!keepsTraining && !hasNoBreaks) {
         return;
@@ -527,12 +529,12 @@ constexpr Item items[] = {
 
 /* What still waits was meant for the save that was played. */
 constexpr Events events = {
+    .playStarted = [] { storyChecks = checksAfter; }, /* the save may still be settling */
     .playEnded =
         [] {
             settling.cancel();
             profileCheck.cancel();
             keptBond = 0; /* the next save has its own */
-            storyChecks = checksAfter;
         },
 };
 

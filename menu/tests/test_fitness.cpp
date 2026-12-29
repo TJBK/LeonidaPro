@@ -848,6 +848,7 @@ TEST(theGameHearsOfEachChangeOnce) {
 
 TEST(theFreezeHoldsTheRelationship) {
     begin();
+    test::frames(700); /* the wait after loading */
     test::openMenu();
     CHECK(test::choose("Fitness and relationship"));
     CHECK(test::choose("Freeze the relationship"));
@@ -893,6 +894,7 @@ TEST(theFreezeHoldsTheRelationship) {
 
 TEST(theFreezeLeavesAnotherSaveAlone) {
     begin();
+    test::frames(700); /* the wait after loading */
     test::openMenu();
     CHECK(test::choose("Fitness and relationship"));
     CHECK(test::choose("Freeze the relationship"));
@@ -900,8 +902,9 @@ TEST(theFreezeLeavesAnotherSaveAlone) {
     CHECK_EQUAL(fitness::relationship(), 70);
     test::game.loading = 1;
     test::frames(5);
-    set(data.bond + 0x17c, 30); /* the other save */
     test::game.loading = 0;
+    test::frames(70);
+    set(data.bond + 0x17c, 30); /* the other save, which comes late */
     test::frames(900);
     CHECK_EQUAL(fitness::relationship(), 30);
     set(data.bond + 0x17c, 50); /* frozen there */
@@ -911,12 +914,26 @@ TEST(theFreezeLeavesAnotherSaveAlone) {
 
 TEST(theFreezeLeavesTheSaveAloneAfterARestart) {
     begin("fitness_keeps_relationship=1\nfitness_relationship=81\n"); /* the save has 70 */
+    test::frames(70);
+    set(data.bond + 0x17c, 40); /* comes late */
     test::frames(900);
-    CHECK_EQUAL(fitness::relationship(), 70);
+    CHECK_EQUAL(fitness::relationship(), 40);
+}
+
+TEST(theFreezeWaitsWhenSwitchedOnRightAfterLoading) {
+    begin();
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::choose("Freeze the relationship"));
+    test::frames(70);
+    set(data.bond + 0x17c, 40); /* comes late */
+    test::frames(900);
+    CHECK_EQUAL(fitness::relationship(), 40);
 }
 
 TEST(theFreezeStopsWhenTheGameRefuses) {
-    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    begin("fitness_keeps_relationship=1\n");
+    test::frames(700); /* the wait after loading */
     test::putRest(needs<fitness::relationshipNatives>);
     using Points = test::Recorded<menu::natives::relationshipSetPoints>;
     Points::use();
@@ -928,7 +945,8 @@ TEST(theFreezeStopsWhenTheGameRefuses) {
 }
 
 TEST(aMissionCanChangeAFrozenRelationship) {
-    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    begin("fitness_keeps_relationship=1\n");
+    test::frames(700); /* the wait after loading */
     static uint8_t mission;
     mission = 1;
     test::put(menu::addresses::missionFlag, &mission);
@@ -939,7 +957,7 @@ TEST(aMissionCanChangeAFrozenRelationship) {
     CHECK(test::choose("Fitness and relationship"));
     CHECK(test::shows("Off"));
     static_cast<void>(test::choose("Freeze the relationship")); /* does nothing now */
-    CHECK(test::shows("Paused for the mission."));
+    CHECK(test::shows("Paused for a mission"));
 
     mission = 0;
     test::frames(70);
@@ -947,7 +965,7 @@ TEST(aMissionCanChangeAFrozenRelationship) {
     test::frames(900);
     CHECK_EQUAL(fitness::relationship(), 50);
     CHECK(!test::shows("Off"));
-    CHECK(!test::shows("Paused for the mission."));
+    CHECK(!test::shows("Paused for a mission"));
     CHECK(test::game.help.find("elationship") == std::string::npos); /* nothing on the screen */
 
     set(data.bond + 0x17c, 20); /* frozen again, at that */
@@ -956,7 +974,8 @@ TEST(aMissionCanChangeAFrozenRelationship) {
 }
 
 TEST(theFreezeLeavesAMissionThatBeginsAlone) {
-    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    begin("fitness_keeps_relationship=1\n");
+    test::frames(700); /* the wait after loading */
     static uint8_t mission;
     mission = 0;
     test::put(menu::addresses::missionFlag, &mission);
@@ -977,7 +996,8 @@ TEST(theFreezeLeavesAMissionThatBeginsAlone) {
 }
 
 TEST(theFreezeNeedsTheMissionFlag) {
-    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    begin("fitness_keeps_relationship=1\n");
+    test::frames(700); /* the wait after loading */
     test::remove(menu::addresses::missionFlag);
     set(data.bond + 0x17c, 40);
     test::frames(200);
