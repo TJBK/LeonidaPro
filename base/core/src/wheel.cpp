@@ -1,12 +1,13 @@
 #include "core/wheel.hpp"
 
+#include "core/keyboard.hpp"
+#include "core/moved_rows.hpp"
 #include "core/nav.hpp"
 #include "core/notice.hpp"
-#include "core/page_tree.hpp"
+#include "core/shortcuts.hpp"
 #include "core/wheel_view.hpp"
 #include "ol/angle.hpp"
 #include "ol/game.hpp"
-#include "ol/keyboard.hpp"
 #include "ol/player.hpp"
 
 namespace ol {
@@ -22,60 +23,60 @@ static_assert(count(buttonNames) == count(wheelButtons) + 1, "every button needs
 
 constexpr int32_t none = -1;
 
+constexpr int32_t wrap(int32_t index, int32_t size) {
+    return ((index % size) + size) % size;
+}
+
 /* --- What is on it --------------------------------------------------------------------------- */
 
-int32_t buttonChoice;           /* index into wheelButtons */
-uint32_t saved[mostSlices * 2]; /* a RowKey for each row, without gaps between them */
+int32_t buttonChoice; /* index into wheelButtons */
+char saved[mostSlices * (RowPath::capacity + 1)];
+RowPaths paths(saved, mostSlices);
+uint32_t oldSaved[mostSlices * 2]; /* a RowKey for each row, as older versions saved them */
 
-uint32_t *savedAt(int32_t place) {
-    return &saved[static_cast<size_t>(place) * 2];
-}
+/* One more than there are slices, for a row that takes the place of another. */
+class SliceRows {
+  public:
+    /* In the order of the places on the wheel. Those behind them are free. */
+    [[nodiscard]] RowCopy &operator[](int32_t place) { return rows_[order_[place]]; }
 
-RowKey keyAt(int32_t place) {
-    return {.page = savedAt(place)[0], .row = savedAt(place)[1]};
-}
-
-void setKey(int32_t place, const RowKey &key) {
-    savedAt(place)[0] = key.page;
-    savedAt(place)[1] = key.row;
-}
-
-int32_t savedRows() {
-    int32_t size = 0;
-    while (size < mostSlices && keyAt(size)) {
-        size++;
+    void swap(int32_t a, int32_t b) {
+        const int32_t before = order_[a];
+        order_[a] = order_[b];
+        order_[b] = before;
     }
-    return size;
-}
 
-int32_t placeOf(const RowKey &key) {
-    for (int32_t i = 0; i < savedRows(); i++) {
-        if (keyAt(i) == key) {
-            return i;
+    /* Those behind it move up. */
+    void remove(int32_t place) {
+        for (int32_t i = place; i < mostSlices; i++) {
+            swap(i, i + 1);
         }
     }
-    return none;
-}
 
-/* Those in between make room. */
-void moveKey(int32_t from, int32_t to) {
-    const RowKey key = keyAt(from);
-    const int32_t step = from < to ? 1 : -1;
-    for (int32_t i = from; i != to; i += step) {
-        setKey(i, keyAt(i + step));
-    }
-    setKey(to, key);
-}
+  private:
+    RowCopy rows_[mostSlices + 1];
+    int32_t order_[mostSlices + 1] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+};
 
-/* The rows may be somewhere else since the last time. One that the menu does not have any more gets no slice. */
-void findSlices() {
+SliceRows rows;
+int32_t placeOfSlice[mostSlices]; /* they differ when the menu no longer has one of the rows */
+
+/* A row that is gone only gets a slice while the player arranges them, to take it off. */
+void showSlices(bool withGone) {
     int32_t size = 0;
-    for (int32_t i = 0; i < savedRows(); i++) {
-        if (const FoundRow row = findRow(menuDefinition.firstPage, keyAt(i))) {
-            wheelView.slices[size++] = {.page = row.page, .item = row.item};
+    for (int32_t place = 0; place < paths.size(); place++) {
+        if (withGone || rows[place].isThere) {
+            wheelView.slices[size].store(&rows[place].item);
+            placeOfSlice[size++] = place;
         }
     }
     wheelView.size.store(size);
+}
+
+void updateRows() {
+    for (int32_t place = 0; place < paths.size(); place++) {
+        rows[place].update(paths.at(place));
+    }
 }
 
 const char *nextNameOf(const Item::ChoiceValue &choice) {
@@ -111,14 +112,13 @@ void point(const Stick &stick) {
 
 constexpr uint32_t closeButtons = buttons::circle | buttons::options;
 
-bool isInMenu; /* whether the menu has the feature */
-bool isOpen;
+bool isUsed; /* whether the menu has the feature */
 bool canOpen;
 uint32_t withheld;   /* buttons that nobody else sees before they are let go of */
 int32_t stickFrames; /* that the right stick may still stay with us after closing */
 uint64_t lastUpdate; /* microseconds */
 uint64_t changedAt;
-int32_t steps[FoundRow::mostSteps + 1];
+FoundPage openedPage;
 
 uint32_t combo() {
     return buttons::r3 | wheelButtons[buttonChoice];
@@ -126,7 +126,7 @@ uint32_t combo() {
 
 /* Whether nothing else happens on these buttons. */
 bool isComboFree(const WheelConditions &conditions) {
-    return combo() != conditions.openCombo && (conditions.claimed & wheelButtons[buttonChoice]) == 0;
+    return (conditions.claimed & wheelButtons[buttonChoice]) == 0;
 }
 
 /* In this frame, the last of these buttons went down. */
@@ -148,37 +148,24 @@ bool wasPaused() {
 }
 
 void open() {
-    for (int32_t i = 0; i < wheelView.size.load(); i++) {
-        const Page &page = *wheelView.slices[i].page;
-        if (page.opened) {
-            page.opened(page);
-        }
-    }
     chosenSlice = none;
-    isOpen = true;
+    wheelView.mode.store(WheelMode::Open);
 }
 
 void close() {
     constexpr int32_t mostStickFrames = 30;
-    isOpen = false;
     stickFrames = mostStickFrames;
-    wheelView.isOpen.store(false);
+    wheelView.mode.store(WheelMode::Closed);
 }
 
-void useRow(const PageRow &row, WheelFrame &frame) {
-    if (!row.item->isAvailable()) {
-        return;
-    }
-    frame.used = true;
-    if (row.item->kind() == ItemKind::Submenu && !row.item->confirmFunction()) {
-        const FoundRow found = findRow(menuDefinition.firstPage, keyOf(*row.page, *row.item));
-        for (int32_t i = 0; i < found.stepCount; i++) {
-            steps[i] = found.steps[i];
-        }
-        steps[found.stepCount] = static_cast<int32_t>(row.item - row.page->items.begin());
-        frame.steps = {steps, found.stepCount + 1};
-    } else if (useItem(*row.item) == ItemUse::Changed) {
-        wheelView.changed.store(row.item);
+void useRow(const RowCopy &row, WheelFrame &frame) {
+    const RowUse use = useRowAt(row.path);
+    frame.used = use.result != UsedRow::Gone && use.result != UsedRow::Unavailable;
+    if (use.result == UsedRow::Opens) {
+        openedPage = use.page;
+        frame.steps = {openedPage.steps, openedPage.stepCount};
+    } else if (use.result == UsedRow::Changed) {
+        wheelView.changed.store(&row.item);
         changedAt = clockMicroseconds();
     }
 }
@@ -186,14 +173,14 @@ void useRow(const PageRow &row, WheelFrame &frame) {
 /* Nothing else on the screen tells what a value is now, so it stays there for a moment. */
 void endChanged() {
     constexpr uint64_t duration = 1'500'000; /* microseconds */
-    if (isOpen || clockMicroseconds() - changedAt > duration) {
+    if (isWheelShown() || clockMicroseconds() - changedAt > duration) {
         wheelView.changed.store(nullptr);
     }
 }
 
 /* What the features and the menu get. */
-Input withoutOurs(Input input, bool hasControl) {
-    const uint32_t ours = withheld | (hasControl ? combo() | closeButtons : 0);
+Input withoutOurs(Input input, uint32_t taken) {
+    const uint32_t ours = withheld | taken;
     withheld = ours & input.held;
     input.held &= ~ours;
     input.pressed &= ~ours;
@@ -208,130 +195,132 @@ void explainEmptyWheel() {
     showHelp("The quick wheel is empty. In the menu, press ~INPUT_SCRIPT_RUP~ on a row to put it there.");
 }
 
+/* --- Arranging ------------------------------------------------------------------------------- */
+
+/* All that the menu knows, as it waits behind the wheel. */
+constexpr uint32_t arrangeButtons =
+    navigationButtons | buttons::square | buttons::triangle | buttons::l1 | buttons::r1 | buttons::r3;
+
+WheelMode mode() {
+    return wheelView.mode.load();
+}
+
+bool isArranging() {
+    return mode() == WheelMode::Arranging || mode() == WheelMode::Replacing;
+}
+
+void swapPlaces(int32_t a, int32_t b) {
+    const int32_t first = a < b ? a : b;
+    const int32_t last = a < b ? b : a;
+    paths.move(last, first);
+    paths.move(first + 1, last);
+    rows.swap(a, b);
+}
+
+/* The new row waits behind the others. */
+void replaceChosen() {
+    const RowPath added = rows[mostSlices].path;
+    paths.remove(chosenSlice);
+    paths.insert(chosenSlice, added);
+    rows.swap(chosenSlice, mostSlices);
+    showSlices(true);
+    wheelView.mode.store(WheelMode::Arranging);
+}
+
+void takeOffChosen() {
+    paths.remove(chosenSlice);
+    rows.remove(chosenSlice);
+    showSlices(true);
+    chosenSlice = clamp(chosenSlice, 0, paths.size() - 1);
+}
+
+void moveChosen(int32_t step) {
+    const int32_t next = wrap(chosenSlice + step, paths.size());
+    if (next != chosenSlice) {
+        swapPlaces(chosenSlice, next);
+        chosenSlice = next;
+        showSlices(true);
+    }
+}
+
+/* How far a pair of buttons moves something in this frame. */
+int32_t stepOf(const Input &input, uint32_t back, uint32_t forward) {
+    return (input.isPressed(forward) ? 1 : 0) - (input.isPressed(back) ? 1 : 0);
+}
+
+/* Returns false when the player is done. */
+bool arrange(const Input &input) {
+    point(input.rightStick);
+    if (const int32_t step = stepOf(input, buttons::padUp, buttons::padDown); step != 0) {
+        chosenSlice = chosenSlice == none ? 0 : wrap(chosenSlice + step, paths.size());
+    }
+    if (input.isPressed(buttons::circle)) {
+        return false;
+    }
+    if (mode() == WheelMode::Replacing) {
+        if (input.isPressed(buttons::cross) && chosenSlice != none) {
+            replaceChosen();
+        }
+        return true;
+    }
+    if (input.isPressed(buttons::cross)) {
+        return false;
+    }
+    if (chosenSlice != none) {
+        moveChosen(stepOf(input, buttons::padLeft, buttons::padRight));
+        if (input.isPressed(buttons::square)) {
+            takeOffChosen();
+        }
+    }
+    return paths.size() > 0;
+}
+
 /* --- The page -------------------------------------------------------------------------------- */
 
-int32_t moving = none; /* the row that goes where the player presses Cross next */
-
-void showsNothing(TextWriter & /*out*/) {}
-
-void showsMoving(TextWriter &out) {
-    out.append("Moving");
-}
-
-void showsButtons(TextWriter &out) {
-    out.append(canOpen ? "Free" : "Taken, choose others");
-}
-
-constexpr int32_t fixedRows = 4;
-
-/* The rows on the wheel follow after the fixed ones. */
-Item items[fixedRows + mostSlices] = {
-    Section("Shortcut"),
-    Choice("Hold to open", buttonChoice, buttonNames),
-    Info("These buttons are", showsButtons),
-    Section(""),
+constexpr Item items[] = {
+    Choice("Hold to open", buttonChoice, buttonNames).about("Skips the buttons that open the menu"),
+    Info("These buttons are", [](TextWriter &out) { out.append(canOpen ? "Free" : "Taken, choose others"); }),
+    Info("Rows on it", [](TextWriter &out) { out.append(paths.size(), " of ", mostSlices); }),
+    Action("Arrange the wheel", [] { arrangeWheel({}); }).about("Move its rows, or take them off"),
 };
 
-void fillPage();
-
-void move(const Item &item) {
-    const auto place = static_cast<int32_t>(&item - items) - fixedRows;
-    if (place < 0 || place >= savedRows()) {
-        return; /* found by a search, and taken off since */
-    }
-    if (moving == none) {
-        moving = place;
-        showNotice("Now press Cross on the row whose place it takes");
-    } else {
-        moveKey(moving, place);
-        moving = none;
-    }
-    fillPage();
-}
-
-void fillPage() {
-    const int32_t size = savedRows();
-    items[fixedRows - 1] = Section(size > 0 ? "Clockwise from the top" : "Empty: Triangle on any row adds it");
-    for (int32_t i = 0; i < size; i++) {
-        const FoundRow row = findRow(menuDefinition.firstPage, keyAt(i));
-        items[fixedRows + i] =
-            Info(row ? row.item->label() : "No longer in the menu", i == moving ? showsMoving : showsNothing)
-                .onConfirm(move);
-    }
-    quickWheelPage.items = {items, fixedRows + size};
-}
-
-/* The place on the wheel that a row of the page stands for, or none. */
-int32_t placeIn(const PageRow &row) {
-    const auto place = row.page == &quickWheelPage ? static_cast<int32_t>(row.item - items) - fixedRows : none;
-    return place >= 0 ? place : none;
-}
-
-/* Why a row cannot go on the wheel, or nullptr. */
-const char *refusalOf(const PageRow &row) {
-    const ItemKind kind = row.item->kind();
-    const bool isUsable = kind == ItemKind::Action || kind == ItemKind::Toggle || kind == ItemKind::Choice ||
-                          kind == ItemKind::Submenu || row.item->confirmFunction();
-    if (!isUsable || row.page == &quickWheelPage) {
-        return "This row cannot go on the quick wheel";
-    }
-    if (!row.item->isAvailable()) {
-        return "This does not work in this version of the game";
-    }
-    return hasSameRows(*row.page) ? nullptr : "The rows here change, so they cannot go on the quick wheel";
-}
-
-void takeOff(int32_t place) {
-    const FoundRow row = findRow(menuDefinition.firstPage, keyAt(place));
-    const int32_t last = savedRows() - 1;
-    moveKey(place, last);
-    setKey(last, {});
-    char text[128];
-    showNotice(TextWriter(text).append(row ? row.item->label() : "The row", " is off the quick wheel").text());
-}
-
-void putOn(const PageRow &row, const RowKey &key) {
-    const int32_t place = savedRows();
-    if (!findRow(menuDefinition.firstPage, key)) {
-        showNotice("This row cannot go on the quick wheel");
-        return;
-    }
-    if (place == mostSlices) {
-        showNotice("The quick wheel is full (8/8): Triangle on a row that is on it takes that off");
-        return;
-    }
-    setKey(place, key);
-    char text[192];
-    TextWriter out(text);
-    out.append(row.item->label(), " is on the quick wheel (").append(place + 1).append("/8): ");
-    if (canOpen) {
-        out.append(buttonNames[buttonChoice], " shows it");
-    } else {
-        out.append("its buttons do something else, choose others under Settings");
-    }
-    showNotice(out.text());
-}
-
 constexpr Setting settings[] = {
-    {"quick_wheel", saved},
+    {"quick_wheel_rows", saved},
+    {"quick_wheel", oldSaved},
     {"quick_wheel_button", buttonChoice, buttonNames, 0},
 };
 
+/* The menu goes first when both have the same buttons. */
+int32_t choiceBefore;
+
+void avoidOpenCombo(uint32_t openCombo) {
+    const int32_t size = count(wheelButtons);
+    const bool isByPlayer = buttonChoice != choiceBefore;
+    if (combo() == openCombo) {
+        const bool goesBack = isByPlayer && buttonChoice == wrap(choiceBefore - 1, size);
+        buttonChoice = wrap(buttonChoice + (goesBack ? -1 : 1), size);
+        if (!isByPlayer) {
+            char text[96];
+            showNotice(TextWriter(text).append("The quick wheel is on ", buttonNames[buttonChoice], " now").text());
+        }
+    }
+    choiceBefore = buttonChoice;
+}
+
 } // namespace
 
-const Feature quickWheelFeature = {.settings = settings, .render = renderWheel, .hudGone = forgetWheelObjects};
-
-Page quickWheelPage = {
-    .title = "Quick wheel",
-    .items = {items, fixedRows},
-    .opened =
-        [](const Page & /*page*/) {
-            moving = none;
-            fillPage();
-        },
+const Feature quickWheelFeature = {
+    .settings = settings,
+    .render = renderWheel,
+    .hudGone = forgetWheelObjects,
 };
 
-void writeWheelNote(TextWriter &out, const Item &item) {
+const Page quickWheelPage = {.title = "Quick wheel", .items = items};
+
+namespace {
+
+/* What letting go does with a row. */
+void writeUse(TextWriter &out, const Item &item) {
     if (!item.isAvailable()) {
         out.append("Does not work in this version of the game");
     } else if (item.confirmFunction() || item.kind() == ItemKind::Action) {
@@ -345,15 +334,30 @@ void writeWheelNote(TextWriter &out, const Item &item) {
     }
 }
 
+} // namespace
+
+void writeWheelNotes(TextWriter &first, TextWriter &second, WheelMode mode, const Item *chosen) {
+    const Item *const added = wheelView.added.load();
+    if (mode == WheelMode::Replacing && added) {
+        first.append(chosen ? "Cross: put here" : "Full: choose a place for");
+        second.append(added->label());
+    } else if (!chosen) {
+        first.append("Point with the right stick");
+    } else if (mode == WheelMode::Arranging) {
+        first.append("Left / Right: move it");
+        second.append("Square: take off, Cross: done");
+    } else {
+        writeUse(first, *chosen);
+    }
+}
+
 bool isQuickWheelOpen() {
-    return isOpen;
+    return mode() == WheelMode::Open;
 }
 
 void resetWheel() {
-    isInMenu = false;
-    for (const Feature *feature : menuDefinition.features) {
-        isInMenu = isInMenu || feature == &quickWheelFeature;
-    }
+    isUsed = isInMenu(quickWheelFeature);
+    choiceBefore = buttonChoice;
     canOpen = false;
     withheld = 0;
     lastUpdate = clockMicroseconds();
@@ -365,27 +369,38 @@ void resetWheel() {
 
 WheelFrame updateWheel(const Input &controller, const WheelConditions &conditions) {
     WheelFrame frame = {.input = controller};
-    if (!isInMenu) {
+    if (!isUsed) {
         return frame;
     }
-    const bool opensMenu = isCompleted(controller, conditions.openCombo);
-    const bool canShow = !wasPaused() && conditions.canShow && !conditions.isMenuOpen && !isTyping() && !opensMenu;
-    const bool isEnded = !canShow || controller.isPressed(closeButtons) || (isOpen && !isPlayerAlive());
-    bool hasControl = isOpen;
+    avoidOpenCombo(conditions.openCombo);
+    const bool isHotkey = conditions.hotkeys.isActive(controller.held);
+    const bool opensMenu = !isHotkey && isCompleted(controller, conditions.openCombo);
+    const bool canShow = !wasPaused() && conditions.canShow && !isTyping() && !opensMenu;
+    uint32_t taken = 0;
     stickFrames = stickFrames > 0 && isTilted(controller.rightStick, 40) ? stickFrames - 1 : 0;
     canOpen = isComboFree(conditions);
-    if (isOpen) {
+    if (isArranging()) {
+        taken = arrangeButtons;
+        if (!canShow || !conditions.isMenuOpen || !arrange(controller)) {
+            close();
+        }
+    } else if (isWheelShown()) {
+        taken = combo() | closeButtons;
         point(controller.rightStick);
         const bool isLetGo = !controller.isHeld(wheelButtons[buttonChoice]);
+        const bool isEnded =
+            !canShow || conditions.isMenuOpen || controller.isPressed(closeButtons) || !isPlayerAlive();
         if (isEnded || isLetGo) {
             close();
         }
         if (isLetGo && !isEnded && chosenSlice != none) {
-            useRow(wheelView.slices[chosenSlice], frame);
+            useRow(rows[placeOfSlice[chosenSlice]], frame);
         }
-    } else if (canShow && canOpen && isCompleted(controller, combo()) && isPlayerAlive()) {
-        hasControl = true;
-        findSlices();
+    } else if (canShow && canOpen && !conditions.isMenuOpen && !isHotkey && isCompleted(controller, combo()) &&
+               isPlayerAlive()) {
+        taken = combo() | closeButtons;
+        updateRows();
+        showSlices(false);
         if (wheelView.size.load() == 0) {
             explainEmptyWheel();
         } else {
@@ -393,59 +408,71 @@ WheelFrame updateWheel(const Input &controller, const WheelConditions &condition
         }
     }
     wheelView.chosen.store(chosenSlice);
-    wheelView.isOpen.store(isOpen);
     endChanged();
     if (opensMenu) {
         withheld = 0; /* the menu needs them */
     } else {
-        frame.input = withoutOurs(controller, hasControl);
+        frame.input = withoutOurs(controller, taken);
     }
     return frame;
 }
 
 uint32_t wheelCombo() {
-    return isInMenu && canOpen ? combo() : 0;
+    return isUsed && canOpen ? combo() : 0;
 }
 
 uint32_t wheelButtonsToHide() {
-    return isOpen ? combo() | buttons::circle : 0;
+    if (isArranging()) {
+        return arrangeButtons;
+    }
+    return isWheelShown() ? combo() | buttons::circle : 0;
 }
 
 bool wheelTakesRightStick() {
-    return isOpen || stickFrames > 0;
+    return isWheelShown() || stickFrames > 0;
 }
 
-uint32_t wheelRowButton() {
-    return isInMenu ? buttons::triangle : 0;
+/* One that cannot be told stays for the next version. */
+void takeOldWheelRows() {
+    for (int32_t i = 0; i < count(oldSaved); i += 2) {
+        const RowPath path = pathOfKey({.page = oldSaved[i], .row = oldSaved[i + 1]});
+        if (path && (paths.find(path) != none || paths.add(path))) {
+            oldSaved[i] = 0;
+            oldSaved[i + 1] = 0;
+        }
+    }
 }
 
-void changeWheel(const PageRow &row) {
-    if (const int32_t place = placeIn(row); place != none) {
-        takeOff(place);
-        moving = none;
-        fillPage();
+RowPaths &wheelPaths() {
+    return paths;
+}
+
+bool isWheelShown() {
+    return mode() != WheelMode::Closed;
+}
+
+bool isArrangingWheel() {
+    return isArranging();
+}
+
+void arrangeWheel(const RowPath &path) {
+    if (path && paths.find(path) == none && !paths.isFull()) {
+        paths.add(path);
+    }
+    if (paths.size() == 0) {
+        showNotice("The wheel is empty: Triangle on any row adds it");
         return;
     }
-    if (const char *refusal = refusalOf(row)) {
-        showNotice(refusal);
-        return;
+    updateRows();
+    showSlices(true);
+    chosenSlice = path ? paths.find(path) : 0;
+    const bool isFull = chosenSlice == none;
+    if (isFull) {
+        rows[mostSlices].update(path);
+        wheelView.added.store(&rows[mostSlices].item);
     }
-    const RowKey key = keyOf(*row.page, *row.item);
-    if (const int32_t place = placeOf(key); place != none) {
-        takeOff(place);
-    } else {
-        putOn(row, key);
-    }
-}
-
-const char *wheelActionOf(const PageRow &row) {
-    if (placeIn(row) != none) {
-        return "Take off";
-    }
-    if (refusalOf(row)) {
-        return nullptr;
-    }
-    return placeOf(keyOf(*row.page, *row.item)) != none ? "Off wheel" : "To wheel";
+    wheelView.chosen.store(chosenSlice);
+    wheelView.mode.store(isFull ? WheelMode::Replacing : WheelMode::Arranging);
 }
 
 } // namespace ol

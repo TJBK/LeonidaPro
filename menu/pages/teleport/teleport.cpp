@@ -4,6 +4,7 @@
 #include "common/second_press.hpp"
 #include "teleport/aim.hpp"
 #include "teleport/finds.hpp"
+#include "teleport/place_counts.hpp"
 #include "teleport/place_list.hpp"
 #include "teleport/scan_list.hpp"
 
@@ -141,7 +142,8 @@ Arrival arrivalFor(Kind kind, bool hasHeight) {
 }
 
 constexpr Vec3 standing = {.z = 1.0F};
-constexpr int32_t mostLists = 200;
+constexpr int32_t mostLists = 200; /* also in the saved file */
+static_assert(placeListCount <= mostLists);
 
 /* The list that was used last, and the place in each of them. Both from 1; 0 before the first one. */
 uint32_t tourList[1];
@@ -233,6 +235,7 @@ bool goToView(const ScanTarget &target) {
 /* --- What is done ------------------------------------------------------------------------------- */
 
 constexpr int32_t mostPlaces = 12'288;
+static_assert(placeIdCount <= mostPlaces);
 constexpr int32_t bitsEach = 32;
 uint32_t doneBits[mostPlaces / bitsEach]; /* by the id of the entry */
 uint32_t visitedBits[mostPlaces / bitsEach]; /* the same for where the menu took the player */
@@ -327,7 +330,7 @@ int32_t countLinked(const CatalogGroup &group) {
 /* The nearest thing that the game just marked as found, when the menu does not know which one its record is. Only what is
  * found, not shops and the like, and nothing whose own record says otherwise. */
 const CatalogEntry *findNearby(float &distance) {
-    constexpr int32_t sectionsWithFinds = 3; /* Collecting, Collectible Cards, Loot and Weapons */
+    constexpr int32_t sectionsWithFinds = 5; /* the first ones, up to Crates and Containers */
     constexpr float seenFrom = 20.0F;
     constexpr float reach = 6.0F;
     constexpr float floorHeight = 5.0F;
@@ -574,8 +577,11 @@ bool isOnOuterWall(const CatalogEntry &entry) {
     return false;
 }
 
+void leaveScanning(); /* below */
+
 void goTo(const CatalogEntry &entry) {
     if (!Player::isTeleporting()) {
+        leaveScanning(); /* or it would aim, and go on to its next one, from here */
         rememberPlace(entry);
         visit = {.entry = entry.id < mostPlaces ? &entry : nullptr};
     }
@@ -706,6 +712,7 @@ struct Collector {
     int32_t visited = 0;
     int32_t missed = 0;
 } collector;
+uint32_t stoppedAt; /* the frame in which a button stopped it, or 0 */
 
 void setStep(Step step) {
     collector.step = step;
@@ -714,10 +721,10 @@ void setStep(Step step) {
 
 /* Whether the things in it lie around and can be picked up. */
 bool canCollect(const CatalogGroup &group) {
-    constexpr const char *sectionsWithThings[] = {"Collecting", "Collectible Cards", "Loot and Weapons"};
-    constexpr const char *others[] = {"Found Vehicles",  "Standout Vehicles", "Shipwrecks",
-                                      "Cemeteries",      "Easter Eggs",       "Playlists",
-                                      "Meditation Spots"};
+    constexpr const char *sectionsWithThings[] = {"Collecting", "Collectible Cards", "Loot and Weapons",
+                                                  "Crates and Containers"}; /* not Easter Eggs */
+    constexpr const char *others[] = {"Found Vehicles", "Standout Vehicles", "Shipwrecks",
+                                      "Cemeteries",     "Playlists",         "Meditation Spots"};
     for (const char *name : others) {
         if (sameText(group.name, name)) {
             return false;
@@ -743,12 +750,22 @@ void stopCollecting(const char *why) {
     collector = {};
 }
 
-void leaveScanning(); /* below */
+/* On the quick wheel or a hotkey, the first button of those already stopped it. Then the row must not start it again. */
+bool wasJustStopped() {
+    constexpr int32_t shortly = 90;
+    const bool isRecent = stoppedAt != 0 && static_cast<int32_t>(pacedFrames() - stoppedAt) < shortly; /* it may be 1 ahead */
+    stoppedAt = 0;
+    return isRecent && !isMenuOpen();
+}
 
 void collectList() {
     const CatalogGroup *const group = tourGroup();
     if (collector.step != Step::Off) {
         stopCollecting("Stopped.");
+        return;
+    }
+    if (wasJustStopped()) {
+        showHelp("Stopped.");
         return;
     }
     if (group == nullptr) {
@@ -766,7 +783,7 @@ void collectList() {
     collector = {};
     leaveScanning();
     setStep(Step::Closing);
-    showHelp("Close the menu to start. Any button stops it.");
+    showHelp(isMenuOpen() ? "Close the menu to start. Any button stops it." : "Starting. Any button stops it.");
 }
 
 /* One metre next to the thing and looking at it, for when it cannot be picked up from where the player landed. */
@@ -809,6 +826,7 @@ void collect() {
     }
     if (padInput().pressed != 0) {
         stopCollecting("Stopped.");
+        stoppedAt = pacedFrames() | 1U;
         return;
     }
     if (Player::isTeleporting()) {
@@ -935,12 +953,23 @@ bool changeScan(int32_t by, bool onlyOpen = false) {
     return true;
 }
 
+void scanThisOne(); /* below */
+
 void goToNextScan() {
-    changeScan(1);
+    if (changeScan(1)) {
+        scanThisOne();
+    }
 }
 
 void goToPreviousScan() {
-    changeScan(-1);
+    if (changeScan(-1)) {
+        scanThisOne();
+    }
+}
+
+void goToScanAgain() {
+    goToScan();
+    scanThisOne();
 }
 
 void startScansAgain() {
@@ -978,6 +1007,7 @@ struct Scanner {
     Scan step = Scan::Off;
     float seconds = 0.0F; /* in this step */
     uint64_t clock = 0;   /* of the last frame */
+    int32_t kind = 0; /* the list that it goes through */
     const CatalogEntry *entry = nullptr;
     bool wasFound = false; /* before the menu came */
     bool isFound = false;
@@ -1020,6 +1050,16 @@ void stopScanning(const char *why) {
     showHelp(why);
 }
 
+/* The player went to another one while the menu scans, so that is the one to scan and to mark. */
+void scanThisOne() {
+    if (scanner.step > Scan::Closing) {
+        scanner.kind = scanKind;
+        scanner.entry = nullptr;
+        hintAt = 0; /* the scanning tells it */
+        setScan(Scan::Travel);
+    }
+}
+
 void scanList() {
     if (scanner.step != Scan::Off) {
         stopScanning("Scanning stopped.");
@@ -1030,7 +1070,7 @@ void scanList() {
     }
     scanner = {};
     setScan(Scan::Closing);
-    showHelp("Close the menu to start.");
+    showHelp(isMenuOpen() ? "Close the menu to start." : "Starting.");
 }
 
 /* About the middle of the thing, but not so high that only the sky is seen. */
@@ -1178,8 +1218,13 @@ void scan() {
                 return;
             }
             hintAt = 0;
+            scanner.kind = scanKind;
             setScan(Scan::Travel);
         }
+        return;
+    }
+    if (scanner.kind != scanKind) { /* the player is not at anything of that list */
+        stopScanning("Scanning stopped, as you chose another list.");
         return;
     }
     if (target == nullptr) {
@@ -1359,6 +1404,7 @@ bool readBookmark(Vec3 &out) {
 void useBookmark() {
     Vec3 place;
     if (readBookmark(place)) {
+        leaveScanning();
         go(place, Arrival::Exact);
     } else {
         showHelp("Nothing is saved here yet.");
@@ -1386,6 +1432,7 @@ void goToWaypoint() {
         showHelp("The game did not say where the waypoint is.");
         return;
     }
+    leaveScanning();
     go({.x = place.x, .y = place.y, .z = guessHeight(place)}, Arrival::Ground);
 }
 
@@ -1394,6 +1441,14 @@ void goAhead() {
     const Player player = Player::current();
     go(alongGround(player.position(), player.forward().horizontal().normalized() * distance) + Vec3{.z = 1.0F},
        Arrival::Exact);
+}
+
+void goBackAgain() {
+    if (Player::isTeleporting()) {
+        showHelp("Still on the way to the last place.");
+    } else if (!Player::teleportBack()) {
+        showHelp("You have not teleported yet.");
+    }
 }
 
 void goUp() {
@@ -1424,7 +1479,8 @@ void writePosition(TextWriter &out) {
 /* --- The pages --------------------------------------------------------------------------------- */
 
 /* These pages stay as they are once they are made, so a search from any of them finds the places below it. */
-constexpr int32_t mostSections = 12;
+constexpr int32_t mostSections = placeSectionCount;
+static_assert(mostListsInSection <= Catalog::mostGroups && mostPlacesInList <= Catalog::mostEntries);
 Catalog catalogs[mostSections];
 Page sectionPages[mostSections];
 Item sectionItems[mostSections];
@@ -1441,8 +1497,8 @@ void openList(const Page &page) {
 }
 
 /* A page with the parts of a long list, and the whole list as the first row. */
-constexpr int32_t mostParts = 160;
-constexpr int32_t mostSplitLists = 16;
+constexpr int32_t mostParts = placePartCount;
+constexpr int32_t mostSplitLists = splitListCount;
 Catalog partCatalog;
 Page partPages[mostParts];
 Page wholePages[mostSplitLists];
@@ -1522,12 +1578,12 @@ void openPlaces(const Page & /*page*/) {
     int32_t sections = 0;
     int32_t lists = 0;
     UsedParts used;
-    partCatalog = {.groups = placeParts, .choose = goTo, .needs = needs<Player::teleportNeeds>, .iconOf = doneIcon};
+    partCatalog = {.groups = placeParts, .choose = goTo, .needs = needs<Player::teleportNeeds>, .usesIds = true, .iconOf = doneIcon};
     for (const PlaceSection &section : placeSections) {
         if (sections == mostSections || lists + section.groups.size() > mostLists) {
             break;
         }
-        catalogs[sections] = {.groups = section.groups, .choose = goTo, .needs = needs<Player::teleportNeeds>, .iconOf = doneIcon};
+        catalogs[sections] = {.groups = section.groups, .choose = goTo, .needs = needs<Player::teleportNeeds>, .usesIds = true, .iconOf = doneIcon};
         const int32_t first = lists;
         for (const CatalogGroup &group : section.groups) {
             writeCount(listLabels[lists], group.name, group);
@@ -1550,6 +1606,7 @@ Page placesPage = {.title = "Places and collectibles", .opened = openPlaces, .ke
 
 void init() {
     collector = {};
+    stoppedAt = 0;
     scanner = {};
     aim = {};
     visit = {};
@@ -1628,7 +1685,7 @@ constexpr Item scanItems[] = {
     Action("Next one", goToNextScan)
         .about("Scan it with your phone, then come back here for the next one. The menu remembers where you are.")
         .needs(needs<Player::teleportNeeds>),
-    Action("This one again", goToScan).needs(needs<Player::teleportNeeds>),
+    Action("This one again", goToScanAgain).needs(needs<Player::teleportNeeds>),
     Action("Previous one", goToPreviousScan).needs(needs<Player::teleportNeeds>),
     Action("Start over", startScansAgain).about("Goes back to the first one of this list. The check marks stay."),
 };
@@ -1688,7 +1745,10 @@ constexpr Item items[] = {
         .icon(icons::pin)
         .about("Set one on the map first. In a vehicle, it comes along.")
         .needs(needs<Player::teleportNeeds, menu::natives::waypointIsSet, menu::natives::waypointPlace>),
-    Submenu("Places and collectibles", placesPage).icon(icons::raceFlag).about("Over 9,000 places in lists. Choose one to go there."),
+    Action("Back to where I was", goBackAgain)
+        .about("To where you were before the last teleport. Again, and you are back here.")
+        .needs(needs<Player::teleportNeeds>),
+    Submenu("Places and collectibles", placesPage).icon(icons::raceFlag).about("Over 10,000 places in lists. Choose one to go there."),
     Submenu("My places", bookmarksPage).icon(icons::star).about("Five places that you save yourself."),
     Choice("Where to land", arrival, arrivalNames)
         .about("The best spot is the right floor, or in front of what there is to see. Try the others when that goes wrong."),
@@ -1715,6 +1775,13 @@ bool readWaypoint(Vec3 &out) {
 const Feature teleportFeature = {.settings = settings, .init = init, .frame = frame};
 
 const Page teleportPage = {.title = "Teleport", .items = items};
+
+void stopTeleportHelpers() {
+    collector = {};
+    leaveScanning();
+    hintAt = 0;
+    takeMarkAway();
+}
 
 void goToPlace(uint64_t id) {
     for (const PlaceSection &section : placeSections) {

@@ -1,6 +1,7 @@
 #include "chaos/chaos.hpp"
 
 #include "common/common.hpp"
+#include "player/player.hpp"
 
 using namespace ol;
 
@@ -50,6 +51,7 @@ void pushAway(const Entity &entity) {
 }
 
 void shockwave() {
+    bracePlayer(); /* the push also reaches who stands next to the player */
     eachFree<pushAway>(EntityKind::Vehicle);
     eachFree<[](const Entity &entity) {
         knockOverAt(entity.position());
@@ -134,7 +136,9 @@ constexpr Item items[] = {
     Toggle("Black hole for vehicles", pullsVehicles).needs(near),
     Section("Once"),
     Action("Explosion 15 m ahead", explodeAhead).needs(needs<natives::pedExplosion>),
-    Action("Shockwave", shockwave).about("Throws people and vehicles away from you.").needs(near),
+    Action("Shockwave", shockwave)
+        .about("Throws people and vehicles away from you.")
+        .needs(needs<nearbyNeeds, Entity::velocityNeeds, natives::explosion>),
     Action("Launch all vehicles", launchVehicles).needs(near),
     Action("Blow up all vehicles", explodeVehicles).needs(needs<nearbyNeeds, natives::vehicleExplode>),
     Action("Kill everybody nearby", killPeople)

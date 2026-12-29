@@ -322,6 +322,7 @@ void remove(const Vehicle &vehicle) {
 /* --- New vehicles ------------------------------------------------------------------------------ */
 
 Vehicle lastTrailer;
+VehiclePart newPartRoom[mostWornParts];
 List<const VehiclePart> newParts; /* for the one that is loading */
 VehicleModel newModel;
 VehicleVariant newLook;
@@ -455,7 +456,7 @@ void openSpawner(const Page & /*page*/) {
     static Catalog catalog;
     static constexpr Item versions = Submenu("Every version of a vehicle", versionsPage)
                                      .icon(icons::carKey)
-                                     .about("All liveries and builds that the game has for each vehicle");
+                                     .about("All liveries and builds that the game has for each vehicle.");
     int32_t used = 0;
     for (int32_t number = 0; number < vehicleKinds; number++) {
         const auto kind = static_cast<VehicleKind>(number);
@@ -472,7 +473,7 @@ void openSpawner(const Page & /*page*/) {
     catalog.open(spawnPage);
 }
 
-Page spawnPage = {.title = "Get a vehicle", .opened = openSpawner};
+Page spawnPage = {.title = "Get a vehicle", .opened = openSpawner, .keepsRows = true};
 
 /* --- The page ---------------------------------------------------------------------------------- */
 
@@ -497,15 +498,40 @@ constexpr Setting settings[] = {
     {"vehicle_passes", passesThrough, false},
 };
 
+constexpr Item doorItems[] = {
+    Action("Open all doors", withVehicle<openDoors>)
+        .needs(needs<menu::natives::vehicleOpenDoor>),
+    Action("Shut all doors", withVehicle<shutDoors>).needs(needs<menu::natives::vehicleShutDoors>),
+    Toggle("Low suspension", isLow).needs(needs<menu::natives::vehicleLower>),
+    Toggle("Siren", hasSiren).about("For vehicles that have one.").needs(needs<menu::natives::vehicleSiren>),
+    Toggle("Siren without sound", isSirenMute).needs(needs<menu::natives::vehicleMuteSiren>),
+    Toggle("Alarm", hasAlarm)
+        .needs(needs<menu::natives::vehicleSetAlarm, menu::natives::vehicleAlarmOn, menu::natives::vehicleStartAlarm>),
+    Choice("Lights", lights, lightNames).needs(needs<menu::natives::vehicleSetLights>),
+    Choice("Indicators", indicators, indicatorNames).needs(needs<menu::natives::vehicleIndicator>),
+    Choice("All windows", windows, windowNames)
+        .about("Press Cross to use it.")
+        .onConfirm(withVehicle<useWindows>)
+        .needs(needs<menu::natives::vehicleLowerWindows, menu::natives::vehicleRaiseWindow,
+                     menu::natives::vehicleSmashWindow, menu::natives::vehicleRemoveWindow>),
+};
+
+constexpr Page doorsPage = {.title = "Doors, lights and windows", .items = doorItems};
+
 constexpr Item items[] = {
     Submenu("Get a vehicle", spawnPage).icon(icons::carKey),
     Toggle("Get in at once", entersNew),
-    Toggle("Remove the last one I got", removesOld).about("A trailer only replaces the last trailer"),
+    Toggle("Remove the last one I got", removesOld).about("A trailer only replaces the last trailer."),
     Toggle("Spawn with tracker", keepsNewTracker)
         .about("Off takes the tracker off each vehicle that you get here. On leaves it as the game made it.")
         .needs(needs<trackerNeeds>),
+    Action("Bring my last vehicle", withVehicle<bring>).needs(needs<natives::entityMove, natives::vehicleOnGround>),
+    Action("Remove my last vehicle", withVehicle<remove>).needs(needs<Entity::removeNeeds>),
     Submenu("Change parts and paint", partsPage).icon(icons::carGear),
     Submenu("Garage", garagePage).icon(icons::chest).about("Save up to 100 vehicles with their parts and paint."),
+    Submenu("Doors, lights and windows", doorsPage)
+        .icon(icons::carSide)
+        .about("Also the siren, the alarm, the indicators and the suspension."),
     Section("Care"),
     Action("Repair, wash and refuel", withVehicle<makeLikeNew>).icon(icons::wrench).needs(needs<Vehicle::repairNeeds>),
     Action("Turn it upright", withVehicle<turnUpright>).needs(needs<natives::vehicleOnGround>),
@@ -534,28 +560,11 @@ constexpr Item items[] = {
         .about("Removes the tracker and the alarm, and makes it your own vehicle.")
         .needs(needs<trackerNeeds, menu::natives::vehicleLock, menu::natives::vehicleOwner,
                      menu::natives::playerAddVehicle>),
-    Action("Remove the tracker", withVehicle<removeTrackerNow>).needs(needs<trackerNeeds>),
+    Action("Remove the tracker", withVehicle<removeTrackerNow>)
+        .needs(needs<trackerNeeds>),
     Toggle("Always remove trackers", dropsTrackers)
         .about("From each vehicle that you get into. New ones have their own setting.")
         .needs(needs<trackerNeeds>),
-    Action("Bring my last vehicle", withVehicle<bring>).needs(needs<natives::entityMove, natives::vehicleOnGround>),
-    Action("Remove my last vehicle", withVehicle<remove>).needs(needs<Entity::removeNeeds>),
-    Section("Doors and lights"),
-    Action("Open all doors", withVehicle<openDoors>)
-        .needs(needs<menu::natives::vehicleOpenDoor>),
-    Action("Shut all doors", withVehicle<shutDoors>).needs(needs<menu::natives::vehicleShutDoors>),
-    Toggle("Low suspension", isLow).needs(needs<menu::natives::vehicleLower>),
-    Toggle("Siren", hasSiren).about("For vehicles that have one.").needs(needs<menu::natives::vehicleSiren>),
-    Toggle("Siren without sound", isSirenMute).needs(needs<menu::natives::vehicleMuteSiren>),
-    Toggle("Alarm", hasAlarm)
-        .needs(needs<menu::natives::vehicleSetAlarm, menu::natives::vehicleAlarmOn, menu::natives::vehicleStartAlarm>),
-    Choice("Lights", lights, lightNames).needs(needs<menu::natives::vehicleSetLights>),
-    Choice("Indicators", indicators, indicatorNames).needs(needs<menu::natives::vehicleIndicator>),
-    Choice("All windows", windows, windowNames)
-        .about("Press Cross to use it.")
-        .onConfirm(withVehicle<useWindows>)
-        .needs(needs<menu::natives::vehicleLowerWindows, menu::natives::vehicleRaiseWindow,
-                     menu::natives::vehicleSmashWindow, menu::natives::vehicleRemoveWindow>),
 };
 
 /* So that a long one is not made around the player. */
@@ -607,12 +616,25 @@ void spawnVehicle(VehicleModel model, List<const VehiclePart> parts, const Vehic
         .look = look,
     };
     if (requestVehicle(request, useNew)) {
-        newParts = parts;
+        /* A copy, as the player may ask for another one before this one is there. */
+        int32_t used = 0;
+        for (const VehiclePart &part : parts) {
+            if (used < mostWornParts) {
+                newPartRoom[used++] = part;
+            }
+        }
+        newParts = {newPartRoom, used};
         newModel = model;
         newLook = look;
     } else {
         showHelp("Wait for the last one to appear.");
     }
+}
+
+void turnVehicleDevicesOff() {
+    hasAlarm = false;
+    lights = 0;
+    indicators = 0;
 }
 
 const Feature vehicleFeature = {.settings = settings, .frame = frame, .events = &events};

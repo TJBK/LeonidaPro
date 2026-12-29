@@ -13,6 +13,7 @@
 #include "people/hunting.hpp"
 #include "people/people.hpp"
 #include "player/player.hpp"
+#include "radio/radio_options.hpp"
 #include "radio/radio_page.hpp"
 #include "settings/settings.hpp"
 #include "teleport/teleport.hpp"
@@ -39,7 +40,8 @@ namespace {
 
 const Feature *const switches[] = {&playerFeature, &weaponsFeature, &vehicleFeature, &worldFeature, &chaosFeature,
                                    &fitnessFeature, &movesFeature, &secretsFeature, &aimbotFeature, &recoilFeature,
-                                   &snowFeature, &playerCameraFeature, &crashCameraFeature, &frameRateFeature};
+                                   &snowFeature, &playerCameraFeature, &crashCameraFeature, &frameRateFeature,
+                                   &peopleFeature};
 
 void turnAllOff() {
     for (const Feature *const feature : switches) {
@@ -48,12 +50,18 @@ void turnAllOff() {
     stopFlying();
     moves::stop();
     stopAutoDrive();
+    turnVehicleDevicesOff();
     hasConvoy = false;
     changeConvoy();
+    stopExplosiveShots();
     resetCamera();
+    turnOff(radioFeature);
+    stopEveryCar();
     snowfall = 0;
     trafficPercent = densityRange.max;
     peoplePercent = densityRange.max;
+    stopTeleportHelpers();
+    stopUnlocking();
     showHelp("Everything is off.");
 }
 
@@ -73,9 +81,12 @@ constexpr Item items[] = {
     Submenu("World", worldPage).icon(icons::umbrella),
     Submenu("Camera", cameraMenuPage).icon(icons::cctv),
     Submenu("Chaos", chaosPage).icon(icons::bomb),
+    Submenu("Quick access", quickAccessPage)
+        .icon(icons::star)
+        .about("Your own page with rows from anywhere. Triangle on a row adds it."),
     Submenu("Quick wheel", quickWheelPage).icon(icons::joystick).about("Triangle on a row puts it on the wheel."),
-    Submenu("Misc Menu", miscPage).icon(icons::chest),
-    Submenu("Settings Menu", settingsPage).icon(icons::toolbox),
+    Submenu("Display and sound", miscPage).icon(icons::screen).about("60 FPS, resolution, the overlay and the radio."),
+    Submenu("Settings", settingsPage).icon(icons::toolbox),
     Action("Turn everything off", turnAllOff).icon(icons::cross),
     Submenu("About", aboutPage).icon(icons::starWrench),
 };
@@ -85,10 +96,11 @@ constexpr Page mainPage = {.title = "Main Menu", .items = items};
 const Feature *const features[] = {
     &playerFeature, &weaponsFeature, &vehicleFeature, &teleportFeature,   &moneyFeature,
     &peopleFeature, &worldFeature,   &chaosFeature,   &quickWheelFeature, &overlayFeature,
+    &quickAccessFeature, &hotkeysFeature, &pinsFeature,
     &fitnessFeature, &itemsFeature,  &ground::feature, &dropFeature, &rangesFeature, &movesFeature,   &secretsFeature,
     &unlockFeature, &garageFeature, &radioFeature, &aimbotFeature, &recoilFeature, &snowFeature,
     &cameraFeature, &playerCameraFeature, &crashCameraFeature, &shakeFeature, &frameRateFeature,
-    &resolutionFeature, &densityFeature, &huntingFeature, &autoDriveFeature, &frameLogFeature, &aboutFeature,
+    &resolutionFeature, &densityFeature, &huntingFeature, &autoDriveFeature, &bodyShapeFeature, &frameLogFeature, &aboutFeature,
 };
 
 } // namespace

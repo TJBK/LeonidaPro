@@ -120,6 +120,40 @@ TEST(teleportsToAnExactPosition) {
     CHECK_EQUAL(placedAt().z, 60.0F);
 }
 
+TEST(goesBackAndForth) {
+    start();
+    isWorldLoaded = true;
+    CHECK(Player::teleport(target));
+    CHECK(!Player::teleportBack()); /* still on the way */
+    test::frames(20);
+    CHECK(!Player::isTeleporting());
+
+    CHECK(Player::teleportBack());
+    test::frames(300);
+    CHECK(!Player::isTeleporting());
+    CHECK_EQUAL(placedAt().x, fake::playerPosition.x);
+    CHECK_EQUAL(placedAt().y, fake::playerPosition.y);
+    CHECK_EQUAL(placedAt().z, fake::playerPosition.z);
+}
+
+TEST(aPlaceThatWasNotReachedIsNothingToGoBackFrom) {
+    start();
+    isWorldLoaded = true;
+    CHECK(Player::teleport(target));
+    test::frames(20);
+    isWorldLoaded = false;
+    test::put(
+        natives::entityPosition, +[](NativeContext *context) {
+            const Vec3 elsewhere = {.x = 7.0F, .y = 8.0F, .z = 9.0F};
+            std::memcpy(context->result, &elsewhere, sizeof elsewhere);
+        });
+    CHECK(Player::teleport(target, Arrival::Ground)); /* finds nothing to stand on */
+    test::frames(610);
+    CHECK(!Player::isTeleporting());
+    CHECK(Player::teleportBack());
+    CHECK_EQUAL(placedAt().x, fake::playerPosition.x);
+}
+
 TEST(takesTheVehicleAlong) {
     start();
     VehicleOf::result = 0x101;

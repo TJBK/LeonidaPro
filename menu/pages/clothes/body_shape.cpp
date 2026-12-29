@@ -97,8 +97,17 @@ void readRows() {
     }
 }
 
-/* What the player has now, from an outfit draft: the game copies the body into it too. */
-void readValues() {
+/* On the row of a part, when the piece belongs there. */
+void showPiece(int32_t part, uint32_t id) {
+    for (int32_t value = ranges[part].min; value <= ranges[part].max; value++) {
+        if (id != 0 && pieceAt(part, value) == id) {
+            values[part] = value;
+        }
+    }
+}
+
+/* Calls `visit` with the id of everything the player wears, from an outfit draft: the game copies the body into it too. */
+template <typename Visit> void visitWorn(Visit visit) {
     constexpr uint32_t noDraft = 0xffff;
     constexpr uintptr_t draftSize = 0x80;
     constexpr uint32_t mostPieces = 255;
@@ -111,17 +120,20 @@ void readValues() {
         const auto worn = memory::read<uint32_t>(data + 0x4c);
         const uintptr_t list = memory::readPointer(data + 0x50);
         for (uint32_t i = 0; list != 0 && worn <= mostPieces && i < worn; i++) {
-            const auto id = memory::read<uint32_t>(list + (i * sizeof(uint64_t)));
-            for (int32_t part = 0; part < count(parts); part++) {
-                for (int32_t value = ranges[part].min; value <= ranges[part].max; value++) {
-                    if (id != 0 && pieceAt(part, value) == id) {
-                        values[part] = value;
-                    }
-                }
+            if (const auto id = memory::read<uint32_t>(list + (i * sizeof(uint64_t)))) {
+                visit(id);
             }
         }
     }
     natives::outfitDraftFree.call(draft);
+}
+
+void readValues() {
+    visitWorn([](uint32_t id) {
+        for (int32_t part = 0; part < count(parts); part++) {
+            showPiece(part, id);
+        }
+    });
 }
 
 void open(const Page & /*page*/) {
@@ -146,18 +158,247 @@ void open(const Page & /*page*/) {
     readValues();
 }
 
+/* --- Bodies that are kept -------------------------------------------------------------------------- */
+
+constexpr int32_t people = 2;
+constexpr uint64_t models[people] = {0x6b13b6b43f959856, 0xfbf1dae41545b75d}; /* Lucia, Jason */
+constexpr int32_t savedCount = 3;
+constexpr const char *savedNames[] = {"Body 1", "Body 2", "Body 3", nullptr};
+static_assert(count(savedNames) == savedCount + 1);
+
+/* What a body is made of besides the parts above. The first is its build, which a normal body may have alone. The list is
+ * from OpenLeonidaMenu. */
+constexpr ClothesSlot otherSlots[] = {
+    ClothesSlot{0x1e047664}, ClothesSlot{0x17602c9c}, ClothesSlot{0xe52a2d00}, ClothesSlot{0x1f4b44fb},
+    ClothesSlot{0x7bea1930}, ClothesSlot{0xe6ddd8d7}, ClothesSlot{0xe740422f}, ClothesSlot{0x7adb761f},
+    ClothesSlot{0x3cb669d0}, ClothesSlot{0xaf401fa6}, ClothesSlot{0xfec9c3cd}, ClothesSlot{0x6dd0c267},
+    ClothesSlot{0x19e080d1}, ClothesSlot{0xfc5db08d}, ClothesSlot{0xc3f0ff7d}, ClothesSlot{0x1bf7abf8},
+    ClothesSlot{0x1a1d2a69},
+};
+
+/* The id of the piece in each slot, or 0 where there is none: the parts, then the others. All are 0 when nothing is
+ * saved. */
+constexpr int32_t bodySize = count(parts) + count(otherSlots);
+using Body = uint32_t[bodySize];
+
+ClothesSlot slotAt(int32_t place) {
+    return place < count(parts) ? parts[place].slot : otherSlots[place - count(parts)];
+}
+
+uint32_t ownBodies[people * bodySize]; /* from before the menu changed them */
+uint32_t savedBodies[people * savedCount * bodySize];
+int32_t chosenBody;
+
+/* Which of the two the player is, or -1 for anybody else. */
+int32_t personNow() {
+    const uint64_t model = Player::current().model();
+    for (int32_t i = 0; i < people; i++) {
+        if (models[i] == model) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+uint32_t *ownBody(int32_t person) {
+    return ownBodies + (person * bodySize);
+}
+
+uint32_t *savedBody(int32_t person) {
+    return savedBodies + (((person * savedCount) + chosenBody) * bodySize);
+}
+
+bool isEmpty(const uint32_t *body) {
+    for (int32_t place = 0; place < bodySize; place++) {
+        if (body[place] != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void copyBody(const uint32_t *from, uint32_t *to) {
+    for (int32_t place = 0; place < bodySize; place++) {
+        to[place] = from[place];
+    }
+}
+
+/* Returns false when the game does not have it now. */
+bool readBody(Body &body, bool isLogged = true) {
+    for (uint32_t &id : body) {
+        id = 0;
+    }
+    int32_t found = 0;
+    const auto keep = [&](uint32_t id, ClothesSlot slot) {
+        for (int32_t place = 0; place < bodySize; place++) {
+            if (slotAt(place) == slot) {
+                body[place] = id;
+                found++;
+            }
+        }
+    };
+    static ClothesPiece room[mostClothesOnPerson];
+    const List<ClothesPiece> worn = Player::current().clothes().pieces(room);
+    for (const ClothesPiece &piece : worn) {
+        keep(piece.id, piece.slot);
+    }
+    const bool isFromDraft = found == 0;
+    if (isFromDraft) {
+        visitWorn([&](uint32_t id) { keep(id, pieceOf(id).slot); });
+    }
+    if (isLogged) {
+        char text[96];
+        TextWriter(text).append("body: ", found, " pieces among ", worn.size(), " worn",
+                                isFromDraft ? ", from a draft" : "");
+        log(text);
+    }
+    return !isEmpty(body);
+}
+
 /* --- Changing it ----------------------------------------------------------------------------------- */
 
-bool putOn(List<const ClothesPiece> pieces) {
+Task bodyCheck; /* runs while a whole body is on its way */
+
+/* Keeps the player's own body before the first change of it. */
+bool change(List<const ClothesPiece> pieces, List<const ClothesSlot> takeOff) {
     if (Clothes::isChanging()) {
         showHelp("Still changing the last one.");
         return false;
     }
-    if (pieces.size() == 0 || !Player::current().clothes().change(pieces, {})) {
+    const int32_t person = personNow();
+    Body before;
+    const bool isToKeep = person >= 0 && isEmpty(ownBody(person)) && readBody(before);
+    if (pieces.size() == 0 || !Player::current().clothes().change(pieces, takeOff)) {
         showHelp("The game refused it.");
         return false;
     }
+    if (isToKeep) {
+        copyBody(before, ownBody(person));
+    }
+    bodyCheck.cancel(); /* that body is not what the player wants any more */
     return true;
+}
+
+bool putOn(List<const ClothesPiece> pieces) {
+    return change(pieces, {});
+}
+
+/* A whole body, also without what it does not have. */
+bool putOnBody(const uint32_t *body) {
+    FixedList<ClothesPiece, bodySize> pieces;
+    FixedList<ClothesSlot, bodySize> others;
+    Body now;
+    readBody(now);
+    for (int32_t place = 0; place < bodySize; place++) {
+        if (body[place] != 0) {
+            pieces.add({.id = body[place], .slot = slotAt(place)});
+        } else if (now[place] != 0) {
+            others.add(slotAt(place));
+        }
+    }
+    if (!change(pieces, others)) {
+        return false;
+    }
+    for (int32_t part = 0; part < count(parts); part++) {
+        values[part] = 0;
+        showPiece(part, body[part]);
+    }
+    return true;
+}
+
+uint32_t expected[bodySize];
+int32_t expectedFor;
+bool isExpectedOwn;
+int32_t checksLeft;
+
+/* The game may leave out some pieces, or never have loaded them, and only shows that later. So the own body is only
+ * forgotten once the player has it. */
+void checkBody() {
+    if (Clothes::isChanging()) {
+        return;
+    }
+    Body now;
+    bool isThere = personNow() == expectedFor && readBody(now, false);
+    for (int32_t place = 0; isThere && place < bodySize; place++) {
+        isThere = expected[place] == 0 || now[place] == expected[place];
+    }
+    if (!isThere && --checksLeft > 0) {
+        return;
+    }
+    bodyCheck.cancel();
+    if (!isThere) {
+        showHelp(isExpectedOwn ? "The game did not put all of it back. It is still kept, so you can try again."
+                               : "The game did not put all of it on. Try again.");
+        return;
+    }
+    if (isExpectedOwn) {
+        for (int32_t place = 0; place < bodySize; place++) { /* the next change keeps the one of that time */
+            ownBody(expectedFor)[place] = 0;
+        }
+    }
+    showHelp(isExpectedOwn ? "Your own body is back." : "Saved body put on.");
+}
+
+/* After putOnBody. */
+void expectBody(const uint32_t *body, int32_t person, bool isOwn) {
+    constexpr int32_t mostChecks = 24;
+    copyBody(body, expected);
+    expectedFor = person;
+    isExpectedOwn = isOwn;
+    checksLeft = mostChecks;
+    bodyCheck = Scheduler::every({.frames = 5}, checkBody);
+}
+
+/* The person, or -1 after saying why not. */
+int32_t personToKeep() {
+    const int32_t person = personNow();
+    if (person < 0) {
+        showHelp("Only for Lucia and Jason as they are, not for another model.");
+    }
+    return person;
+}
+
+void putBack() {
+    const int32_t person = personToKeep();
+    if (person < 0) {
+        return;
+    }
+    if (isEmpty(ownBody(person))) {
+        showHelp("Nothing is kept, as the menu has not changed this body yet. Normal body takes changes away.");
+    } else if (putOnBody(ownBody(person))) {
+        expectBody(ownBody(person), person, true);
+    }
+}
+
+void saveBody() {
+    const int32_t person = personToKeep();
+    Body now;
+    if (person < 0) {
+        return;
+    }
+    if (Clothes::isChanging() || !readBody(now)) {
+        showHelp("The game does not have it now. Try again.");
+        return;
+    }
+    copyBody(now, savedBody(person));
+    showHelp("Body saved.");
+}
+
+void useSaved() {
+    const int32_t person = personToKeep();
+    if (person < 0) {
+        return;
+    }
+    if (isEmpty(savedBody(person))) {
+        showHelp("Nothing is saved there for this person.");
+    } else if (putOnBody(savedBody(person))) {
+        expectBody(savedBody(person), person, false);
+    }
+}
+
+void writeSaved(TextWriter &out) {
+    const int32_t person = personNow();
+    out.append(person < 0 ? "-" : isEmpty(savedBody(person)) ? "Empty" : "Saved");
 }
 
 void apply(const Item &item) {
@@ -189,14 +430,33 @@ constexpr Item row(int32_t part) {
 
 constexpr Item items[] = {
     Action("Normal body", makeNormal).icon(icons::person).needs(needs<Clothes::needs>),
+    Action("Put my own body back", putBack)
+        .icon(icons::heart)
+        .about("The body from before the menu changed it. It is kept by itself, for Lucia and Jason each.")
+        .needs(needs<Clothes::needs>),
+    Section("Saved bodies"),
+    Choice("Saved body", chosenBody, savedNames).about("Lucia and Jason have three each."),
+    Info("In it", writeSaved),
+    Action("Save this body there", saveBody)
+        .about("Replaces what is there. Only fat and muscle, not clothes.")
+        .needs(needs<Clothes::needs>),
+    Action("Put it on", useSaved).needs(needs<Clothes::needs>),
     Section("Whole body"), row(0), row(1),
     Section("Chest, belly and back"), row(2), row(3), row(4), row(5), row(6), row(7),
     Section("Shoulders and arms"), row(8), row(9), row(10), row(11), row(12), row(13),
     Section("Legs"), row(14), row(15), row(16), row(17), row(18), row(19),
     Section("Neck"), row(20), row(21),
 };
-static_assert(count(items) == count(parts) + 6, "one row for each part");
+static_assert(count(items) == count(parts) + 12, "one row for each part");
+
+constexpr Setting settings[] = {
+    {"body_own", ownBodies},
+    {"body_saved", savedBodies},
+    {"body_chosen", chosenBody, savedNames, 0},
+};
 
 } // namespace
 
-const Page bodyShapePage = {.title = "Body shape", .items = items, .opened = open};
+const Feature bodyShapeFeature = {.settings = settings};
+
+const Page bodyShapePage = {.title = "Body shape", .items = items, .opened = open, .hasFixedRows = true};

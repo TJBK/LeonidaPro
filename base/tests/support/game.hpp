@@ -9,8 +9,8 @@
  *
  *     test::start();
  *     test::openMenu();
- *     test::choose("Misc Menu");
- *     CHECK(test::shows("Overlay Menu"));
+ *     test::choose("Display and sound");
+ *     CHECK(test::shows("Overlay"));
  */
 
 namespace ol {

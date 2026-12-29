@@ -31,6 +31,27 @@ TEST(knowsAnImportThatIsLoaded) {
     CHECK(isImportLoaded(0x92ca640, base, stub)); /* a hook in the room after the game's code */
 }
 
+TEST(knowsWhatIsRightBehindTheGame) {
+    constexpr uint64_t base = 0x400000;
+    CHECK(!isInImage(base, base - 1));
+    CHECK(isInImage(base, base));
+    CHECK(isInImage(base, base + 0xe87ffff));
+    CHECK(!isInImage(base, base + 0xe880000));
+}
+
+TEST(knowsAMenuByItsSlots) {
+    constexpr uint64_t base = 0x400000;
+    constexpr uint64_t menu = 0x880001000;
+    using Values = std::array<uint64_t, 3>;
+    CHECK(!areFromOneMenu(base, Values{0x810001230, base + 0x100, base + 0x200})); /* the game as it is */
+    CHECK(!areFromOneMenu(base, Values{0x810001230, menu, base + 0x200}));         /* one of another tool */
+    CHECK(!areFromOneMenu(base, Values{0, 0, 0}));
+    CHECK(!areFromOneMenu(base, Values{0x810001230, menu, menu + 0x1000}));
+    CHECK(areFromOneMenu(base, Values{menu, menu + 0x40, menu + 0x80}));
+    CHECK(areFromOneMenu(base, Values{0x810001230, menu + 0x40, menu}));
+    CHECK(areFromOneMenu(base, Values{base + 0xe880040, base + 0xe880000, base + 0x200}));
+}
+
 TEST(findsRoomThatOtherToolsLeft) {
     std::array<uint8_t, 0x100> code = {};
     CHECK(findUnusedRoom(code, 0x40) == 0xc0);

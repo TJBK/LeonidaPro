@@ -255,6 +255,23 @@ ViewChanger::View wantedView() {
     return orbit ? Orbit : None;
 }
 
+bool wasInPlay; /* in the last frame */
+
+/* A loading screen ends the views: the place of the free camera is far from where the player is after it. The next
+ * frame in play gives back what belongs to the player, as the game may need its focus until then. */
+void endAfterLoading() {
+    if (!wasInPlay) {
+        stopViews();
+        endPose();
+    }
+    wasInPlay = false;
+}
+
+void update() {
+    wasInPlay = true;
+    views.update(wantedView());
+}
+
 constexpr IntRange heightRange = {.min = 5, .max = 200, .step = 5, .initial = 30};
 constexpr IntRange distanceRange = {.min = 2, .max = 30, .step = 1, .initial = 5};
 constexpr IntRange speedRange = {.min = -90, .max = 90, .step = 5, .initial = 30};
@@ -281,18 +298,18 @@ constexpr Item items[] = {
     Toggle("Free cam (Square: land there)", freeCam)
         .onChange(chooseView)
         .needs(needs<cameraNeeds, natives::sceneFocus, Player::teleportNeeds>)
-        .about("Left stick moves, right stick turns, R1 up, L1 down, L3 fast; you stay"),
+        .about("Left stick moves, right stick turns, R1 up, L1 down, L3 fast; you stay."),
     Toggle("Top-down cam", topDown)
         .onChange(chooseView)
         .needs(needs<cameraNeeds>)
-        .about("Looks at you from straight above"),
+        .about("Looks at you from straight above."),
     Number("Top-down height (m)", height, heightRange),
     Toggle("Orbit cam (360)", orbit)
         .onChange(chooseView)
         .needs(needs<cameraNeeds>)
-        .about("The camera circles around you"),
+        .about("The camera circles around you."),
     Number("Orbit distance (m)", distance, distanceRange),
-    Number("Orbit speed (deg/s)", turnSpeed, speedRange).about("Less than 0 turns the other way"),
+    Number("Orbit speed (deg/s)", turnSpeed, speedRange).about("Less than 0 turns the other way."),
     Toggle("Look at yourself (right stick)", wardrobeCam)
         .onChange(chooseView)
         .needs(needs<cameraNeeds, rayNeeds>)
@@ -305,6 +322,6 @@ void stopViews() {
     freeCam = topDown = orbit = wardrobeCam = false;
 }
 
-const Feature cameraFeature = {.settings = settings, .frame = [] { views.update(wantedView()); }};
+const Feature cameraFeature = {.settings = settings, .background = endAfterLoading, .frame = update};
 
 const Page cameraPage = {.title = "Free, top-down and orbit camera", .items = items};

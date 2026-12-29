@@ -59,7 +59,7 @@ void setLocked(NativeContext *context) {
 
 void openLocks() {
     test::openMenu();
-    CHECK(test::choose("Misc Menu"));
+    CHECK(test::choose("World"));
     CHECK(test::choose("Doors, safes and map"));
 }
 
@@ -143,6 +143,21 @@ TEST(opensLockedDoorsAndLocksThemAgain) {
     CHECK_EQUAL(doors[0].decides, 0);
 }
 
+TEST(locksDoorsAgainOnceAScriptRuns) {
+    startWithDoors();
+    CHECK(test::choose("Master key"));
+    test::frames(30);
+    CHECK(!doors[0].locked());
+    test::put(addresses::objectNumber, +[](uint32_t *number) { *number = 0; }); /* none runs */
+    CHECK(test::choose("Master key"));
+    test::frames(3);
+    CHECK(!doors[0].locked());
+    test::put(addresses::objectNumber, +[](uint32_t *number) { *number = 1; });
+    test::frame();
+    CHECK(doors[0].locked());
+    CHECK(doors[1].locked());
+}
+
 TEST(givesAMissionItsLockBack) {
     startWithDoors();
     doors[0] = {.isLocked = false, .decides = 1, .answers = 1};
@@ -223,6 +238,23 @@ TEST(focusFillsOnlyItsOwnMeter) {
     CHECK_EQUAL(Fill::argument<float>(3), 0.5F);
 }
 
+TEST(turnEverythingOffEndsWalkingThroughWalls) {
+    test::start("");
+    test::putRest(needs<Entity::moveNeeds>);
+    test::openMenu();
+    CHECK(test::choose("Player"));
+    CHECK(test::choose("More moves"));
+    CHECK(test::choose("Walk through walls"));
+    CHECK(selectedItem()->toggle());
+    test::press(buttons::circle);
+    test::press(buttons::circle);
+    CHECK(test::choose("Turn everything off"));
+    CHECK(test::choose("Player"));
+    CHECK(test::choose("More moves"));
+    CHECK(test::select("Walk through walls"));
+    CHECK(!selectedItem()->toggle());
+}
+
 TEST(slowMotionEnds) {
     using Speed = test::Recorded<menu::natives::timeScale>;
     test::start("");
@@ -230,13 +262,11 @@ TEST(slowMotionEnds) {
     test::frames(40);
     CHECK_EQUAL(Speed::count, 0);
     test::openMenu();
-    CHECK(test::choose("Player"));
-    CHECK(test::choose("More moves"));
+    CHECK(test::choose("World"));
     CHECK(test::select("Slow motion"));
     test::press(buttons::padRight);
     test::frames(2);
     CHECK_EQUAL(Speed::argument<float>(0), 0.75F);
-    test::press(buttons::circle);
     test::press(buttons::circle);
     CHECK(test::choose("Turn everything off"));
     test::frames(2);

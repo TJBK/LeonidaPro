@@ -1,5 +1,6 @@
 #include "check.hpp"
 #include "fake_entities.hpp"
+#include "fake_keyboard.hpp"
 #include "fake_variants.hpp"
 #include "game.hpp"
 #include "recorded.hpp"
@@ -684,6 +685,26 @@ TEST(setsThePlayerFreeWhenNoBagComes) {
     CHECK(test::game.help.find("did not show it") != std::string::npos);
 }
 
+/* All features share the room for tasks. */
+TEST(aBagWithoutRoomForATaskIsNotWaitedForForever) {
+    startWithInvisibleBag();
+    parkCar(4);
+    Task others[Scheduler::mostTasks];
+    for (Task &other : others) {
+        other = Scheduler::every({.seconds = 1000.0F}, [] {});
+    }
+    askForBag();
+    CHECK_EQUAL(shown.orders, 0);
+    CHECK(test::game.help.find("did not show it") != std::string::npos);
+    for (Task &other : others) {
+        other.cancel();
+    }
+    CHECK(test::choose("Give me a stash bag"));
+    second(6);
+    CHECK_EQUAL(shown.ties, 1);
+    CHECK(test::game.help.find("on your back") != std::string::npos);
+}
+
 TEST(lootNeverMakesThePlayerWalk) {
     startWithInvisibleBag();
     tree.holder.childCount = 0;
@@ -778,4 +799,38 @@ TEST(aBagThatCannotBeMovedIsNoEndlessLoop) {
     second(20);
     CHECK_EQUAL(world.moves, 1); /* once for each try to pick it up */
     CHECK_EQUAL(world.has, 0);
+}
+
+/* --- The lists ------------------------------------------------------------------------------------- */
+
+/* Both lists fill the same rows, so this must not put it on the ground. */
+TEST(anItemThatWasSearchedForIsGiven) {
+    startWithItems();
+    static ItemId given;
+    given = ItemId::None;
+    test::put(
+        addresses::inventoryGive,
+        +[](uint32_t *request, const InventoryData * /*to*/, ItemId item, int64_t /*amount*/) {
+            given = item;
+            *request = 3;
+        });
+    test::put(addresses::inventoryAmount, +[](const void * /*contents*/, ItemId /*item*/) { return 0; });
+    fake::Keyboard::use();
+    test::openMenu();
+    CHECK(test::choose("Items"));
+    test::press(buttons::r3);
+    fake::Keyboard::confirm("first aid");
+    CHECK(test::choose("First Aid Kit"));
+    CHECK_EQUAL(static_cast<uint32_t>(given), 0xd2801c3fU);
+    CHECK(!world.isThere);
+}
+
+TEST(saysWhenThereIsNoMoneyToTake) {
+    start();
+    test::putRest(needs<Player::moneyNeeds>);
+    test::put(addresses::inventoryOf, +[](uint32_t /*number*/) { return uintptr_t{0}; });
+    test::openMenu();
+    CHECK(test::choose("Money"));
+    CHECK(test::choose("Take away"));
+    CHECK(test::game.help.find("no money to take") != std::string::npos);
 }

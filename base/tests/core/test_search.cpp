@@ -177,7 +177,7 @@ TEST(aFoundRowIsOpenedAgainBeforeItIsUsed) {
     catalog.open(catalogPage);
     const Page &found = search(catalogPage, "racer");
     CHECK_EQUAL(found.items.size(), 4);
-    const PageRow row = openOrigin(found, found.items[1]); /* the other group has filled the same rows since */
+    const PageRow row = openFound(found.items[1]); /* the other group has filled the same rows since */
     row.item->action()(*row.item);
     CHECK_EQUAL(std::string(chosen), "Caf\u00c9 Racer");
 }
@@ -188,4 +188,18 @@ TEST(aSearchLeavesPagesAloneThatHaveToBeOpened) {
     CHECK_EQUAL(found.items.size(), 1);
     CHECK_EQUAL(std::string(found.items[0].label()), "Racers");
     CHECK_EQUAL(openings, 0);
+}
+
+/* A long list leaves room for the rows of the other pages, and each has the name of its list. */
+TEST(longListsComeLast) {
+    static Page first = {.title = "Give", .opened = [](const Page & /*page*/) { catalog.open(first); }, .keepsRows = true};
+    static Page second = {.title = "Put down", .opened = [](const Page & /*page*/) { catalog.open(second); }, .keepsRows = true};
+    static const Item rows[] = {Submenu("One", first), Submenu("Two", second), Info("Racer help", nullptr)};
+    static constexpr Page page = {.title = "Start", .items = rows};
+    const Page &found = search(page, "racer");
+    CHECK_EQUAL(found.items.size(), 9);
+    CHECK_EQUAL(std::string(found.items[0].label()), "Racer help");
+    CHECK_EQUAL(std::string(found.items[1].label()), "Give: Boats");
+    CHECK_EQUAL(std::string(found.items[5].label()), "Put down: Boats");
+    CHECK(openFound(found.items[2]).page != nullptr);
 }

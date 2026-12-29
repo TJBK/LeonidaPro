@@ -113,6 +113,23 @@ TEST(thePlayerTakesTheWheel) {
     }
 }
 
+/* R1 also belongs to the hotkeys. */
+TEST(aHotkeyDoesNotTakeTheWheel) {
+    begin();
+    offerHotkey(buttons::padUp, "settings/theme");
+    go();
+    test::frame(buttons::r3);
+    test::frame(buttons::r3 | buttons::r1);
+    test::frame(buttons::r3 | buttons::r1 | buttons::padUp);
+    test::frame(buttons::r3 | buttons::r1);
+    test::frame(buttons::r1);
+    test::frame();
+    CHECK(!isFree());
+    test::frame(buttons::r1);
+    CHECK(isFree());
+    test::frame();
+}
+
 TEST(aButtonHeldFromBeforeDoesNotCount) {
     begin();
     mark(1000.0F, 0.0F);
@@ -173,4 +190,40 @@ TEST(everythingOffAlsoStopsTheDrive) {
     test::press(buttons::circle);
     CHECK(test::choose("Turn everything off"));
     CHECK(isFree());
+}
+
+TEST(everythingOffAlsoEndsTheAlarmAndTheLights) {
+    using Lights = test::Recorded<menu::natives::vehicleSetLights>;
+    using Indicator = test::Recorded<menu::natives::vehicleIndicator>;
+    using SetAlarm = test::Recorded<menu::natives::vehicleSetAlarm>;
+    using AlarmOn = test::Recorded<menu::natives::vehicleAlarmOn>;
+    using StartAlarm = test::Recorded<menu::natives::vehicleStartAlarm>;
+    begin();
+    Lights::use();
+    Indicator::use();
+    SetAlarm::use();
+    AlarmOn::use();
+    StartAlarm::use();
+    test::press(buttons::circle);
+    CHECK(test::choose("Doors, lights and windows"));
+    CHECK(test::choose("Alarm"));
+    CHECK(test::select("Lights"));
+    test::press(buttons::padRight);
+    CHECK(test::select("Indicators"));
+    test::press(buttons::padRight);
+    test::frames(20);
+    CHECK(StartAlarm::count > 0);
+    CHECK_EQUAL(Lights::args[2].i, 1);
+    CHECK_EQUAL(Indicator::args[3].i, 1);
+    test::press(buttons::circle);
+    test::press(buttons::circle);
+    CHECK(test::choose("Turn everything off"));
+    test::frames(2);
+    CHECK(SetAlarm::count > 0);
+    CHECK_EQUAL(SetAlarm::args[2].i, 0);
+    CHECK_EQUAL(Lights::args[2].i, 0);
+    CHECK_EQUAL(Indicator::args[3].i, 0);
+    const int32_t alarms = StartAlarm::count;
+    test::frames(40);
+    CHECK_EQUAL(StartAlarm::count, alarms);
 }

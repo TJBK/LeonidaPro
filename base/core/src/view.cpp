@@ -2,8 +2,10 @@
 
 #include "core/notice.hpp"
 #include "core/preview.hpp"
+#include "core/shortcuts.hpp"
 #include "core/store.hpp"
 #include "core/wheel.hpp"
+#include "ol/icons.hpp"
 #include "ol_version.hpp"
 
 namespace ol {
@@ -75,16 +77,6 @@ const char *crossActionOf(const Item &item) {
     }
 }
 
-void addWheelHint(Hints &hints, const Navigation &navigation) {
-    const auto &[page, cursor, scroll, openedFrom] = navigation.top();
-    if (navigation.wheelButton() == 0 || !page->items.contains(cursor)) {
-        return;
-    }
-    if (const char *action = wheelActionOf(originOf(*page, page->items[cursor]))) {
-        addHint(hints, gfx::ButtonPicture::Triangle, "Triangle", action);
-    }
-}
-
 void fillHints(Hints &hints, const Navigation &navigation) {
     const Navigation::Level &level = navigation.top();
     const List<const Item> items = level.page->items;
@@ -105,7 +97,9 @@ void fillHints(Hints &hints, const Navigation &navigation) {
     if (navigation.searchButton() != 0) {
         addHint(hints, gfx::ButtonPicture::R3, "R3", "Search");
     }
-    addWheelHint(hints, navigation);
+    if (navigation.addButton() != 0 && canAddRow(navigation)) {
+        addHint(hints, gfx::ButtonPicture::Triangle, "Triangle", "Add to");
+    }
 }
 
 void fillRow(ViewRow &row, const Item &item, bool selected) {
@@ -133,13 +127,17 @@ void colorIcon(Icon &icon, const Theme &theme) {
 
 /* The part of a page that is in sight. Returns how many rows that is. */
 int32_t fillRows(ViewRow (&rows)[mostRows], const Navigation::Level &level, int32_t visibleRows, const Theme &theme) {
-    const List<const Item> items = level.page->items;
-    const int32_t rowCount = clamp(items.size() - level.scroll, 0, clamp(visibleRows, 0, mostRows));
+    const RowOrder order = level.order();
+    const int32_t rowCount = clamp(order.size() - level.scroll, 0, clamp(visibleRows, 0, mostRows));
     for (int32_t i = 0; i < rowCount; i++) {
-        const int32_t index = level.scroll + i;
-        fillRow(rows[i], items[index], index == level.cursor);
+        const int32_t row = order.rowAt(level.scroll + i);
+        const Item &item = order.itemAt(level.scroll + i);
+        fillRow(rows[i], item, row == level.cursor);
         if (theme.showsIcons) {
-            rows[i].icon = items[index].currentIcon();
+            rows[i].icon = item.currentIcon();
+            if (level.pinned.contains(row) && rows[i].icon.texture == 0) {
+                rows[i].icon = {.texture = icons::pin};
+            }
             colorIcon(rows[i].icon, theme);
         }
     }
@@ -151,7 +149,7 @@ void fillCategories(View &view, const Navigation &navigation) {
     const Navigation::Level &level = *navigation.categories();
     view.categoryCount = fillRows(view.categories, level, navigation.firstPageRows(), view.theme);
     for (int32_t i = 0; i < view.categoryCount; i++) {
-        const Item &item = level.page->items[level.scroll + i];
+        const Item &item = level.order().itemAt(level.scroll + i);
         const bool hasPage = item.kind() == ItemKind::Submenu;
         ViewRow &row = view.categories[i];
         row.disabled = row.disabled || (!row.section && !hasPage);
@@ -182,10 +180,12 @@ void fillMenu(View &view, const Navigation &navigation) {
     view.hasPicture = lastPreviewDrawing(view.picture);
     TextWriter(view.title).append(page.title);
     TextWriter(view.version).append("v", version::menu);
-    TextWriter(view.position).append(pagePosition(page, level.cursor), "/", pagePosition(page, page.items.size() - 1));
+    const RowOrder order = level.order();
+    TextWriter(view.position)
+        .append(order.positionOf(order.placeOf(level.cursor)), "/", order.positionOf(order.size() - 1));
 
     view.scroll = level.scroll;
-    view.total = page.items.size();
+    view.total = order.size();
     view.rowCount = fillRows(view.rows, level, navigation.visibleRows(), view.theme);
     fillExplanation(view, level);
     if (navigation.categories()) {
@@ -208,7 +208,7 @@ void publishView(const Navigation &navigation, const Theme &theme) {
     /* Not `next = {}`, which leaves the gaps between fields as they are. They are compared below. */
     __builtin_memset(&next, 0, sizeof next);
     next.theme = theme;
-    if (navigation.isOpen()) {
+    if (navigation.isOpen() && !isArrangingWheel()) {
         fillMenu(next, navigation);
     }
     next.overlay = currentOverlay();

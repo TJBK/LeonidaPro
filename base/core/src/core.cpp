@@ -7,11 +7,13 @@
 #include "core/memory_check.hpp"
 #include "core/music.hpp"
 #include "core/nav.hpp"
+#include "core/outfit_keeper.hpp"
 #include "core/panel.hpp"
 #include "core/play.hpp"
 #include "core/preview.hpp"
 #include "core/render.hpp"
 #include "core/search.hpp"
+#include "core/shortcuts.hpp"
 #include "core/spawn.hpp"
 #include "core/store.hpp"
 #include "core/tasks.hpp"
@@ -53,6 +55,7 @@ struct PadState {
     Atomic<int32_t> readsSinceTick;
     Atomic<uint32_t> wheelCombo;   /* which opens the quick wheel, or 0 */
     Atomic<uint32_t> wheelButtons; /* that it uses while it is open */
+    Atomic<HotkeyRule> hotkeys;    /* that can be used now */
     Atomic<bool> wheelStick;       /* whether it has the right stick */
 };
 
@@ -78,11 +81,13 @@ uint32_t paced;
 uint64_t pacedAt;   /* on the clock */
 uint64_t pacedPart; /* microseconds towards the next one */
 bool isNewPace;
+bool wasAway; /* the scripts stood still for a while, such as in the pause menu */
 bool greeted;
 bool featuresReady;
 Input controller; /* all of it */
 Input input;      /* what the quick wheel leaves for the features and the menu */
 Navigation navigation;
+uint32_t hotkeyHold; /* what the player holds for a hotkey, which is not for the features */
 
 /* After typing, until the player let go of the buttons that they used on the keyboard. */
 bool waitsForRelease;
@@ -96,6 +101,12 @@ bool hasFrameAdvanced() {
     }
     lastFrameCount = count;
     return true;
+}
+
+/* A mark or a hotkey can change them too. It costs a look at all of them, and a write only after a change. */
+bool isTimeToSave() {
+    constexpr uint32_t framesBetween = 300;
+    return !navigation.isOpen() && frames % framesBetween == 0;
 }
 
 void saveSettings() {
@@ -112,6 +123,7 @@ void initFeatures() {
             feature->init();
         }
     }
+    followMovedRows();
     featuresReady = true;
 }
 
@@ -123,6 +135,7 @@ void runFeatures() {
     if (isInPlay()) {
         updatePersonSpawning();
         updateClothes();
+        updateOutfits();
         updatePropSpawning();
         updateVehicleSpawning();
         updateTeleport();
@@ -208,6 +221,7 @@ bool updateQuickWheel(bool canShow) {
                                                          .canShow = canShow,
                                                          .isMenuOpen = navigation.isOpen(),
                                                          .openCombo = navigation.openCombo(),
+                                                         .hotkeys = hotkeyRule(),
                                                          .claimed = (rule.holder & buttons::r3) != 0 ? rule.hidden : 0,
                                                      });
     input = frame.input;
@@ -220,11 +234,34 @@ bool updateQuickWheel(bool canShow) {
     return frame.used;
 }
 
+/* Returns whether the player used one. The first frame after a pause does not count, as its buttons may be older. */
+bool updateHotkeys(bool canShow) {
+    const bool canUse = canShow && !navigation.isOpen() && !isTyping() && !isWheelShown();
+    const HotkeyRule rule = canUse ? hotkeyRule() : HotkeyRule{};
+    pad.hotkeys.store(rule);
+    /* Until each is let go of, as one of the two is always released first. */
+    const bool holdsAll = rule.hold != 0 && (input.held & rule.hold) == rule.hold;
+    hotkeyHold = holdsAll ? rule.hold : hotkeyHold & (input.held | input.released) & ~input.pressed;
+    if (!rule.isActive(input.held | input.pressed)) {
+        return false;
+    }
+    const RowPath path = wasAway ? RowPath() : pressedHotkey(input);
+    input = withoutButtons(input, rule.used);
+    if (!path) {
+        return false;
+    }
+    if (const RowUse use = useHotkey(path); use.result == UsedRow::Opens) {
+        navigation.openAt({use.page.steps, use.page.stepCount});
+    }
+    return true;
+}
+
 /* Returns whether the menu was closed. */
 bool updateNavigation(bool canShow) {
     navigation.setOpenCombo(openComboButtons());
     navigation.setSearchButton(searchButton());
-    navigation.setWheelButton(wheelRowButton());
+    navigation.setAddButton(addRowButton());
+    navigation.setHotkeys(hotkeyRule());
     navigation.setCategories(config.theme.style == static_cast<int32_t>(MenuStyle::Categories));
     if (navigation.isOpen() && isHeldByKeyboard(canShow)) {
         return false;
@@ -235,10 +272,10 @@ bool updateNavigation(bool canShow) {
             typeText("Search", lastSearch(),
                      [](const char *text) { navigation.show(search(navigation.searchedPage(), text)); });
         }
-        if (const Navigation::Level &level = navigation.top();
-            events.wheeled && level.page->items.contains(level.cursor)) {
-            changeWheel(openOrigin(*level.page, level.page->items[level.cursor]));
+        if (events.added) {
+            showAddTo(navigation);
         }
+        followRequests(navigation);
         return events.closed;
     }
     const bool closed = navigation.isOpen();
@@ -247,10 +284,12 @@ bool updateNavigation(bool canShow) {
 }
 
 void updatePace() {
-    constexpr uint64_t each = 33'333; /* microseconds */
+    constexpr uint64_t each = 33'333;          /* microseconds */
+    constexpr uint64_t longestFrame = 300'000; /* the same */
     const uint64_t now = clockMicroseconds();
     const uint64_t passed = now - pacedAt;
     pacedAt = now;
+    wasAway = passed > longestFrame;
     pacedPart += passed == 0 || passed > each ? each : passed; /* without a clock, frames are counted */
     isNewPace = pacedPart >= each;
     if (isNewPace) {
@@ -270,6 +309,7 @@ void runFrame() {
     /* The open menu takes over the controller, so it may only be open while it is on screen. */
     const bool canShow = isInPlay() && isRenderReady();
     const bool usedWheel = updateQuickWheel(canShow);
+    const bool usedHotkey = updateHotkeys(canShow);
     nextStickPart = wholeStick;
     nextPretendedStick = {};
     nextPretendedButtons = 0;
@@ -277,6 +317,7 @@ void runFrame() {
     if (navigation.isOpen()) {
         input = withoutButtons(input, navigation.usedButtons());
     }
+    input = withoutButtons(input, hotkeyHold);
     runFeatures();
     input = all;
     pad.rightStickPart.store(nextStickPart);
@@ -293,7 +334,7 @@ void runFrame() {
     menuButtons.store(navigation.usedButtons());
 
     fitOffsets(config.theme);
-    if (closed || usedWheel) {
+    if (closed || usedWheel || usedHotkey || isTimeToSave()) {
         saveSettings();
     }
 
@@ -439,6 +480,8 @@ void startCore(const Host *host) {
     pad.readsSinceTick.store(0);
     pad.wheelCombo.store(0);
     pad.wheelButtons.store(0);
+    hotkeyHold = 0;
+    pad.hotkeys.store({});
     pad.wheelStick.store(false);
     menuOpen.store(false);
     menuButtons.store(navigationButtons);
@@ -459,12 +502,14 @@ void startCore(const Host *host) {
     forgetMade();
     resetPersonSpawning();
     resetClothes();
+    resetOutfits();
     resetPropSpawning();
     resetVehicleSpawning();
     resetTeleport();
     resetBoarding();
     resetTasks();
     resetWatcher();
+    resetShortcuts();
     resetWheel();
     waitsForRelease = false;
     greeted = false;
@@ -532,12 +577,17 @@ PadAnswer ol_core_pad(uint32_t held, int8_t leftX, int8_t leftY, int8_t rightX, 
     if (menuOpen.load()) {
         hidden |= menuButtons.load();
     }
+    const HotkeyRule hotkeys = pad.hotkeys.load();
+    const bool isHotkey = hotkeys.isActive(held);
+    if (isHotkey) {
+        hidden |= hotkeys.used;
+    }
     const uint32_t combo = openCombo.load();
-    if (combo != 0 && (held & combo) == combo) {
+    if (!isHotkey && combo != 0 && (held & combo) == combo) {
         hidden |= combo;
     }
     const uint32_t wheel = pad.wheelCombo.load();
-    if ((held & wheel) == wheel && (held & ~previous & wheel) != 0) {
+    if (!isHotkey && (held & wheel) == wheel && (held & ~previous & wheel) != 0) {
         hidden |= wheel;
     }
     hidden |= pad.wheelButtons.load();

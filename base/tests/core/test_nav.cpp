@@ -350,8 +350,8 @@ TEST(theCursorSkipsHeadings) {
     CHECK_EQUAL(menu.cursor(), 1);
     menu.tap(buttons::padDown, 2);
     CHECK_EQUAL(menu.cursor(), 4);
-    CHECK_EQUAL(pagePosition(sectionPage, 4), 3);
-    CHECK_EQUAL(pagePosition(sectionPage, 5), 4);
+    CHECK_EQUAL(RowOrder(sectionPage, {}).positionOf(4), 3);
+    CHECK_EQUAL(RowOrder(sectionPage, {}).positionOf(5), 4);
     menu.tap(buttons::padDown, 2);
     CHECK_EQUAL(menu.cursor(), 1);
     CHECK_EQUAL(menu.scroll(), 0); /* its heading is in view again */

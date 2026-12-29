@@ -7,3 +7,4 @@ extern const ol::Page clothesPage;
 
 /* The fat and muscle of the player, which the game wears like clothes. */
 extern const ol::Page bodyShapePage;
+extern const ol::Feature bodyShapeFeature;

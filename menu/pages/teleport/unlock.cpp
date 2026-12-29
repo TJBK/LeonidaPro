@@ -4,6 +4,7 @@
 #include "teleport/find_items.hpp"
 #include "teleport/find_rewards.hpp"
 #include "teleport/finds.hpp"
+#include "teleport/place_counts.hpp"
 #include "teleport/place_list.hpp"
 
 using namespace ol;
@@ -12,7 +13,7 @@ namespace {
 
 /* --- The lists that the game keeps a record of ------------------------------------------------- */
 
-constexpr int32_t mostLists = 128;
+constexpr int32_t mostLists = placeListCount;
 const CatalogGroup *lists[mostLists];
 const char *listNames[mostLists + 1] = {"-", nullptr};
 int32_t listCount;
@@ -126,6 +127,8 @@ class Unlocker {
         log(line);
     }
 
+    void reset() { task_.cancel(); }
+
     static Unlocker &one() { return unlocker; }
 
   private:
@@ -234,7 +237,9 @@ void unlockNext() {
 
 void unlockList() {
     static SecondPress second;
-    if (Unlocker::one().isOn() || second.confirms("This cannot be undone. Press again to unlock the whole list.")) {
+    char question[160]; /* with the name, as the row can be used from somewhere else, where the list is not shown */
+    TextWriter(question).append("This cannot be undone. Press again to unlock the whole list: ", listNames[chosenList], ".");
+    if (Unlocker::one().isOn() || second.confirms(question)) {
         if (isReady()) {
             Unlocker::one().start(chosenList, chosenList + 1, noLimit);
         }
@@ -314,6 +319,12 @@ constexpr Item items[] = {
 };
 
 } // namespace
+
+void stopUnlocking() {
+    Unlocker::one().reset();
+    resetSaleItems();
+    resetFindRepair();
+}
 
 const Feature unlockFeature = {
     .settings = settings,

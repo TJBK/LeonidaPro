@@ -31,13 +31,19 @@ enum class GameState : uint8_t {
 struct GameCheck {
     GameState state = GameState::Missing;
     Game game;
-    std::string version; /* empty when it could not be read */
+    std::string version; /* what the console says, which a patch can change */
     std::string detail;  /* what was found, for the log */
 };
 
-/* Finds the game, picks the offsets for its title and version, and checks that they fit the running
- * code. Only reads. */
+/* Finds the game, recognizes its version by the pointers in its data, and checks that the offsets fit. Without a version
+ * that is known for sure, `build` is nullptr. Only reads. */
 GameCheck checkGame();
+
+/* Whether a slot holds the routine of the game, or one of a backport or another tool, which the menu then calls instead. */
+bool isExpectedIn(const Game &game, uint64_t slotValue, AddressId routine);
+
+/* Whether the slots that the menu needs lead to a menu already. A second one would run at the same time. */
+bool hasMenu(const Game &game);
 
 /* Decides where the natives of the menu are. Those that the files have no address for, or a wrong one, are looked for in
  * the game's code by their uid. What cannot be found for sure stays unknown, and its items are grey. Only reads. */

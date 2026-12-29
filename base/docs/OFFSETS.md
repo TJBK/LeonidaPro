@@ -44,15 +44,23 @@ there, and items that list it in `needs` are greyed out. The base files must all
 ## Supporting another game version
 
 1. Copy the newest file in `base/offsets/` to one named after the version, and set `title_ids`.
-2. Run `make natives EBOOT=<decrypted eboot.bin of that version>`. It prints the address of every named
+2. Run `make pointers EBOOT=<decrypted eboot.bin> GAME=<version>`. It writes `base/offsets/pointers/<version>.json`,
+   by which the loader recognizes the version.
+3. Run `make natives EBOOT=<decrypted eboot.bin of that version>`. It prints the address of every named
    native, for `base/` and `menu/`.
-3. Find the other addresses, by comparing the code around them in both versions. The notes and
+4. Find the other addresses, by comparing the code around them in both versions. The notes and
    [HOOKS.md](HOOKS.md) say what each one is.
-4. Do the same for `menu/offsets/`.
-5. Load it on the console. The log shows whether the natives and the controller import are where the
+5. Do the same for `menu/offsets/`.
+6. Load it on the console. The log shows whether the natives and the controller import are where the
    file says. Nothing is written to the game unless they are.
 
-`PPSA01547` and `PPSA38500` have identical code in 01.003.001, so one file serves both. For 01.002.001
+The loader does not go by the version number of the installed game, as patches change it. The game's data holds the
+addresses of its functions, which are different in every version and can also be read where the code is hidden. The
+loader compares 256 of them, spread over the whole code, and allows 8 that other tools replaced. When they fit no
+version, it stops, whatever the number says.
+
+`PPSA01547` and `PPSA38500` have identical code in 01.003.001, so one file serves both. `PPSA29660` is said to have it
+too, and the comparison finds out. For 01.002.001
 only `PPSA38500` was seen. `PPSA01547` is listed there too, because the loader checks the code before it
 changes anything. If two titles ever differ within one version, they need separate files, which the
 generator does not support yet.

@@ -1,5 +1,6 @@
 #include "core/page_tree.hpp"
 
+#include "core/row_id.hpp"
 #include "ol/hash.hpp"
 
 namespace ol {
@@ -24,6 +25,7 @@ class RowFinder {
                 continue;
             }
             found_.steps[depth] = static_cast<int16_t>(row);
+            found_.pages[depth] = &page;
             if (visit(item.page(), depth + 1)) {
                 return true;
             }
@@ -75,6 +77,21 @@ RowKey keyOf(const Page &page, const Item &item) {
 FoundRow findRow(const Page &first, const RowKey &key) {
     RowFinder finder(key);
     return key && finder.visit(first, 0) ? finder.found() : FoundRow{};
+}
+
+RowPath pathOf(const FoundRow &row) {
+    RowPath path;
+    const auto add = [&path](const Page &page, const Item &item) {
+        char id[rowIdCapacity];
+        TextWriter out(id);
+        writeRowId(out, page, item);
+        path = path.with(id);
+    };
+    for (int32_t i = 0; i < row.stepCount; i++) {
+        add(*row.pages[i], row.pages[i]->items[row.steps[i]]);
+    }
+    add(*row.page, *row.item);
+    return path;
 }
 
 } // namespace ol

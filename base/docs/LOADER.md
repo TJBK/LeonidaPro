@@ -35,8 +35,8 @@ and through the system. Each part is compared before it is written, and read bac
 | Step | File | |
 |---|---|---|
 | Wait for the game | `wait.cpp` | Up to two minutes for it to start, then a minute for its modules to load. A lock file stops a second loader. |
-| Pick the offsets | `game.cpp`, `builds.cpp` | By title id and the version in the game's `param.json`. If that cannot be read, by which file fits the code. |
-| Check them | `game.cpp`, `verify.cpp` | Every native has its uid at its address, and the controller import looks as expected. Where the code cannot be read: three known routines are in their slots, and natives without an address stay grey. Only reads. |
+| Pick the offsets | `game.cpp`, `builds.cpp` | By the addresses of functions in the game's data, see [OFFSETS.md](OFFSETS.md). The version in the game's `param.json` only says which one is tried first. |
+| Check them | `game.cpp`, `slots.cpp`, `verify.cpp` | At least nine of ten natives have their uid at their address, and the controller slot is filled. Where the code cannot be read: three known slots hold their routine or one from outside the game, and natives without an address stay grey. Only reads. |
 | Wait for story mode | `wait.cpp`, `story.cpp` | The player exists, the HUD is loaded and frames advance. Loading earlier can leave a black screen. |
 | Put the menu in | `map.cpp`, `direct_memory.cpp`, `stub.cpp` | As above. If a step fails, the slots are put back; new memory stays until the game ends. |
 | Stay | `main.cpp` | Copies new log lines and saved settings to `/data/<id>/`. |
@@ -67,6 +67,10 @@ into the system as the work on the game, which two threads must not use at the s
 
 The slots are pointers in the game's data. The core starts by itself on the first hooked call. Several calls can come per
 frame, so the tick compares the game's frame number.
+
+A backport of the game or another tool can have put a routine of its own in a slot, outside the game or right behind it.
+The core then calls that one instead of the game's. Only when two of the three slots lead to the same small part of memory
+is it a menu, and the loader stops.
 
 The game goes on reading the controller in its pause menu, where its scripts stand still. So the core looks at five values
 (`paused_a` to `paused_e` in the offsets) and does not tick while all of them are set. Some are
@@ -128,7 +132,9 @@ the game version and each step.
 | `slot not ready` | the game is still starting |
 | `a menu is in the game already` | another menu, or this one from before: restart the game |
 | `nothing was changed` | the line before it says what was missing |
-| `natives 3/4` | an address is wrong for this version; the next lines say which |
+| `natives 3/4` | an address is wrong for this version, or a backport changed the native; the next lines say which. One in ten may differ |
+| `of a backport or another tool` | the slot was changed before; the menu works with it |
+| `something else in the game` | the address is wrong for this version |
 | `memory: hooked yes, stage 0` | the game did not read the controller, or could not run the routine |
 | `memory: the game ended at stage 0` | the system does not let the game run code from its data |
 | `Hooks gone yes` | loading failed; restart the game to get its memory back |

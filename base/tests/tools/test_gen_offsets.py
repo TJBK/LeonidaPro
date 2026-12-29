@@ -27,9 +27,12 @@ class GenOffsets(unittest.TestCase):
         self.root = Path(folder.name)
         (self.root / "base").mkdir()
         (self.root / "menu").mkdir()
+        (self.root / "base" / "pointers").mkdir()
 
     def write(self, area, version, data):
         (self.root / area / f"{version}.json").write_text(json.dumps(data))
+        if area == "base":
+            (self.root / area / "pointers" / f"{version}.json").write_text('{"0x500000": "0x401000"}')
 
     def read(self):
         return gen_offsets.read(self.root / "base", self.root / "menu")
@@ -63,6 +66,13 @@ class GenOffsets(unittest.TestCase):
         builds = gen_offsets.builds_header(base, entries)
         self.assertIn("unknownOffset, /* ol::addresses::sign */", builds)
         self.assertIn("0x500000ULL, /* ol::addresses::sign */", builds)
+
+    def test_pointers_to_recognize_a_version(self):
+        self.write("base", "01.003.001", base_file())
+        builds = gen_offsets.builds_header(*self.read()[:2])
+        self.assertIn("pointers_01_003_001[] = {\n    {0x500000, 0x401000},\n};", builds)
+        (self.root / "base" / "pointers" / "01.003.001.json").unlink()
+        self.assert_fails("base/offsets/pointers/01.003.001.json: is missing")
 
     def test_menu_entry_missing_from_a_version(self):
         self.write("base", "01.002.001", base_file())

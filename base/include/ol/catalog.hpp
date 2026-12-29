@@ -32,6 +32,10 @@ struct Catalog {
      * the end of that name, such as "(old)", stays behind the game's name. */
     const char *(*gameNameOf)(const CatalogEntry &entry) = nullptr;
 
+    /* For lists that may get another order, or names that are there twice: quick access and the like then find an entry by
+     * its id. The lower 32 bits have to be different within a group. */
+    bool usesIds = false;
+
     /* An icon in front of an entry, or 0 for none. */
     uint32_t (*iconOf)(const CatalogEntry &entry) = nullptr;
 

@@ -10,6 +10,9 @@ extern const ol::Page autoDrivePage;
 extern const ol::Feature autoDriveFeature;
 void stopAutoDrive();
 
+/* The alarm, the lights and the indicators, which are not settings. */
+void turnVehicleDevicesOff();
+
 /* Adds a page with the parts that fit the vehicle the player is in. */
 extern ol::Page partsPage;
 
@@ -18,6 +21,6 @@ extern const ol::Page versionsPage;
 
 uint32_t iconOf(ol::VehicleKind kind);
 
-/* Makes a vehicle in front of the player, some frames later. The parts are what it wears instead of its usual ones, and
- * must stay where they are until then. Without a look, the game picks one. */
+/* Makes a vehicle in front of the player, some frames later. The parts are what it wears instead of its usual ones.
+ * Without a look, the game picks one. */
 void spawnVehicle(ol::VehicleModel model, ol::List<const ol::VehiclePart> parts = {}, const ol::VehicleVariant &look = {});

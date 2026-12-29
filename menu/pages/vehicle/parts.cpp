@@ -78,7 +78,7 @@ char slotLabels[count(slots)][48];
 Page slotPages[count(slots)];
 
 Item partItems[mostShown + 1];
-char partLabels[mostShown][56];
+char partLabels[mostShown][96]; /* some languages take 2 or 3 bytes for a letter */
 
 bool isStillThere() {
     if (vehicle && vehicle == Player::current().lastVehicle()) {

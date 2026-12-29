@@ -128,7 +128,7 @@ TEST(rowsCanBeChosenByLabel) {
     CHECK(!test::select("Nothing"));
     CHECK(test::choose("Inner"));
     CHECK(test::select("Speed"));
-    CHECK(test::shows(">2/2<"));
+    CHECK(test::shows(">2/3<"));
 }
 
 TEST(aTapBetweenFramesCounts) {
@@ -303,7 +303,7 @@ TEST(changedValuesShowAtOnce) {
     test::press(buttons::padRight);
     CHECK_EQUAL(config.theme.scale, 120);
     CHECK(test::shows(">120%<"));
-    CHECK(test::shows(">2/4<"));
+    CHECK(test::shows(">2/9<"));
 }
 
 TEST(theLayoutStaysOnTheScreen) {
@@ -495,4 +495,21 @@ TEST(thePauseMenuGetsTheButtons) {
     CHECK(test::shows("Main Page"));
     CHECK((test::frame(buttons::circle) & buttons::circle) != 0);
     CHECK(!isMenuOpen());
+}
+
+/* A hotkey can change a setting while the menu is closed, and a crash must not lose that. */
+TEST(savesChangesWhileTheMenuIsClosed) {
+    test::start("hotkey_r1_l1=inner/flag\n");
+    test::frame();
+    test::game.saved.clear();
+    for (int32_t i = 0; i < 310; i++) {
+        test::frame();
+    }
+    CHECK(test::game.saved.empty()); /* nothing has changed */
+    config.theme.accent++;
+    for (int32_t i = 0; i < 310; i++) {
+        test::frame();
+    }
+    CHECK(!test::game.saved.empty());
+    config.theme.accent--;
 }

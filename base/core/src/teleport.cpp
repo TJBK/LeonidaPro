@@ -51,6 +51,8 @@ class Teleport {
         }
         moved_ = vehicle.handle() ? Entity(vehicle) : Entity(player);
         origin_ = moved_.position();
+        float height = 0.0F;
+        isFromFloor_ = surfaceBelow(origin_, height) && height > origin_.z - floorReach;
         target_ = target;
         isSmall_ = arrival == Arrival::NearView;
         isArt_ = arrival == Arrival::ArtView;
@@ -80,6 +82,8 @@ class Teleport {
         moved_.setPosition(needsGround() ? above(0) : target_);
         return true;
     }
+
+    bool startBack() { return hasLast_ && start(last_, wasOnFloor_ ? Arrival::OnFloor : Arrival::Exact, Floor::Street); }
 
     void update() {
         const uint32_t waited = pacedFrames() - started_;
@@ -432,6 +436,9 @@ class Teleport {
 
     void finish() {
         report("arrived");
+        last_ = origin_;
+        wasOnFloor_ = isFromFloor_;
+        hasLast_ = true;
         release();
         if (isBeside_) {
             if (!isInVehicle()) {
@@ -454,6 +461,10 @@ class Teleport {
     uint32_t height_ = 0; /* which of `higher` is tried */
     Entity moved_; /* the player or their vehicle */
     Vec3 origin_;
+    bool isFromFloor_ = false; /* rather than in the air or in water */
+    Vec3 last_;                /* where the last one that arrived began */
+    bool wasOnFloor_ = false;
+    bool hasLast_ = false;
     Vec3 target_;
     StreetSearch street_;
     Search search_ = Search::None;
@@ -486,6 +497,10 @@ Teleport teleporter;
 
 bool Player::teleport(const Vec3 &position, Arrival arrival, Floor floor) {
     return teleporter.start(position, arrival, floor);
+}
+
+bool Player::teleportBack() {
+    return teleporter.startBack();
 }
 
 bool Player::isTeleporting() {

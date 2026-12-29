@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Turn the offsets files into C++.
 
-Every game version has one JSON file in base/offsets and may have one in menu/offsets. This writes:
+Every game version has one JSON file in base/offsets and may have one in menu/offsets. The file of the same
+name in base/offsets/pointers says how to recognize the version. This writes:
 
   ol_ids.hpp     a constant for every name: ol::natives::x, ol::addresses::x and ol::values::x from
                  the base, menu::natives::x, menu::addresses::x and menu::values::x from the menu
@@ -118,10 +119,15 @@ def read(base_dir: Path, menu_dir: Path) -> tuple[dict[str, dict], list[Entry], 
     for version in menu:
         if version not in base:
             raise OffsetsError(f"menu/offsets/{version}.json: the base does not support this version")
+    pointers = load(base_dir / "pointers")
     for version, data in base.items():
         for key in ("title_ids", "image_base"):
             if not data.get(key):
                 raise OffsetsError(f"base/offsets/{version}.json: has no {key!r}")
+        if not pointers.get(version):
+            raise OffsetsError(f"base/offsets/pointers/{version}.json: is missing; make pointers writes it")
+        where = f"base/offsets/pointers/{version}.json"
+        data["pointers"] = [(number(where, a), number(where, b)) for a, b in pointers[version].items()]
 
     base_entries = collect(base, "ol", "base/offsets")
     menu_entries = collect(menu, "menu", "menu/offsets")
@@ -180,6 +186,10 @@ def builds_header(base: dict[str, dict], entries: list[Entry]) -> str:
         lines.append(
             f"static const char *const titles_{version.replace('.', '_')}[] = {{{titles}, nullptr}};"
         )
+    for version, data in base.items():
+        lines += ["", f"static const KnownPointer pointers_{version.replace('.', '_')}[] = {{"]
+        lines += [f"    {{{place:#x}, {target:#x}}}," for place, target in data["pointers"]]
+        lines += ["};"]
     lines += ["", "static const Build allBuilds[] = {"]
     for version, data in base.items():
         lines += [
@@ -187,6 +197,7 @@ def builds_header(base: dict[str, dict], entries: list[Entry]) -> str:
             f'        .version = "{version}",',
             f"        .titleIds = titles_{version.replace('.', '_')},",
             f"        .imageBase = {number(version, data['image_base']):#x}ULL,",
+            f"        .pointers = pointers_{version.replace('.', '_')},",
             "        .value = {",
             "            unknownOffset,",
         ]

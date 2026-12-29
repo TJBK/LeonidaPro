@@ -1,5 +1,6 @@
 #include "core/notice.hpp"
 
+#include "core/row_path.hpp"
 #include "ol/game.hpp"
 #include "ol/text.hpp"
 
@@ -13,6 +14,9 @@ uint64_t shownAt; /* microseconds */
 } // namespace
 
 void showNotice(const char *text) {
+    if (isOpeningUnseen()) {
+        return;
+    }
     TextWriter(notice).append(text);
     shownAt = clockMicroseconds();
 }

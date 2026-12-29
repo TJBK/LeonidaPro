@@ -73,7 +73,7 @@ const Kind *shownKind;
 ClothesPiece room[mostClothesInSlot];
 List<ClothesPiece> pieces;
 Item rows[mostClothesInSlot];
-char labels[mostClothesInSlot][64];
+char labels[mostClothesInSlot][128]; /* a letter may take 3 bytes, as in Japanese */
 
 void choose(const Item &item);
 

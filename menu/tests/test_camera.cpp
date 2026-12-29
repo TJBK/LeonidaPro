@@ -37,8 +37,17 @@ struct FakeCamera {
     static void finish(void *camera) {
         auto &self = *static_cast<FakeCamera *>(camera);
         self.forward = {.y = 1.0F};
+        constexpr int16_t square[] = {-187, 140}; /* of 32 metres, and the rest */
         self.position = {.x = 5.0F, .y = 5.0F, .z = 5.0F};
+        std::memcpy(&self.position.w, square, sizeof square);
         self.fieldOfView = normalField;
+    }
+
+    /* Where it is in the world, as the game reads it. */
+    [[nodiscard]] Vec3 place() const {
+        int16_t square[2];
+        std::memcpy(square, &position.w, sizeof square);
+        return {.x = position.x + (32.0F * square[0]), .y = position.y + (32.0F * square[1]), .z = position.z};
     }
 
     /* As the game does in each frame. */
@@ -180,7 +189,7 @@ TEST(theFreeCameraStartsAndGivesEverythingBack) {
     CHECK(test::choose("Free cam (Square: land there)"));
     play();
     CHECK(!shownBy->isNormal());
-    CHECK(isNear(shownBy->position, fake::playerPosition));
+    CHECK(isNear(shownBy->place(), fake::playerPosition));
     CHECK(isNear(shownBy->forward, {.y = 1.0F}));
     CHECK(isNear(shownBy->up, {.z = 1.0F}));
     CHECK_EQUAL(shownBy->fieldOfView, FakeCamera::normalField);
@@ -200,7 +209,7 @@ TEST(looksDownFromAbove) {
     CHECK(test::choose("Top-down cam"));
     play(200);
     CHECK(!shownBy->isNormal());
-    CHECK(isNear(shownBy->position, fake::playerPosition + Vec3{.z = 30.0F}));
+    CHECK(isNear(shownBy->place(), fake::playerPosition + Vec3{.z = 30.0F}));
     CHECK(shownBy->forward.z < -0.99F);
     CHECK(shownBy->up.y > 0.99F);
     CHECK(isNear(shownBy->right, {.x = 1.0F}));
@@ -212,7 +221,7 @@ TEST(circlesAroundThePlayer) {
     for (int32_t i = 0; i < 100; i++) {
         test::game.clock += 33'333;
         play();
-        const Vec3 way = fake::playerPosition + Vec3{.z = 0.5F} - shownBy->position;
+        const Vec3 way = fake::playerPosition + Vec3{.z = 0.5F} - shownBy->place();
         CHECK(isNear(shownBy->forward, way.normalized()));
         CHECK(shownBy->up.z > 0.9F);
         const Vec3 &r = shownBy->right;
@@ -257,4 +266,18 @@ TEST(saysWhenTheGameShowsAnotherCamera) {
     CHECK(shownBy->isNormal());
     CHECK_EQUAL(Freeze::args[2].u, 0);
     CHECK(test::game.help.find("does not use its normal camera") != std::string::npos);
+}
+
+TEST(aLoadingScreenEndsTheFreeCamera) {
+    openViews();
+    CHECK(test::choose("Free cam (Square: land there)"));
+    play();
+    CHECK(!shownBy->isNormal());
+    test::game.loading = 1;
+    play(3);
+    CHECK_EQUAL(shownBy->position.x, 5.0F); /* the game's own picture */
+    test::game.loading = 0;
+    play(60);
+    CHECK(shownBy->isNormal());
+    CHECK_EQUAL(Freeze::args[2].u, 0);
 }

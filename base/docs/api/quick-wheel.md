@@ -3,9 +3,9 @@
 `quick_wheel.hpp`
 
 Up to eight rows of the menu in a ring around the middle of the screen, to use one while playing. The player puts a row
-on it with **Triangle** in the menu, and takes it off the same way. **R3 + D-pad Left**, in either order, shows the ring
-for as long as the D-pad button is held. The right stick points at a row, which stays chosen when the stick is let go of.
-Letting go of the D-pad button uses it, and Circle closes the ring without using anything.
+on it with [Triangle](shortcuts.md) in the menu. **R3 + D-pad Left**, in either order, shows the ring for as long as the
+D-pad button is held. The right stick points at a row, which stays chosen when the stick is let go of. Letting go of the
+D-pad button uses it, and Circle closes the ring without using anything.
 
 A menu has it when it lists the feature and links the page:
 
@@ -19,13 +19,25 @@ const Page settingsPage = {.title = "Settings", .items = items};
 const Feature *const features[] = {&quickWheelFeature};
 ```
 
-The page has the rows on the wheel in their order, and picks the button that opens it together with R3. What opens the
-menu goes first, and so does a button that a feature took with `hideWhileHeld(buttons::r3, ...)`: the page then tells the
-player to choose another one.
+The page picks the button that opens it together with R3, which skips what opens the menu. A button that a feature took
+with `hideWhileHeld(buttons::r3, ...)` goes to that feature: the page then tells the player to choose another one.
 
-## What can go on it
+## Arranging it
 
-A row does there what Cross does with it in the menu:
+"Arrange the wheel" on that page, and adding a row, show the ring in place of the menu:
+
+| Button | What it does |
+|---|---|
+| Right stick, D-pad Up / Down | choose a row |
+| D-pad Left / Right | moves it |
+| Square | takes it off |
+| Cross | done |
+
+When all eight places are taken, the player first chooses the row that the new one replaces.
+
+## What a row does there
+
+The same as Cross does with it in the menu:
 
 | Row | On the wheel |
 |---|---|
@@ -34,29 +46,7 @@ A row does there what Cross does with it in the menu:
 | `Choice` | goes to the next one |
 | `Submenu` | opens the menu on that page |
 
-Plain numbers, `Info` rows and headings cannot go on it. Neither can the rows of a page with an `opened` function, as they
-may be others the next time. When such a page always has the same rows and `opened` only looks up their values, say so. The
-wheel then calls `opened` before it shows a row of that page:
-
-```cpp
-int32_t hour;
-constexpr IntRange hours = {.min = 0, .max = 23};
-
-constexpr Item clockItems[] = {
-    Number("Hour", hour, hours),
-    Action("Set the clock", [] { World::setTime({.hour = hour, .minute = 0}); }),
-};
-
-const Page clockPage = {
-    .title = "Clock",
-    .items = clockItems,
-    .opened = [](const Page & /*page*/) { hour = World::time().hour; },
-    .hasFixedRows = true,
-};
-```
-
-The wheel remembers the title of the page and the label of the row. After one of them was renamed, the row has no slice any
-more until the player adds it again.
+A row that the menu no longer has gets no slice. It can still be taken off while arranging.
 
 ## While it is on the screen
 

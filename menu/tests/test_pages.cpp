@@ -13,6 +13,7 @@
 
 #include "ol/ol.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -61,7 +62,7 @@ TEST(everyPageOpensInBothKindsOfGame) {
     /* Without any of the extra natives, as when the search fails, and then with all. */
     for (const bool isComplete : {false, true}) {
         for (const char *page : {"Player", "Fitness and relationship", "Weapons", "Items", "Clothes and looks", "Vehicles", "Teleport", "Money", "People", "World", "Chaos",
-                                 "Quick wheel", "Misc Menu", "Settings Menu", "About"}) {
+                                 "Quick wheel", "Display and sound", "Settings", "About"}) {
             test::start();
             test::putRest(needs<menu::natives::pedInfiniteAmmo, menu::natives::vehicleTracker>);
             if (!isComplete) {
@@ -87,6 +88,20 @@ TEST(godModeStaysOnAndGoesOff) {
     CHECK(test::choose("Turn everything off"));
     test::frames(2);
     CHECK_EQUAL(Invincible::args[2].i, 0);
+}
+
+TEST(turningEverythingOffStopsExplosiveShots) {
+    startWith("weapon_explosion=1\n");
+    test::putRest(needs<natives::pedExplosion, cameraRayNeeds>);
+    test::openMenu();
+    CHECK(test::choose("Weapons"));
+    CHECK(test::select("Explosive shots"));
+    CHECK(test::shows("Grenade"));
+    test::press(buttons::circle);
+    CHECK(test::choose("Turn everything off"));
+    CHECK(test::choose("Weapons"));
+    CHECK(test::select("Explosive shots"));
+    CHECK(!test::shows("Grenade"));
 }
 
 TEST(superJumpLandsSafely) {
@@ -178,6 +193,24 @@ TEST(flyingFreezesAndLetsGo) {
     CHECK_EQUAL(Collision::args[2].u, 1);
 }
 
+TEST(aTeleportHoldsWhoeverFlies) {
+    startWith("");
+    test::putRest(needs<menu::natives::entityCollision, addresses::cameraForward>);
+    test::openMenu();
+    CHECK(test::choose("Player"));
+    CHECK(test::choose("Fly through walls"));
+    test::frames(20);
+    CHECK(Player::teleport({.x = 100.0F, .y = 100.0F, .z = 900.0F}));
+    test::frames(5);
+    CHECK(Player::isTeleporting());
+    CHECK_EQUAL(Freeze::args[2].i, 1);
+    test::frames(40);
+    CHECK(!Player::isTeleporting());
+    CHECK(test::choose("Fly through walls"));
+    test::frames(2);
+    CHECK_EQUAL(Freeze::args[2].i, 0);
+}
+
 TEST(bookmarksAreKept) {
     startWith("");
     test::openMenu();
@@ -218,7 +251,7 @@ TEST(placesAreInTheWorld) {
             }
         }
     }
-    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886 - 2 + 3 - 30 + 4 - 46 + 136 - 15 - 4 - 4); /* one was there twice, one is only a leftover of the game; a wreck has four spots with coins; repeats at one spot are one pin; entrances of bunkers and a lift; labs and stations that were there twice; easter eggs of another map, those told twice; magazines that were there twice */
+    CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886 - 2 + 3 - 30 + 4 - 46 + 136 - 15 - 4 - 4 - 12 - 94 - 33); /* one was there twice, one is only a leftover of the game; a wreck has four spots with coins; repeats at one spot are one pin; entrances of bunkers and a lift; labs and stations that were there twice; easter eggs of another map, those told twice; magazines that were there twice; cards with two pins, places to eat in two lists, safes with a number and a name */
     CHECK_EQUAL(static_cast<int32_t>(places.size()), total);
 }
 
@@ -329,7 +362,7 @@ TEST(partsHoldTheirWholeList) {
             places += inParts;
         }
     }
-    CHECK_EQUAL(split, 9);
+    CHECK_EQUAL(split, 19);
     int32_t all = 0;
     for (const CatalogGroup &part : placeParts) {
         all += part.entries.size();
@@ -391,6 +424,11 @@ TEST(everyPlaceListOpensAndTeleports) {
                 CHECK(loaded.z > -100.0F && loaded.z < 400.0F); /* the world only loads near its surface */
                 CHECK((loaded - spot).horizontalLength() < 8.1F); /* a thing to look at is not stood on */
                 test::frames(700);
+                if (floorOf(group.entries[0]) == PlaceFloor::Water) { /* at sea, where no ground is needed */
+                    CHECK_EQUAL(Move::count, 2);
+                    CHECK_EQUAL(Move::argument<Vec3>(2).z, 1.0F);
+                    continue;
+                }
                 CHECK_EQUAL(Move::count, 5);
                 continue;
             }
@@ -680,10 +718,11 @@ TEST(aListCollectsItself) {
         }
         CHECK(flamingos != nullptr);
         CHECK(test::choose((std::string(flamingos->name) + " (" + std::to_string(flamingos->entries.size()) + ")").c_str()));
+        CHECK(test::choose(("All of them (" + std::to_string(flamingos->entries.size()) + ")").c_str()));
         CHECK(test::choose(flamingos->entries[0].name));
         test::frames(300);
         CHECK(!Player::isTeleporting());
-        for (int32_t i = 0; i < 3; i++) {
+        for (int32_t i = 0; i < 4; i++) {
             test::press(buttons::circle);
         }
         CHECK(test::choose("Go through a list"));
@@ -715,6 +754,122 @@ TEST(aListCollectsItself) {
         CHECK(test::game.help.find("Went to 3, could not reach 0") != std::string::npos);
         const Vec3 last = spotOf(flamingos->entries[3]);
         CHECK((player - last).horizontalLength() < 1.6F);
+    }
+}
+
+namespace {
+
+const PlaceSection *sectionNamed(const std::string &name) {
+    for (const PlaceSection &section : placeSections) {
+        if (section.name == name) {
+            return &section;
+        }
+    }
+    return nullptr;
+}
+
+const CatalogGroup *listWith(uint64_t id) {
+    for (const PlaceSection &section : placeSections) {
+        for (const CatalogGroup &group : section.groups) {
+            for (const CatalogEntry &entry : group.entries) {
+                if (entry.id == id) {
+                    return &group;
+                }
+            }
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+/* Crates lie around, but an easter egg is something to see. A tour goes through both. */
+TEST(cratesAreCollectedAndEasterEggsAreNot) {
+    for (const char *const name : {"Crates and Containers", "Easter Eggs"}) {
+        const PlaceSection *const section = sectionNamed(name);
+        CHECK(section != nullptr && section->groups.size() == (std::string(name) == "Easter Eggs" ? 24 : 12));
+        if (section == nullptr) {
+            continue;
+        }
+        const bool isCollected = std::string(name) == "Crates and Containers";
+        for (const CatalogGroup &group : section->groups) {
+            startWith("");
+            test::putRest(needs<Player::teleportNeeds>);
+            goToPlace(group.entries[0].id);
+            test::frames(1500);
+            CHECK(!Player::isTeleporting());
+            test::openMenu();
+            CHECK(test::choose("Teleport"));
+            CHECK(test::choose("Go through a list"));
+            CHECK(test::shows(group.name));
+            CHECK(test::choose("Collect by itself"));
+            CHECK(test::choose("Start or stop"));
+            CHECK_EQUAL(test::game.help.find("Close the menu to start") != std::string::npos, isCollected);
+            CHECK_EQUAL(test::game.help.find("nothing to pick up in this list") != std::string::npos, !isCollected);
+        }
+    }
+}
+
+/* What the game marks as found is looked for in the first five sections. */
+TEST(theSectionsWithFindsAreTheFirstOnes) {
+    constexpr const char *names[] = {"Collecting", "Collectible Cards", "Easter Eggs", "Loot and Weapons", "Crates and Containers"};
+    for (int32_t i = 0; i < 5; i++) {
+        CHECK_EQUAL(std::string(placeSections[i].name), std::string(names[i]));
+    }
+}
+
+/* Told in steps, so they stay in the order of the guides. */
+TEST(easterEggStepsAreInOrder) {
+    const PlaceSection *const eggs = sectionNamed("Easter Eggs");
+    CHECK(eggs != nullptr);
+    int32_t stories = 0;
+    for (const CatalogGroup &group : eggs != nullptr ? eggs->groups : List<const CatalogGroup>{}) {
+        if (!std::string(group.name).ends_with(", in Order")) {
+            continue;
+        }
+        stories++;
+        int32_t last = 0; /* the portal starts at 0, the others at 1 */
+        for (const CatalogEntry &entry : group.entries) {
+            const std::string name = entry.name;
+            const size_t digit = name.find_first_of("0123456789");
+            CHECK(digit != std::string::npos);
+            const int32_t step = digit != std::string::npos ? std::stoi(name.substr(digit)) : -1;
+            CHECK(step >= last && step <= last + 1);
+            last = step;
+        }
+    }
+    CHECK_EQUAL(stories, 11);
+}
+
+/* Two pins of one thing are one place, and what only looks alike stays apart. */
+TEST(doublePlacesAreOne) {
+    constexpr struct {
+        uint64_t stays;
+        uint64_t isGone;
+        const char *list;
+    } pairs[] = {{616, 4055, "Fast Food"},     {461, 4451, "Street Food"}, {720, 5426, "Cafes and Takeout"}, {751, 4433, "Bars"},
+                 {5061, 10206, "Safes"},       {10233, 10207, "Safes"},    {5073, 10257, "Safes"},           {5082, 10258, "Safes"},
+                 {1599, 2334, "ED Comics Universe"}};
+    for (const auto &pair : pairs) {
+        const CatalogGroup *const list = listWith(pair.stays);
+        CHECK(list != nullptr && std::string(list->name) == pair.list);
+        CHECK(listWith(pair.isGone) == nullptr);
+    }
+    /* A bar and its rooftop, a shop and its deli, two tents, two Taco Bombs, and safes above each other. */
+    for (const uint64_t id : {96, 100, 214, 215, 726, 235, 391, 667, 406, 739, 701, 705, 10256, 5073, 10259, 5082}) {
+        CHECK(listWith(id) != nullptr);
+    }
+}
+
+TEST(cardsAreNamedWithoutTheirSet) {
+    const PlaceSection *const cards = sectionNamed("Collectible Cards");
+    CHECK(cards != nullptr && cards->groups.size() == 18);
+    for (const CatalogGroup &group : cards != nullptr ? cards->groups : List<const CatalogGroup>{}) {
+        CHECK(std::string(group.name) != "More Cards");
+        for (const CatalogEntry &entry : group.entries) {
+            CHECK(std::string(entry.name).find(": ") == std::string::npos);
+            CHECK(!std::string(entry.name).starts_with("Collectible Card"));
+        }
     }
 }
 
@@ -951,6 +1106,58 @@ TEST(thePhoneScansWithTheMenusHelp) {
     }
 }
 
+/* The mark goes to the one that the player chose while the menu was scanning, not to the one before it. */
+TEST(aScanGoesOnWithTheOneThatThePlayerChose) {
+    startScanning("teleport_scan_kind=1\n", false);
+    runScan(400); /* waits at the first one */
+    test::openMenu();
+    CHECK(test::choose("Next one"));
+    test::press(test::openCombo);
+    runScan(400);
+    CHECK((walker - middleOfScan(1)).horizontalLength() < 20.0F);
+    runScan(20, Phone::button);
+    runScan(10);
+    runScan(2, buttons::r1);
+    for (int32_t i = 0; i < 700 && test::game.help.find("Next one in") == std::string::npos; i++) {
+        runScan(1);
+    }
+    CHECK(test::game.help.find("Next one in") != std::string::npos);
+    test::openMenu();
+    test::press(test::openCombo); /* saves */
+    const auto isMarked = [](const ScanTarget &target) {
+        constexpr size_t letters = 6; /* for each number */
+        const std::string key = "teleport_done=";
+        const size_t start = test::game.saved.find(key);
+        for (const PlaceSection &section : placeSections) {
+            for (const CatalogGroup &group : section.groups) {
+                for (const CatalogEntry &entry : group.entries) {
+                    const Vec3 way = spotOf(entry) - Vec3{.x = target.x, .y = target.y};
+                    if (start == std::string::npos || way.horizontalLength() > 0.1F) {
+                        continue;
+                    }
+                    const std::string wanted = savedAs({1U << (entry.id % 32)}).substr(0, letters);
+                    const size_t at = start + key.size() + (entry.id / 32 * letters);
+                    return at < test::game.saved.size() && test::game.saved.compare(at, letters, wanted) == 0; /* no other mark */
+                }
+            }
+        }
+        return false;
+    };
+    CHECK(isMarked(scanLists[1][1]));
+    CHECK(!isMarked(scanLists[1][0]));
+}
+
+TEST(theScanningStopsWithAnotherList) {
+    startScanning("teleport_scan_kind=1\n", false);
+    runScan(400);
+    test::openMenu();
+    CHECK(test::select("List"));
+    test::press(buttons::padRight);
+    test::press(test::openCombo);
+    runScan(2);
+    CHECK(test::game.help.find("another list") != std::string::npos);
+}
+
 TEST(thePhoneScansAWholeListByItself) {
     startScanning("teleport_scan_kind=1\nteleport_scan_wait=1\nteleport_phone_button=1\n", false);
     for (int32_t i = 0; i < 1900 && phone.scans < 7; i++) {
@@ -1102,7 +1309,7 @@ TEST(aDescribedFloorIsKept) {
         }
     }
     CHECK_EQUAL(roofs, 2); /* the other six have the height of the roof itself */
-    CHECK_EQUAL(floors, 3);
+    CHECK_EQUAL(floors, 2); /* the third was a second pin of a card, whose other pin has its height */
     CHECK_EQUAL(water, 12);
     CHECK(beside > 200);
 }
@@ -1163,6 +1370,12 @@ TEST(aRoughPlaceIsMarkedOnTheMap) {
     visit("Police Cat");
     CHECK_EQUAL(added, 2);
 
+    CHECK(isThere);
+    test::openMenu();
+    CHECK(test::choose("Turn everything off"));
+    CHECK(!isThere);
+    test::press(test::openCombo);
+
     /* The game crashes when a mark is made or moved while no script runs. */
     isThere = false;
     test::put(addresses::objectNumber, +[](uint32_t *number) { *number = 0; });
@@ -1187,16 +1400,18 @@ TEST(aPlaceAtSeaIsOnTheWater) {
     bool isFound = false;
     for (const PlaceSection &section : placeSections) {
         for (const CatalogGroup &group : section.groups) {
-            if (std::string(group.name) != "Easter Eggs") {
+            const bool hasRaft = std::string(section.name) == "Easter Eggs" &&
+                                 std::ranges::any_of(group.entries, [](const CatalogEntry &entry) { return std::string(entry.name) == "The Freedom Raft"; });
+            if (!hasRaft) {
                 continue;
             }
+            CHECK(!isFound);
             isFound = true;
             test::openMenu();
             CHECK(test::choose("Teleport"));
             CHECK(test::choose("Places and collectibles"));
             CHECK(test::choose(section.name));
             CHECK(test::choose(count(group).c_str()));
-            CHECK(test::choose(("All of them (" + std::to_string(group.entries.size()) + ")").c_str()));
             CHECK(test::choose("The Freedom Raft"));
             test::frames(40);
             CHECK(Move::argument<Vec3>(2).distance({.x = -10728.0F, .y = -6009.0F, .z = 1.0F}) < 0.01F);
@@ -1251,6 +1466,7 @@ TEST(doorsOpenWithoutKnowingWhichThereAre) {
     Door::use();
     test::openMenu();
     CHECK(test::choose("Vehicles"));
+    CHECK(test::choose("Doors, lights and windows"));
     CHECK(test::choose("Open all doors"));
     test::frames(2);
     CHECK_EQUAL(Door::count, 6);

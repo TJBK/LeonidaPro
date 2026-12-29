@@ -186,11 +186,15 @@ void show(bool mayWalk, void (*done)(Look look)) {
         finish(Look::NoCar, "NO CAR");
         return;
     }
+    task = Scheduler::every({.seconds = 1.0F / ticksPerSecond}, stepOn);
+    if (!task) {
+        finish(Look::Unseen, "NO ROOM FOR A TASK"); /* or nobody would ever hear of it, and no item could be given again */
+        return;
+    }
     step = Step::Quick;
     if (!ask(atOnce)) {
         ticks = quickTicks; /* the other way is next */
     }
-    task = Scheduler::every({.seconds = 1.0F / ticksPerSecond}, stepOn);
 }
 
 void tieAgain() {

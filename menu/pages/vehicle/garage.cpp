@@ -1,5 +1,6 @@
 #include "vehicle/garage.hpp"
 
+#include "common/second_press.hpp"
 #include "vehicle/vehicle.hpp"
 
 using namespace ol;
@@ -90,6 +91,17 @@ void spawn() {
     }
 }
 
+/* The quick wheel can use this row too, where nothing shows which slot it is. */
+void clearChosen() {
+    static SecondPress second;
+    if (chosen().isEmpty()) {
+        showHelp("This slot is empty.");
+    } else if (second.confirms("This deletes the saved vehicle. Press again to do it.")) {
+        chosen().clear();
+        showHelp("The slot is empty now.");
+    }
+}
+
 /* --- Settings -------------------------------------------------------------------------------- */
 
 /* One for each vehicle: garage0 to garage99. */
@@ -125,14 +137,14 @@ using AllSettings = __make_integer_seq<Settings, int32_t, count(cars)>;
 
 constexpr Item items[] = {
     Section("Slots (10 banks of 10)"),
-    Number("Garage bank", bank, banks).about("10 banks with 10 slots each: room for 100 vehicles"),
+    Number("Garage bank", bank, banks).about("10 banks with 10 slots each: room for 100 vehicles."),
     Number("Garage slot", slot, slots),
     Info("In this slot", writeChosen),
     Action("Save current car here", save)
         .needs(needs<Vehicle::partNeeds>)
-        .about("Keeps the model and its parts in the menu settings; replaces what is there"),
+        .about("Keeps the model and its parts in the menu settings; replaces what is there."),
     Action("Spawn saved car", spawn).needs(needs<vehicleNeeds, Vehicle::partNeeds>),
-    Action("Clear this slot", [] { chosen().clear(); }),
+    Action("Clear this slot", clearChosen).about("Asks once more before it deletes the saved vehicle."),
 };
 
 } // namespace

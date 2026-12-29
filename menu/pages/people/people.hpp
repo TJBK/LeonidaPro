@@ -10,6 +10,18 @@ extern bool hasConvoy;
 void changeConvoy();
 void updateConvoy(ol::List<const ol::Person> guards);
 
+/* The bodyguards on the map. */
+extern bool showsGuards;
+extern int32_t guardColour;
+extern const char *const guardColours[];
+void recolourGuards();
+void updateGuardMarks(ol::List<const ol::Person> guards);
+
+inline constexpr auto guardMarkNeeds =
+    ol::listOf<menu::natives::markName, menu::natives::mapMarkAdd,
+               menu::natives::mapMarkMove, menu::addresses::mapMarkRemove, ol::natives::entityKeep,
+               ol::addresses::inventoryLock, ol::addresses::lockEnter, ol::addresses::lockLeave>;
+
 inline constexpr auto convoyNeeds =
     ol::listOf<ol::vehicleNeeds, ol::Person::enterNeeds, ol::Person::followNeeds, ol::Entity::removeNeeds,
                ol::Entity::invincibleNeeds, ol::Entity::velocityNeeds, ol::Vehicle::seatNeeds, ol::natives::entityMove,

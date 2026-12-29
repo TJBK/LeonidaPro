@@ -113,20 +113,76 @@ std::map<uint64_t, uint64_t> searchNatives(const Game &game) {
     return places;
 }
 
-/* Without a version to go by, the build whose code fits. */
-const Build *guessBuild(const Game &game) {
-    for (const Build &build : builds) {
-        if (build.hasTitle(game.title) && isInPlace(game, build, natives::playerHandle.index)) {
-            return &build;
+enum class Fit : uint8_t { Same, Other, Unknown };
+
+struct Compared {
+    int32_t same = 0;
+    Fit fit = Fit::Unknown;
+};
+
+/* Each version has its functions in other places. Other tools may have replaced a few of the pointers. A game that still
+ * loads has nothing there yet. */
+Compared compare(const Game &game, const Build &build) {
+    constexpr int32_t mostReplaced = 8;
+    Compared result;
+    int32_t others = 0;
+    for (const KnownPointer &pointer : build.pointers) {
+        const uint64_t place = game.base + (pointer.place - build.imageBase);
+        const uint64_t found = game.process.read<uint64_t>(place).value_or(0);
+        if (found == game.base + (pointer.target - build.imageBase)) {
+            result.same++;
+        } else if (isInImage(game.base, found)) {
+            others++;
+        }
+        if (others > mostReplaced) {
+            result.fit = Fit::Other;
+            return result;
         }
     }
-    return nullptr;
+    if (build.pointers.size() > 0 && result.same + mostReplaced >= build.pointers.size()) {
+        result.fit = Fit::Same;
+    }
+    return result;
+}
+
+struct Recognized {
+    const Build *build = nullptr;
+    int32_t same = 0;    /* of its pointers */
+    bool isOther = true; /* none of those that are supported */
+};
+
+/* The version that the console says is looked at first, as it is nearly always the one. */
+Recognized recognize(const Game &game, const Build *said) {
+    Recognized result;
+    const auto isIt = [&](const Build &build) {
+        const Compared compared = compare(game, build);
+        if (compared.fit == Fit::Same) {
+            result = {.build = &build, .same = compared.same, .isOther = false};
+            return true;
+        }
+        result.isOther = result.isOther && compared.fit == Fit::Other;
+        return false;
+    };
+    if (said && isIt(*said)) {
+        return result;
+    }
+    for (const Build &build : builds) {
+        if (&build != said && build.hasTitle(game.title) && isIt(build)) {
+            return result;
+        }
+    }
+    return result;
 }
 
 template <typename... Parts> std::string join(const Parts &...parts) {
     char text[256];
     TextWriter(text).append(detail::asText(parts)..., "");
     return text;
+}
+
+std::string versionOf(const GameCheck &check) {
+    const std::string version = check.game.build->version;
+    return check.version == version ? version : version + " (the console says " + check.version + ")";
 }
 
 /* Newer systems let nobody read the game's code: a read says yes and copies nothing. */
@@ -150,20 +206,32 @@ constexpr KnownRoutine knownRoutines[] = {
     {.name = "sound", .slot = addresses::soundSlot, .routine = addresses::soundRoutine},
 };
 
+uint64_t valueOf(const Game &game, AddressId slot) {
+    return game.process.read<uint64_t>(game.address(slot)).value_or(0);
+}
+
+/* A backport can have changed a few natives. The version is known for sure by now, so they are where the files say. */
+bool isEnough(int32_t matched, int32_t total) {
+    constexpr int32_t mostChanged = 10; /* percent */
+    return (total - matched) * 100 <= total * mostChanged;
+}
+
 /* Without the code: whether pointers in the game's data lead to where the files say, and the controller's slot is
  * filled. */
 void checkData(GameCheck &check) {
     const Game &game = check.game;
     int32_t matched = 0;
     for (const KnownRoutine &known : knownRoutines) {
-        matched += game.process.read<uint64_t>(game.address(known.slot)).value_or(0) == game.address(known.routine) ? 1 : 0;
+        matched += isExpectedIn(game, valueOf(game, known.slot), known.routine) ? 1 : 0;
     }
-    const uint64_t slot = game.process.read<uint64_t>(game.address(addresses::padSlot)).value_or(0);
+    const uint64_t slot = valueOf(game, addresses::padSlot);
     const bool isSlotGood = isImportLoaded(slot, game.base, game.address(addresses::padStub)) && !isInImage(game.base, slot);
     const auto total = static_cast<int32_t>(std::size(knownRoutines));
-    check.state = matched == total && isSlotGood ? GameState::Ready : GameState::NotReady;
-    check.detail = join(game.title, " ", game.build->version, ", pid ", game.process.id(), ", base ", Hex{game.base},
-                        ": code cannot be read, routines ", matched, "/", total, ", controller slot ", isSlotGood ? "ok" : "not ready");
+    const bool isFree = !hasMenu(game);
+    check.state = matched == total && isSlotGood && isFree ? GameState::Ready : GameState::NotReady;
+    check.detail = join(game.title, " ", versionOf(check), ", pid ", game.process.id(), ", base ", Hex{game.base},
+                        ": code cannot be read, routines ", matched, "/", total, ", controller slot ", isSlotGood ? "ok" : "not ready",
+                        isFree ? "" : ", a menu is in the game already");
 }
 
 /* Whether the game's code and the controller's slot are as expected. */
@@ -187,12 +255,13 @@ void checkCode(GameCheck &check) {
     const auto stub = game.process.read<ImportStub>(stubAddress);
     const auto slot = game.process.read<uint64_t>(slotAddress);
     const bool isStubGood = stub && isImportStub(*stub, stubAddress, slotAddress);
-    const bool isSlotGood = slot && isImportLoaded(*slot, game.base, stubAddress);
+    const bool isSlotGood = slot && isImportLoaded(*slot, game.base, stubAddress) && !isInImage(game.base, *slot);
     const bool isPadLoaded = game.process.libraryFunction("libScePad.sprx", "scePadReadState", "YndgXqQVV7c") != 0;
 
-    check.state = matched == total && isStubGood && isSlotGood ? GameState::Ready : GameState::NotReady;
-    check.detail = join(game.title, " ", game.build->version, ", pid ", game.process.id(), ", base ", Hex{game.base},
-                        ": natives ", matched, "/", total, ", controller stub ", isStubGood ? "ok" : "MISMATCH",
+    /* When something else is where the stub was, the slot tells enough: the loader notices when the game never uses it. */
+    check.state = isEnough(matched, total) && isSlotGood ? GameState::Ready : GameState::NotReady;
+    check.detail = join(game.title, " ", versionOf(check), ", pid ", game.process.id(), ", base ", Hex{game.base},
+                        ": natives ", matched, "/", total, ", controller stub ", isStubGood ? "ok" : "changed",
                         ", slot ", isSlotGood ? "ok" : "not ready", isPadLoaded ? "" : " (scePadReadState not found)");
 }
 
@@ -213,15 +282,9 @@ GameCheck checkGame() {
     Game &game = check.game;
     game.process = running->process;
     game.title = running->title;
-    if (const std::optional<std::string> version = installedVersion(game.title)) {
-        check.version = *version;
-        game.build = findBuild(game.title, *version);
-        if (!game.build) {
-            check.state = GameState::Unsupported;
-            check.detail = join(game.title, " ", *version, " is not supported");
-            return check;
-        }
-    }
+    const std::optional<std::string> version = installedVersion(game.title);
+    check.version = version.value_or("unknown version");
+    const Build *const said = version ? findBuild(game.title, *version) : nullptr;
 
     check.state = GameState::NotReady;
     game.base = game.process.base();
@@ -229,14 +292,20 @@ GameCheck checkGame() {
         check.detail = join("pid ", game.process.id(), " has no known map base");
         return check;
     }
-    if (!game.build) {
-        game.build = guessBuild(game);
+    const Recognized recognized = recognize(game, said);
+    game.build = recognized.build;
+    if (!game.build && recognized.isOther && version && !said) {
+        check.state = GameState::Unsupported;
+        check.detail = join(game.title, " ", check.version, " is not supported: its functions are in other places");
+        return check;
     }
-    if (!game.build) {
-        check.detail = join(game.title, ": could not read the game version, and its code matches no supported one");
+    if (!game.build) { /* also while the game still puts its data in place */
+        check.detail = join(game.title, " ", check.version, ", pid ", game.process.id(), ", base ", Hex{game.base},
+                            recognized.isOther ? ": its functions are in other places" : ": its data does not tell the version");
         return check;
     }
     checkCode(check);
+    check.detail += join(", version data ", recognized.same, "/", game.build->pointers.size());
     return check;
 }
 
@@ -285,13 +354,17 @@ void logMismatches(const Game &game) {
     if (!game.build || game.base == 0) {
         return;
     }
-    if (!canReadCode(game)) {
-        for (const KnownRoutine &known : knownRoutines) {
-            const uint64_t found = game.process.read<uint64_t>(game.address(known.slot)).value_or(0);
-            if (found != game.address(known.routine)) {
-                log("probe: the ", known.name, " slot holds ", Hex{found}, isInImage(game.base, found) ? "" : ": a menu is in the game already");
-            }
+    for (const KnownRoutine &known : knownRoutines) {
+        const uint64_t found = valueOf(game, known.slot);
+        if (found != game.address(known.routine)) {
+            log("probe: the ", known.name, " slot holds ", Hex{found},
+                isExpectedIn(game, found, known.routine) ? ", of a backport or another tool" : ", which is something else in the game");
         }
+    }
+    if (hasMenu(game)) {
+        log("probe: a menu is in the game already. Restart the game");
+    }
+    if (!canReadCode(game)) {
         return;
     }
     for (uint32_t i = 0; i < offsetCount; i++) {

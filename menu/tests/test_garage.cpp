@@ -134,9 +134,29 @@ TEST(spawnsASavedCar) {
     CHECK_EQUAL(requested, 0x100000005);
 
     CHECK(test::choose("Clear this slot"));
+    CHECK_EQUAL(test::game.help, "This deletes the saved vehicle. Press again to do it.");
+    CHECK(test::choose("Clear this slot"));
     CHECK(test::choose("Spawn saved car"));
     CHECK_EQUAL(test::game.help, "This slot is empty.");
     CHECK_EQUAL(requests, 1);
+}
+
+TEST(aSavedCarKeepsItsPartsWhenAnotherIsAskedFor) {
+    openVehicles("garage0=00000500000100000a\ngarage1=00000500000100000k\n");
+    FakeCar::use({{.id = 10, .slot = PartSlot::Engine}, {.id = 20, .slot = PartSlot::Spoiler}}, {});
+    Vehicles::use(EntityKind::Vehicle);
+    putVehicle(0, 100);
+    test::putRest(needs<Vehicle::partNeeds>);
+    CHECK(test::choose("Garage"));
+    CHECK(test::choose("Spawn saved car"));
+    CHECK(test::select("Garage slot"));
+    test::press(buttons::padRight);
+    CHECK(test::choose("Spawn saved car"));
+    CHECK_EQUAL(test::game.help, "Wait for the last one to appear.");
+    waitForVehicle(101);
+    CHECK_EQUAL(requests, 1);
+    CHECK(FakeCar::wears(10));
+    CHECK(!FakeCar::wears(20));
 }
 
 TEST(everyVersionBelongsToAVehicle) {

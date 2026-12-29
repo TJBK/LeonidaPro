@@ -35,6 +35,9 @@ int32_t guardCount() {
 void addGuard(const Person &person) {
     for (Person &guard : guards) {
         if (!guard || !guard.isAlive()) {
+            if (guard) {
+                guard.remove(); /* a marked one would lie there for ever */
+            }
             guard = person;
             break;
         }
@@ -93,7 +96,14 @@ void dismissGuards() {
     }
 }
 
-void changeSafety() {
+/* Again and again, as the game forgets it now and then. Also once after the switch went off, by whatever turned it off. */
+void updateSafety() {
+    constexpr uint32_t often = 15; /* paced frames */
+    static bool wereSafe;
+    if (guardsAreSafe ? !isEvery(often) : !wereSafe) {
+        return;
+    }
+    wereSafe = guardsAreSafe;
     for (const Person &guard : guards) {
         if (guard) {
             guard.setInvincible(guardsAreSafe);
@@ -121,18 +131,20 @@ void openModels(const Page & /*page*/) {
     catalog.open(modelsPage);
 }
 
-Page modelsPage = {.title = "People and animals", .opened = openModels};
+Page modelsPage = {.title = "People and animals", .opened = openModels, .keepsRows = true};
+
+constexpr IntRange colourRange = {.min = 0, .max = 8, .step = 1, .initial = 3}; /* green */
 
 constexpr Setting settings[] = {
     {"people_role", role, roleNames, Bystander},
     {"people_weapon", weapon, weaponNames, 1},
     {"people_safe_guards", guardsAreSafe, false},
+    {"people_guards_on_map", showsGuards, true},
+    {"people_guard_colour", guardColour, colourRange},
 };
 
 constexpr Item items[] = {
-    Submenu("Hunting for Bret", huntingPage)
-        .icon(icons::star)
-        .about("The animals Bret asks for, standing still in front of you."),
+    Choice("Weapon", weapon, weaponNames).icon(icons::gun).about("For bodyguards, and for whoever else you get."),
     Section("Bodyguards"),
     Action("Call a bodyguard", [] { make(Player::current().model(), Bodyguard); })
         .icon(icons::people)
@@ -140,8 +152,15 @@ constexpr Item items[] = {
         .needs(needs<personNeeds, Person::followNeeds>),
     Info("Bodyguards", [](TextWriter &out) { out.append(guardCount(), " / ", mostGuards); }),
     Toggle("Bodyguards cannot be hurt", guardsAreSafe)
-        .onChange(changeSafety)
         .needs(needs<Entity::invincibleNeeds>),
+    Toggle("Bodyguards on the map", showsGuards)
+        .icon(icons::pin)
+        .about("A mark for each of them on the map and the radar.")
+        .needs(needs<guardMarkNeeds>),
+    Choice("Colour on the map", guardColour, guardColours)
+        .about("Teal, light blue and white show a friend. The others have another picture.")
+        .onChange(recolourGuards)
+        .needs(needs<guardMarkNeeds>),
     Action("Send all bodyguards away", dismissGuards).needs(needs<Entity::removeNeeds, Person::followNeeds>),
     Toggle("Bodyguards drive behind me", hasConvoy)
         .icon(icons::carSide)
@@ -151,12 +170,19 @@ constexpr Item items[] = {
     Section("Get somebody"),
     Submenu("People and animals", modelsPage).icon(icons::person),
     Choice("They come as", role, roleNames),
-    Choice("Weapon", weapon, weaponNames).about("For bodyguards too."),
     Action("Remove everybody I got", removeMade).needs(needs<Entity::removeNeeds>),
+    Section("Side mission"),
+    Submenu("Hunting for Bret", huntingPage)
+        .icon(icons::star)
+        .about("The animals Bret asks for, standing still in front of you."),
 };
 
 } // namespace
 
-const Feature peopleFeature = {.settings = settings, .frame = [] { updateConvoy(guards); }};
+const Feature peopleFeature = {.settings = settings, .frame = [] {
+    updateSafety();
+    updateConvoy(guards);
+    updateGuardMarks(guards);
+}};
 
 const Page peoplePage = {.title = "People", .items = items};

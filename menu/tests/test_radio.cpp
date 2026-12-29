@@ -4,6 +4,7 @@
 #include "recorded.hpp"
 
 #include "radio/radio_abi.hpp"
+#include "radio/radio_options.hpp"
 #include "radio/radio_songs.hpp"
 #include "ol/ol.hpp"
 
@@ -112,7 +113,7 @@ struct RadioPage {
 
     static void open() {
         test::openMenu();
-        CHECK(test::choose("Misc Menu"));
+        CHECK(test::choose("Display and sound"));
         CHECK(test::choose("Radio"));
     }
 };
@@ -367,4 +368,24 @@ TEST(turnsTheRadioDown) {
     test::press(buttons::padRight);
     test::frame();
     CHECK_EQUAL(removed, 1);
+}
+
+TEST(turningEverythingOffAlsoStopsTheRadios) {
+    test::start("radio_on_foot=1");
+    const RadioPage page;
+    HeadphonesOn::use();
+    Station::result = 1;
+    test::frames(31);
+    CHECK(!asked.empty());
+    test::openMenu();
+    CHECK(test::select("Turn everything off"));
+    asked.clear();
+    HeadphonesOn::result = 1;
+    everyCarStation = 2;
+    test::press(buttons::cross);
+    test::frame();
+    CHECK(!radioOnFoot);
+    CHECK_EQUAL(everyCarStation, 0);
+    CHECK_EQUAL(asked.size(), 1U);
+    CHECK_EQUAL(asked[0].power, 2U);
 }

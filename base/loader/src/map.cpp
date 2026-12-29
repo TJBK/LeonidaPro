@@ -118,11 +118,16 @@ std::optional<Slots> readSlots(const Game &game) {
     const Slots slots = {.pad = read("controller", addresses::padSlot),
                          .render = read("render", addresses::acquireSlot),
                          .image = read("image", addresses::imageSlot)};
+    log("hooks: the slots hold: controller ", Hex{slots.pad.routine}, ", render ", Hex{slots.render.routine}, ", image ",
+        Hex{slots.image.routine});
     /* An own routine that is left from an earlier start would run the menu twice. */
-    if (slots.render.routine != game.address(addresses::acquireRoutine) ||
-        slots.image.routine != game.address(addresses::imageRoutine)) {
-        log("hooks: the render slot holds ", Hex{slots.render.routine}, " and the image slot ", Hex{slots.image.routine},
-            ": a menu is in the game already. Restart the game");
+    if (hasMenu(game)) {
+        log("hooks: a menu is in the game already. Restart the game");
+        return std::nullopt;
+    }
+    if (!isExpectedIn(game, slots.render.routine, addresses::acquireRoutine) ||
+        !isExpectedIn(game, slots.image.routine, addresses::imageRoutine)) {
+        log("hooks: the render or the image slot leads to something else in the game");
         return std::nullopt;
     }
     if (isInImage(game.base, slots.pad.routine) ||

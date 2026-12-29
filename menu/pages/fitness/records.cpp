@@ -55,7 +55,8 @@ constexpr Names namesOf[people] = {
 
 uintptr_t objects[people]; /* where they were found last */
 
-uintptr_t recordOf(const ScriptMemory &scripts, uintptr_t object, const Names &names) {
+uintptr_t recordOf(const ScriptMemory &scripts, uintptr_t object, int32_t person) {
+    const Names &names = namesOf[person];
     if (!scripts.contains(object, objectSize) || memory::read<uint32_t>(object + objectName) != names.name ||
         memory::read<uint32_t>(object + objectPerson) != names.person) {
         return 0;
@@ -68,8 +69,9 @@ uintptr_t recordOf(const ScriptMemory &scripts, uintptr_t object, const Names &n
     if (memory::read<uint32_t>(record) != names.name) {
         return 0;
     }
-    for (const uint64_t level : levelOf) {
-        if (memory::read<uint32_t>(record + level) >= static_cast<uint32_t>(mostLevel)) {
+    for (int32_t i = 0; i < skills; i++) {
+        const int32_t most = mostLevelOf(static_cast<Who>(person), static_cast<Skill>(i));
+        if (memory::read<uint32_t>(record + levelOf[i]) >= static_cast<uint32_t>(most)) {
             return 0;
         }
     }
@@ -88,7 +90,7 @@ void findObjects(const ScriptMemory &scripts) {
         const uintptr_t object = scripts.start + at;
         const uint32_t name = *reinterpret_cast<const volatile uint32_t *>(object + objectName);
         for (int32_t i = 0; i < people; i++) {
-            if (name == namesOf[i].name && recordOf(scripts, object, namesOf[i]) != 0) {
+            if (name == namesOf[i].name && recordOf(scripts, object, i) != 0) {
                 objects[i] = object;
             }
         }
@@ -126,6 +128,43 @@ PairList pairsAt(uintptr_t field) {
             .count = static_cast<int32_t>(count),
             .room = static_cast<int32_t>(isAllThere ? room : count),
             .countAt = list + 0x10};
+}
+
+/* One more pair. Returns false when there is no room. */
+bool addPair(const PairList &pairs, int32_t first, int32_t second) {
+    if (pairs.countAt == 0 || pairs.count >= pairs.room) {
+        return false;
+    }
+    const uintptr_t added = pairs.first + (pairs.count * 8);
+    return memory::write<int32_t>(added, first) && memory::write<int32_t>(added + 4, second) &&
+           memory::write<int32_t>(pairs.countAt, pairs.count + 1);
+}
+
+/* --- What the game asks for --------------------------------------------------------------------- */
+
+struct Rules {
+    int32_t points = 0; /* in one week, or for Focus in all; 0 when it is not known or there is no next level */
+    int32_t hours = 0;  /* until training counts less again; 0 when it is not known */
+};
+
+/* On a level, counted from 1. */
+Rules rulesOf(Who who, Skill skill, int32_t level) {
+    constexpr int32_t kinds[skills] = {1, 0, 3};
+    constexpr int32_t mostPoints = 10000;
+    constexpr int32_t mostHours = 24 * 60;
+    if (!menu::natives::fitnessLevel.isKnown() || level < 1) {
+        return {};
+    }
+    bool isFound = false; // NOLINT(misc-const-correctness): the native writes it
+    const auto rules = menu::natives::fitnessLevel.call<uintptr_t>(
+        namesOf[static_cast<int32_t>(who)].name, kinds[static_cast<int32_t>(skill)], level - 1, &isFound);
+    if (!isFound || !memory::isReadable(rules, 0x10)) {
+        return {};
+    }
+    const auto points = memory::read<int32_t>(rules + 0x8);
+    const auto hours = memory::read<int32_t>(rules + 0xc);
+    return {.points = points > 0 && points <= mostPoints ? points : 0,
+            .hours = hours > 0 && hours <= mostHours ? hours : 0};
 }
 
 /* --- Bodies ------------------------------------------------------------------------------------ */
@@ -214,9 +253,14 @@ constexpr uint64_t profileScore = 0x14c;
 constexpr uint64_t profileBreaks = 0x150; /* breaking points; the third is for good */
 constexpr int32_t mostBreaks = 3;
 
+constexpr uint32_t profileOwners[people] = {0x2fe5af54, 0x257e5bac}; /* "lucia", "jason" */
+
+/* In the order of Profile, up to Psycho. */
+constexpr float profileScores[] = {0.0F, -26.0F, -56.0F, -85.0F};
+constexpr uint32_t profileCount = sizeof profileScores / sizeof profileScores[0];
+
 /* The place of a person, or 0 when anything there is not as it should be. */
 uintptr_t profileAt(Who who) {
-    constexpr uint32_t names[people] = {0x2fe5af54, 0x257e5bac}; /* "lucia", "jason" */
     constexpr uint32_t mostGroups = 64;
     constexpr uint8_t firstUnused = 0x80;
     const uintptr_t manager = areKnown(needs<relationshipNeeds>) ? bond() : 0;
@@ -230,7 +274,7 @@ uintptr_t profileAt(Who who) {
         const uint64_t k = i % placesPerGroup;
         const uintptr_t place = group + placesPerGroup + (k * placeSize);
         if (memory::read<uint8_t>(group + k) >= firstUnused ||
-            memory::read<uint32_t>(place) != names[static_cast<int32_t>(who)]) {
+            memory::read<uint32_t>(place) != profileOwners[static_cast<int32_t>(who)]) {
             continue;
         }
         const auto score = memory::read<float>(place + profileScore);
@@ -250,14 +294,15 @@ constexpr int32_t indexOf(Skill skill) {
 AppRecord AppRecord::of(Who who) {
     const auto i = static_cast<int32_t>(who);
     AppRecord result;
+    result.who_ = who;
     const ScriptMemory scripts = areKnown(needs<appNeeds>) ? scriptMemory() : ScriptMemory{};
     if (scripts.size == 0) {
         return result;
     }
-    if (recordOf(scripts, objects[i], namesOf[i]) == 0) {
+    if (recordOf(scripts, objects[i], i) == 0) {
         findObjects(scripts);
     }
-    result.record_ = recordOf(scripts, objects[i], namesOf[i]);
+    result.record_ = recordOf(scripts, objects[i], i);
     result.now_ = result ? memory::read<int32_t>(objects[i] + objectClock) : 0;
     return result;
 }
@@ -284,7 +329,7 @@ static void tellLevel(uint32_t name, Skill skill, int32_t level) {
 }
 
 bool AppRecord::setLevel(Skill skill, int32_t level) const {
-    if (record_ == 0 || level < 1 || level > mostLevel) {
+    if (record_ == 0 || level < 1 || level > mostLevelOf(who_, skill)) {
         return false;
     }
     if (level == this->level(skill)) {
@@ -332,12 +377,7 @@ bool AppRecord::addPoints(Skill skill, int32_t points) const {
     if (pairs.countAt == 0 || pairs.room == 0 || now_ <= 0) {
         return false;
     }
-    if (pairs.count < pairs.room) {
-        const uintptr_t added = pairs.first + (pairs.count * 8);
-        memory::write<int32_t>(added, now_);
-        memory::write<int32_t>(added + 4, points);
-        memory::write<int32_t>(pairs.countAt, pairs.count + 1);
-    } else {
+    if (!addPair(pairs, now_, points)) {
         const uintptr_t last = pairs.first + ((pairs.count - 1) * 8) + 4;
         memory::write<int32_t>(last, memory::read<int32_t>(last) + points);
     }
@@ -346,13 +386,15 @@ bool AppRecord::addPoints(Skill skill, int32_t points) const {
 }
 
 bool AppRecord::prepareLevel(Skill skill) const {
-    /* More than enough. By the rings of the app a week is about 60 points, and a level of Focus about 200. */
+    /* More than enough, for when the game does not say what it needs. By the rings of the app a week is about 60 points,
+     * and a level of Focus about 200. */
     constexpr int32_t weekPoints = 200;
     constexpr int32_t focusPoints = 300;
     if (record_ == 0 || level(skill) >= mostLevel) {
         return false;
     }
-    const int32_t wanted = skill == Skill::Focus ? focusPoints : weekPoints;
+    const Rules rules = rulesOf(who_, skill, level(skill));
+    const int32_t wanted = rules.points > 0 ? rules.points : skill == Skill::Focus ? focusPoints : weekPoints;
     const auto points = memory::read<int32_t>(record_ + pointsOf[indexOf(skill)]);
     if (points < wanted && !addPoints(skill, wanted - points)) {
         return false;
@@ -378,12 +420,60 @@ template <typename Change> void AppRecord::changeTimes(int32_t first, int32_t la
     }
 }
 
-void AppRecord::keepTrainingOpen() const {
+constexpr int32_t timerKinds[] = {1, 0}; /* of strength and stamina */
+
+/* Where the time is until which training counts, or 0. */
+uintptr_t AppRecord::timerOf(Skill skill) const {
+    if (record_ == 0 || now_ <= 0 || skill == Skill::Focus) {
+        return 0;
+    }
+    const PairList pairs = pairsAt(record_ + recordTimes);
+    for (int32_t i = 0; i < pairs.count; i++) {
+        const uintptr_t pair = pairs.first + (i * 8);
+        if (memory::read<int32_t>(pair + 4) == timerKinds[indexOf(skill)]) {
+            return pair;
+        }
+    }
+    return 0;
+}
+
+int32_t AppRecord::timeLeft(Skill skill) const {
+    const uintptr_t timer = timerOf(skill);
+    const int64_t left = timer != 0 ? static_cast<int64_t>(memory::read<int32_t>(timer)) - now_ : 0;
+    return static_cast<int32_t>(clamp<int64_t>(left, 0, 0x7fffffff));
+}
+
+int32_t AppRecord::fullTime(Skill skill) const {
     constexpr int32_t hour = 3600;
-    constexpr int32_t least = 12 * hour;
-    constexpr int32_t given = 24 * hour;
-    const int32_t now = now_;
-    changeTimes(0, 1, [now](int32_t time) { return time < now + least ? now + given : time; });
+    constexpr int32_t usual = 24; /* less than what the game gives, for when it does not say */
+    if (record_ == 0 || skill == Skill::Focus) {
+        return 0;
+    }
+    const int32_t hours = rulesOf(who_, skill, level(skill)).hours;
+    return (hours > 0 ? hours : usual) * hour;
+}
+
+bool AppRecord::fillTime(Skill skill) const {
+    if (record_ == 0 || now_ <= 0 || skill == Skill::Focus) {
+        return false;
+    }
+    const int32_t full = fullTime(skill);
+    if (timeLeft(skill) >= full) {
+        return true;
+    }
+    if (const uintptr_t timer = timerOf(skill)) {
+        return memory::write<int32_t>(timer, now_ + full);
+    }
+    return addPair(pairsAt(record_ + recordTimes), now_ + full, timerKinds[indexOf(skill)]);
+}
+
+void AppRecord::keepTrainingOpen() const {
+    constexpr Skill timed[] = {Skill::Strength, Skill::Stamina};
+    for (const Skill skill : timed) {
+        if (timeLeft(skill) < fullTime(skill) / 2) {
+            fillTime(skill);
+        }
+    }
 }
 
 void AppRecord::endBreaks() const {
@@ -523,11 +613,48 @@ Profile profileOf(Who who) {
 }
 
 bool setProfile(Who who, Profile profile) {
-    constexpr float scores[] = {0.0F, -26.0F, -56.0F, -85.0F};
     const auto i = static_cast<uint32_t>(profile);
-    const uintptr_t place = i < sizeof scores / sizeof scores[0] ? profileAt(who) : 0;
-    return place != 0 && memory::write<float>(place + profileScore, scores[i]) &&
+    const uintptr_t place = i < profileCount ? profileAt(who) : 0;
+    return place != 0 && memory::write<float>(place + profileScore, profileScores[i]) &&
            memory::write<int32_t>(place + profileBreaks, 0);
+}
+
+/* Goes one step in the way of a crime or a good deed, which the game's scripts hear about. The other natives only write.
+ * A reason has its own number of points; these three go over exactly one step. */
+static void tellProfile(uint32_t owner, Profile before, Profile profile) {
+    constexpr uint32_t better = 0xa03e7082;
+    constexpr uint32_t worse = 0x5bf31c91;
+    constexpr uint32_t worst = 0x2ea3ed76; /* the one before does not go down to Psycho */
+    const auto wanted = static_cast<int32_t>(profile);
+    const bool isWorse = profile > before;
+    const uint32_t reason = !isWorse ? better : profile == Profile::Psycho ? worst : worse;
+    menu::natives::profileSet.call(owner, profileScores[isWorse ? wanted - 1 : wanted + 1]);
+    log("criminal profile: about to go one step in the way of the game");
+    menu::natives::profileAdd.call(owner, reason, Handle{});
+}
+
+bool changeProfile(Who who, Profile profile) {
+    const auto i = static_cast<uint32_t>(profile);
+    if (i >= profileCount || !areKnown(needs<profileNatives>) || profileAt(who) == 0) {
+        return false;
+    }
+    const uint32_t owner = profileOwners[static_cast<int32_t>(who)];
+    const Profile before = profileOf(who);
+    const ScriptScope script;
+    if (menu::natives::profileState.call<int32_t>(owner) != 0) { /* 3 has no way back otherwise */
+        menu::natives::profileSetState.call(owner, 0);
+    }
+    if (script && before != profile && menu::natives::profileAdd.isKnown()) {
+        tellProfile(owner, before, profile);
+        const uintptr_t place = profileAt(who);
+        char text[96];
+        TextWriter(text).append("criminal profile: the game made it ",
+                                place != 0 ? static_cast<int32_t>(memory::read<float>(place + profileScore)) : 1);
+        log(text);
+    } else {
+        menu::natives::profileSet.call(owner, profileScores[i]);
+    }
+    return true;
 }
 
 } // namespace fitness

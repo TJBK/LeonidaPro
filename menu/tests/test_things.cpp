@@ -119,8 +119,9 @@ TEST(aRecordIsNotInListsOfOtherThings) {
     size_t seen = 0;
     for (const PlaceSection &section : placeSections) {
         for (const CatalogGroup &group : section.groups) {
-            if (without.contains(group.name)) {
-                seen++;
+            const bool isEgg = without.contains(section.name); /* a section with many lists */
+            if (isEgg || without.contains(group.name)) {
+                seen += !isEgg || &group == section.groups.begin() ? 1 : 0;
                 for (const CatalogEntry &entry : group.entries) {
                     CHECK(!hasFind(entry));
                 }
@@ -355,6 +356,24 @@ TEST(unlocksOneAndThenEverything) {
     CHECK(test::game.help.find("Nothing is left here.") != std::string::npos);
 }
 
+TEST(turningEverythingOffEndsTheUnlocking) {
+    test::start("unlock_shows_each=1");
+    fillForUnlock(mark);
+    test::openMenu();
+    CHECK(test::choose("Unlock collectibles"));
+    CHECK(test::choose("Unlock every list"));
+    CHECK(test::choose("Unlock every list"));
+    test::press(buttons::circle);
+    CHECK(test::choose("Turn everything off"));
+    const int32_t before = marks;
+    CHECK_EQUAL(before, 1);
+    for (int32_t i = 0; i < 300; i++) {
+        test::game.clock += 16'667;
+        test::frame();
+    }
+    CHECK_EQUAL(marks, before);
+}
+
 TEST(stopsAtTheFirstThatFails) {
     test::start("");
     fillForUnlock(mark);
@@ -466,7 +485,7 @@ TEST(theListsOfCollectiblesAreComplete) {
         }
     }
     CHECK_EQUAL(found, static_cast<int32_t>(sizeof lists / sizeof lists[0]));
-    CHECK(cards >= 484);
+    CHECK_EQUAL(cards, 482); /* as many as the game has: two of them lie at two places */
 }
 
 namespace {
@@ -793,21 +812,25 @@ TEST(unlockingAlsoGivesTheItem) {
     CHECK(test::game.help.find("Items to sell: 89.") != std::string::npos);
 }
 
-/* Seen on the console: 23 cards of the Manatees counted as 24, as one of them has two pins. */
+/* Seen on the console: 23 cards of the Manatees counted as 24, as one of them had two pins. Now each has one, but Chastity
+ * lies at two places in the game itself. */
 TEST(aCardWithTwoPinsCountsOnce) {
     test::start("");
     fillShop(SaleKind::Card, 1000);
     test::openMenu();
     CHECK(test::choose("Unlock collectibles"));
     bool seesManatees = false;
+    bool seesHookers = false;
     bool seesNarcos = false;
     CHECK(test::select("List"));
     for (int32_t i = 0; i < 128; i++) {
         test::press(buttons::padRight);
-        seesManatees = seesManatees || (test::shows("Vice City Manatees") && test::shows("23 of 23"));
+        seesManatees = seesManatees || (test::shows("Vice City Manatees") && test::shows("24 of 24"));
+        seesHookers = seesHookers || (test::shows("America's Next Top Hooker") && test::shows("24 of 24")); /* 25 places */
         seesNarcos = seesNarcos || (test::shows("Vice City Narcos") && test::shows("24 of 24"));
     }
     CHECK(seesManatees);
+    CHECK(seesHookers);
     CHECK(seesNarcos);
 }
 

@@ -182,8 +182,22 @@ bool isCall(const CallCode &code, uint64_t from, uint64_t to) {
 }
 
 bool isInImage(uint64_t base, uint64_t address) {
-    constexpr uint64_t span = 0x10000000; /* more than any version needs */
+    constexpr uint64_t span = 0xe880000; /* as much as the largest version needs */
     return address >= base && address < base + span;
+}
+
+bool areFromOneMenu(uint64_t base, std::span<const uint64_t> slotValues) {
+    constexpr uint64_t near = 0x1000; /* a menu has its trampolines one after the other */
+    for (size_t i = 0; i < slotValues.size(); i++) {
+        for (size_t k = i + 1; k < slotValues.size(); k++) {
+            const uint64_t low = std::min(slotValues[i], slotValues[k]);
+            const uint64_t high = std::max(slotValues[i], slotValues[k]);
+            if (low != 0 && high - low < near && !isInImage(base, low) && !isInImage(base, high)) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 bool SettingsCopy::isWhole() const {

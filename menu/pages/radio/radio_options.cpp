@@ -177,6 +177,13 @@ void changeEveryCar() {
     StreetRadios::radios().change();
 }
 
+void stopEveryCar() {
+    if (everyCarStation != 0) {
+        everyCarStation = 0;
+        changeEveryCar();
+    }
+}
+
 void updateEveryCar() {
     StreetRadios::radios().update();
 }

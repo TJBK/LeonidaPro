@@ -11,6 +11,7 @@ extern int32_t speed;
 extern int32_t color;
 extern float size;
 extern uint32_t numbers[4];
+extern char name[8];
 
 /* How often its feature's hooks ran. */
 extern int32_t inits;
@@ -27,7 +28,13 @@ extern void (*onFrame)();
 extern void (*onRender)();
 extern void (*onHudGone)();
 
+/* The last car that was chosen from the catalog. */
+extern uint64_t car;
+
 /* Whether the menu has the quick wheel. Set it before test::start. */
 void useQuickWheel(bool on);
+
+/* The same for all that a row can be added to. */
+void useShortcuts(bool on);
 
 } // namespace ol::test

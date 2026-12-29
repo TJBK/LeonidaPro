@@ -29,6 +29,7 @@ class FrameMeter {
         constexpr uint64_t stall = 3'000'000; /* a longer gap is a pause, not a slow frame */
         const uint64_t now = clockMicroseconds();
         const uint64_t before = last_;
+        const int32_t frames = newFrames();
         if (now == 0) {
             return;
         }
@@ -39,11 +40,14 @@ class FrameMeter {
             framesSince_ = 0;
             return;
         }
-        times_[next_] = static_cast<uint32_t>(now - before);
-        next_ = (next_ + 1) % most;
-        used_ += used_ < most ? 1 : 0;
-        sinceSummary_ += now - before;
-        framesSince_++;
+        const uint64_t passed = now - before;
+        for (int32_t i = 0; i < frames; i++) {
+            times_[next_] = static_cast<uint32_t>(passed / static_cast<uint64_t>(frames));
+            next_ = (next_ + 1) % most;
+            used_ += used_ < most ? 1 : 0;
+        }
+        sinceSummary_ += passed;
+        framesSince_ += static_cast<uint64_t>(frames);
         if (sinceSummary_ >= window) {
             summarize();
         }
@@ -71,6 +75,15 @@ class FrameMeter {
     static constexpr int32_t fewest = 100; /* frames, for a hundredth of them */
 
     static float inMilliseconds(uint64_t time) { return static_cast<float>(time) / 1000.0F; }
+
+    /* The menu does not run in every frame of the game, so this asks how many there were since the last time. */
+    int32_t newFrames() {
+        constexpr int32_t mostAtOnce = 10;
+        const auto count = natives::frameCount.call<int32_t>();
+        const int32_t frames = count - lastCount_;
+        lastCount_ = count;
+        return frames > 0 && frames <= mostAtOnce ? frames : 1;
+    }
 
     void summarize() {
         rate_ = static_cast<int32_t>(((framesSince_ * second) + (sinceSummary_ / 2)) / sinceSummary_);
@@ -104,6 +117,7 @@ class FrameMeter {
     uint64_t last_ = 0;
     uint64_t sinceSummary_ = 0;
     uint64_t framesSince_ = 0;
+    int32_t lastCount_ = 0; /* of the game's frames */
     int32_t rate_ = 0;
     float milliseconds_ = 0.0F;
     int32_t low_ = 0;
@@ -563,4 +577,4 @@ const Feature overlayFeature = {
     .frame = draw,
 };
 
-const Page overlayPage = {.title = "Overlay Menu", .items = items};
+const Page overlayPage = {.title = "Overlay", .items = items};

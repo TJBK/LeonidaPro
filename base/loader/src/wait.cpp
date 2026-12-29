@@ -146,6 +146,7 @@ std::optional<Game> waitForGame() {
         switch (check.state) {
         case GameState::Ready:
             log("probe: ", check.detail);
+            logMismatches(check.game);
             changes.gameIsReady(check.game);
 #ifdef OL_CHECK_ONLY
             notify("Game found. Go to story mode to finish the check.");

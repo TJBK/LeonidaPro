@@ -3,12 +3,17 @@
 #include "fake_keyboard.hpp"
 #include "game.hpp"
 #include "menu.hpp"
+#include "row_path_text.hpp"
 
 #include "core/controls.hpp"
 #include "core/nav.hpp"
 #include "core/notice.hpp"
 #include "core/page_tree.hpp"
+#include "core/wheel.hpp"
 
+#include "ol/hash.hpp"
+
+#include <string>
 #include <string_view>
 
 using namespace ol;
@@ -50,6 +55,11 @@ class Wheel {
         }
         CHECK(test::select(label));
         test::press(buttons::triangle);
+        CHECK(test::choose("Quick wheel"));
+        CHECK(isArrangingWheel());
+        test::press(buttons::cross);
+        CHECK(!isArrangingWheel());
+        test::press(buttons::circle);
         if (isInner) {
             test::press(buttons::circle);
         }
@@ -85,7 +95,6 @@ bool seesRightStick() {
 TEST(aSwitchOnTheWheel) {
     const Wheel wheel;
     Wheel::add("Flag");
-    CHECK(says("Flag is on the quick wheel (1/8)"));
     CHECK(test::flag);
 
     Wheel::open();
@@ -169,13 +178,14 @@ TEST(aMessageTakesThePlaceOfTheExplanation) {
     test::openMenu();
     CHECK(test::choose("Inner"));
     CHECK(test::select("Flag"));
-    test::press(buttons::triangle);
+    showNotice("Something happened");
     test::frame();
-    CHECK(test::shows(">Flag is on the quick wheel (1/8): R3 + D-pad Left shows it<"));
+    test::frame();
+    CHECK(test::shows(">Something happened<"));
     test::game.clock += 5'000'000;
     test::frame();
     test::frame();
-    CHECK(!says("quick wheel"));
+    CHECK(!says("Something happened"));
 }
 
 TEST(aSliceStaysChosenWithoutTheStick) {
@@ -263,13 +273,9 @@ TEST(theWheelDoesNotOpenBehindTheMenu) {
 TEST(whatElseUsesTheButtonsGoesFirst) {
     {
         const Wheel wheel("quick_wheel_button=3\n"); /* what opens the menu */
+        CHECK(says("The quick wheel is on R3 + D-pad Left now"));
         test::openMenu();
-        CHECK(test::choose("Inner"));
-        test::press(buttons::triangle);
-        CHECK(says("do something else"));
-        test::press(test::openCombo);
-        test::press(test::openCombo);
-        CHECK(isMenuOpen());
+        CHECK(!isQuickWheelOpen());
     }
     const Wheel wheel;
     Wheel::add("Flag");
@@ -282,38 +288,39 @@ TEST(whatElseUsesTheButtonsGoesFirst) {
     hideWhileHeld(0, 0);
 }
 
-TEST(triangleTakesARowOffAgain) {
+TEST(theWheelsButtonsSkipThoseOfTheMenu) {
     const Wheel wheel;
     test::openMenu();
-    CHECK(test::choose("Inner"));
-    CHECK(test::shows(">To wheel<"));
-    CHECK_EQUAL(test::frame(buttons::triangle) & buttons::triangle, buttons::triangle);
-    test::frames(2);
-    CHECK(test::shows(">Off wheel<"));
-    test::press(buttons::triangle);
-    test::frame();
-    CHECK(test::shows(">To wheel<"));
-    CHECK(says("off the quick wheel"));
-}
-
-TEST(someRowsCannotGoOnTheWheel) {
-    const Wheel wheel;
-    test::openMenu();
-    CHECK(test::choose("Inner"));
-    CHECK(test::select("Speed"));
-    test::frame();
-    CHECK(!test::shows(">To wheel<"));
-    test::press(buttons::triangle);
-    CHECK(says("This row cannot go on the quick wheel"));
-    test::press(buttons::circle);
-    CHECK(test::choose("Pictures"));
-    test::press(buttons::triangle);
-    CHECK(says("cannot go on"));
-    test::press(buttons::circle);
     CHECK(test::choose("Wheel"));
     CHECK(test::select("Hold to open"));
+    for (const char *name : {"R3 + D-pad Down", "R3 + D-pad Up", "R3 + D-pad Left"}) {
+        test::press(buttons::padRight);
+        test::frame();
+        CHECK(test::shows(name));
+    }
+    test::press(buttons::padLeft);
+    test::frame();
+    CHECK(test::shows("R3 + D-pad Up"));
+}
+
+TEST(theHintTellsWhatCanBeAdded) {
+    const Wheel wheel;
+    test::openMenu();
+    CHECK(test::choose("Inner"));
+    test::frame();
+    CHECK(test::shows(">Add to<"));
+    CHECK_EQUAL(test::frame(buttons::triangle) & buttons::triangle, buttons::triangle);
+    test::frames(2);
+    CHECK(test::shows(">Add to: Flag<"));
+    CHECK(test::shows(">Off, 0 of 8 used<"));
+    CHECK(!test::shows(">Hotkey<")); /* this menu only has the wheel */
+    test::press(buttons::circle);
+    CHECK(test::select("Speed"));
     test::press(buttons::triangle);
-    CHECK(says("cannot go on"));
+    test::frame();
+    CHECK(test::shows(">Not for a number<"));
+    CHECK(test::choose("Quick wheel"));
+    CHECK(!isArrangingWheel());
 }
 
 TEST(theRingHasASliceForEachRow) {
@@ -342,94 +349,130 @@ TEST(theWheelOpensInEitherOrder) {
     CHECK(!test::flag);
 }
 
-TEST(aFullWheelSaysSo) {
-    const std::string saved = "quick_wheel=" + std::string(96, '1') + "\n";
-    const Wheel wheel(saved.c_str());
-    test::openMenu();
-    CHECK(test::choose("Inner"));
-    test::press(buttons::triangle);
-    CHECK(says("full (8/8)"));
-}
-
-TEST(thePageOfTheWheel) {
+TEST(theRowsOfTheWheelCanBeArranged) {
     const Wheel wheel;
+    Wheel::add("Flag");
+    Wheel::add("Inner", false);
     test::openMenu();
     CHECK(test::choose("Wheel"));
     test::frame();
-    CHECK(test::shows(">Empty: Triangle on any row adds it<"));
-    CHECK(test::shows(">Free<"));
+    CHECK(test::shows(">2 of 8<"));
+    CHECK(test::choose("Arrange the wheel"));
+    test::frame();
+    CHECK(test::shows(">Left / Right: move it<"));
+    CHECK(!test::shows(">Arrange the wheel<")); /* the menu makes room */
+    test::frame(0, up);
+    CHECK(!seesRightStick());
+
+    test::press(buttons::padRight); /* the first one becomes the second */
+    CHECK_EQUAL(wheelPaths().at(0), RowPath("inner"));
+    CHECK_EQUAL(wheelPaths().at(1), RowPath("inner/flag"));
+    test::press(buttons::padRight); /* and goes on at the top */
+    CHECK_EQUAL(wheelPaths().at(0), RowPath("inner/flag"));
+    test::press(buttons::padDown); /* the other one */
+    test::press(buttons::square);
+    CHECK_EQUAL(wheelPaths().size(), 1);
+    CHECK(isArrangingWheel());
+    test::press(buttons::square);
+    CHECK_EQUAL(wheelPaths().size(), 0);
+    CHECK(!isArrangingWheel());
+    CHECK(isMenuOpen());
+    test::frame();
+    CHECK(test::shows(">0 of 8<"));
+    CHECK(test::choose("Arrange the wheel"));
+    CHECK(says("The wheel is empty"));
+}
+
+TEST(arrangingEndsWithTheMenu) {
+    const Wheel wheel;
+    Wheel::add("Flag");
+    test::openMenu();
+    CHECK(test::choose("Wheel"));
+    CHECK(test::choose("Arrange the wheel"));
+    CHECK(isArrangingWheel());
+    test::press(test::openCombo);
+    CHECK(!isArrangingWheel());
+    CHECK(!isMenuOpen());
+    Wheel::open();
+}
+
+TEST(aRowTakesThePlaceOfAnotherOnAFullWheel) {
+    const char *const rows = "quick_wheel_rows=inner|pictures|wheel|quick_access|hotkeys|garage|harbor|nearby\n";
+    const Wheel wheel(rows);
+    test::openMenu();
+    CHECK(test::choose("Inner"));
+    test::press(buttons::triangle);
+    test::frame();
+    CHECK(test::shows(">Off, 8 of 8 used<"));
+    CHECK(test::choose("Quick wheel"));
+    test::frame();
+    CHECK(test::shows(">Full: choose a place for<"));
+    test::press(buttons::cross); /* none is chosen yet */
+    CHECK_EQUAL(wheelPaths().find(RowPath("inner/flag")), RowPaths::none);
+    test::press(buttons::padDown);
+    test::press(buttons::padDown);
+    CHECK(test::shows(">Cross: put here<"));
+    test::press(buttons::cross);
+    CHECK_EQUAL(wheelPaths().at(1), RowPath("inner/flag"));
+    CHECK_EQUAL(wheelPaths().size(), 8);
+    CHECK_EQUAL(wheelPaths().find(RowPath("pictures")), RowPaths::none);
+    CHECK(test::shows(">Left / Right: move it<"));
     test::press(buttons::circle);
-    test::press(test::openCombo);
-    Wheel::add("Flag");
-    Wheel::add("Inner", false);
-    test::openMenu();
-    CHECK(test::choose("Wheel"));
-    test::frame();
-    CHECK(test::shows(">Clockwise from the top<"));
-
-    /* The first one goes to the end. */
-    CHECK(test::choose("Flag"));
-    test::frame();
-    CHECK(test::shows(">Moving<"));
-    CHECK(test::shows(">Take off<"));
-    CHECK(test::choose("Inner"));
-    test::frame();
-    CHECK(!test::shows(">Moving<"));
-    test::press(test::openCombo);
-    Wheel::open();
-    Wheel::pointAndLetGo(down);
-    CHECK(!test::flag);
-
-    test::openMenu();
-    CHECK(test::select("Inner"));
-    test::press(buttons::triangle);
-    test::frame();
-    CHECK(!test::shows(">Inner<"));
-    CHECK(test::shows(">Flag<"));
-    test::press(test::openCombo);
-    Wheel::open();
-    Wheel::pointAndLetGo(up);
-    CHECK(test::flag);
-}
-
-TEST(aFoundRowOfTheWheelStaysInItsPlace) {
-    const Wheel wheel;
-    fake::Keyboard::use();
-    Wheel::add("Flag");
-    Wheel::add("Inner", false);
-    test::openMenu();
-    CHECK(test::choose("Wheel"));
-    test::press(buttons::r3);
-    fake::Keyboard::confirm("flag");
-    test::press(buttons::cross);
-    CHECK(says("Now press Cross on the row whose place it takes"));
-    test::press(buttons::cross);
-    test::press(test::openCombo);
-    Wheel::open();
-    Wheel::pointAndLetGo(up);
-    CHECK(!test::flag);
+    CHECK(!isArrangingWheel());
 }
 
 TEST(aRowThatIsGoneHasNoSlice) {
-    const std::string saved = "quick_wheel=000001000001" + std::string(84, '0') + "\n";
-    const Wheel wheel(saved.c_str());
-    test::frame(buttons::r3);
-    test::frame(hold);
-    CHECK(!isQuickWheelOpen());
-    test::frame();
-    Wheel::add("Flag");
-    CHECK(says("(2/8)"));
+    const Wheel wheel("quick_wheel_rows=inner/gone|inner/flag\n");
     Wheel::open();
-    Wheel::pointAndLetGo(down);
+    Wheel::pointAndLetGo(down); /* the only one is all around */
     CHECK(!test::flag);
 
     /* It stays saved, and can be taken off. */
     test::openMenu();
     CHECK(test::choose("Wheel"));
-    CHECK(test::select("No longer in the menu"));
-    test::press(buttons::triangle);
+    CHECK(test::choose("Arrange the wheel"));
     test::frame();
-    CHECK(!test::shows(">No longer in the menu<"));
+    CHECK(test::shows("gone (gone)"));
+    test::press(buttons::square);
+    CHECK_EQUAL(wheelPaths().size(), 1);
+}
+
+/* As older versions saved a row: the hashes of the title of its page and of its label. */
+static std::string oldKey(uint32_t page, uint32_t row) {
+    constexpr std::string_view digits = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_";
+    std::string text;
+    for (const uint32_t number : {page, row}) {
+        for (int32_t shift = 30; shift >= 0; shift -= 6) {
+            text += digits[(number >> static_cast<uint32_t>(shift)) & 0x3fU];
+        }
+    }
+    return text;
+}
+
+TEST(aWheelFromAnOlderVersionKeepsItsRows) {
+    const Page &first = menuDefinition.firstPage;
+    const Page &inner = first.items[0].page();
+    const RowKey flag = keyOf(inner, inner.items[0]);
+    const RowKey page = keyOf(first, first.items[0]);
+    const Wheel wheel(("quick_wheel=" + oldKey(flag.page, flag.row) + oldKey(page.page, page.row) + "\n").c_str());
+    CHECK_EQUAL(wheelPaths().size(), 2);
+    CHECK_EQUAL(wheelPaths().at(0), RowPath("inner/flag"));
+    CHECK_EQUAL(wheelPaths().at(1), RowPath("inner"));
+    test::press(test::openCombo);
+    test::press(test::openCombo);
+    CHECK(test::game.saved.find("quick_wheel_rows=inner/flag|inner\n") != std::string::npos);
+    CHECK(test::game.saved.find("quick_wheel=\n") != std::string::npos);
+}
+
+TEST(aMovedRowOfAnOlderVersionIsFoundAgain) {
+    const uint32_t elsewhere = textKeyOf("Another title");
+    const std::string twin = oldKey(elsewhere, textKeyOf("Twin"));
+    const Wheel wheel(("quick_wheel=" + twin + oldKey(elsewhere, textKeyOf("Flag")) + "\n").c_str());
+    CHECK_EQUAL(wheelPaths().size(), 1);
+    CHECK_EQUAL(wheelPaths().at(0), RowPath("inner/flag"));
+    test::press(test::openCombo);
+    test::press(test::openCombo);
+    CHECK(test::game.saved.find("quick_wheel=" + twin + "\n") != std::string::npos); /* two rows have that name */
 }
 
 TEST(aRowFromASearchGoesOnTheWheel) {
@@ -439,14 +482,29 @@ TEST(aRowFromASearchGoesOnTheWheel) {
     test::press(buttons::r3);
     fake::Keyboard::confirm("flag");
     test::press(buttons::triangle);
+    CHECK(test::choose("Quick wheel"));
+    test::press(buttons::cross);
+    CHECK_EQUAL(wheelPaths().at(0), RowPath("inner/flag"));
     test::press(test::openCombo);
     Wheel::open();
     Wheel::pointAndLetGo(up);
     CHECK(!test::flag);
 }
 
+TEST(aCarOnTheWheelStaysTheSameCar) {
+    const Wheel wheel("quick_wheel_rows=garage/slow/truck|harbor/small/canoe\n");
+    test::car = 0;
+    Wheel::open();
+    CHECK(test::shows(">Truck<"));
+    Wheel::pointAndLetGo(up);
+    CHECK_EQUAL(test::car, 22U);
+    Wheel::open();
+    Wheel::pointAndLetGo(down);
+    CHECK_EQUAL(test::car, 1031U);
+}
+
 TEST(aMenuWithoutTheWheelKeepsTheButtons) {
-    test::start(("quick_wheel=000001000001" + std::string(84, '0') + "\n").c_str());
+    test::start("quick_wheel_rows=inner/flag\n");
     test::frame(buttons::r3);
     CHECK_EQUAL(test::frame(hold), 0U);
     CHECK(!isQuickWheelOpen());

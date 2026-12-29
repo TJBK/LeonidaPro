@@ -100,10 +100,15 @@ void unlock(uintptr_t object) {
 void updateDoors() {
     constexpr uint32_t frames = 20;
     constexpr float reach = 6.0F; /* metres */
+    if (masterKey ? frameNumber() % frames != 0 : unlockedDoors.isEmpty()) {
+        return;
+    }
+    const ScriptScope script; /* without one the doors stay in the list, for the next try */
+    if (!script) {
+        return;
+    }
     if (masterKey) {
-        if (frameNumber() % frames == 0) {
-            eachObjectNear(EntityKind::Object, reach, unlock);
-        }
+        eachObjectNear(EntityKind::Object, reach, unlock);
         return;
     }
     for (const UnlockedDoor &door : unlockedDoors) {
@@ -253,7 +258,7 @@ constexpr Item items[] = {
         .needs(
             needs<nearbyNeeds, menu::natives::doorLocked, menu::natives::doorSetLocked, menu::addresses::objectMapName,
                   menu::addresses::doorNumber, menu::addresses::doorFind, menu::values::doorWish>)
-        .about("Unlocks doors within 6 m; switching it off locks them again"),
+        .about("Unlocks doors within 6 m; switching it off locks them again."),
     Action("Learn all safe codes (for good)", [] { safeCodes.press(); })
         .needs(needs<menu::natives::safeCodeKnown, menu::natives::safeCodeLearn, menu::addresses::safeCodes>)
         .about("It stays in your save, so you have to press it twice."),

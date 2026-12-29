@@ -18,11 +18,18 @@ struct OffsetEntry {
     uint64_t uid = 0; /* of a native: a constant in its code that is the same in every version */
 };
 
+/* A place in the game's data that points to one of its functions. */
+struct KnownPointer {
+    uint64_t place;
+    uint64_t target;
+};
+
 struct Build {
     const char *version;
-    const char *const *titleIds; /* ends with nullptr */
-    uint64_t imageBase;          /* addresses count from here */
-    uint64_t value[offsetCount]; /* by OffsetId::index, unknownOffset when this version lacks it */
+    const char *const *titleIds;       /* ends with nullptr */
+    uint64_t imageBase;                /* addresses count from here */
+    List<const KnownPointer> pointers; /* they are different in every version */
+    uint64_t value[offsetCount];       /* by OffsetId::index, unknownOffset when this version lacks it */
 
     [[nodiscard]] bool hasTitle(std::string_view title) const;
 

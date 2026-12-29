@@ -194,7 +194,11 @@ class WheelObjects {
                 return false;
             }
         }
-        return title_.create(wheel_, shadow_) && note_.create(wheel_, shadow_);
+        if (!title_.create(wheel_, shadow_) || !note_.create(wheel_, shadow_)) {
+            return false;
+        }
+        note_.set("multiline", true);
+        return true;
     }
 
     void drawSlice(const Slice &slice, const Item &item, bool isChosen) const;
@@ -286,10 +290,11 @@ void WheelObjects::update() {
     sheet_.clear();
     sheet_.drawRound({.width = stageWidth, .height = stageHeight}, 0.0F, 0, screenAlpha);
     for (int32_t i = 0; i < mostSlices; i++) {
-        if (i < size) {
+        const Item *const item = i < size ? wheelView.slices[i].load() : nullptr;
+        if (item) {
             const Slice slice(i, size);
-            drawSlice(slice, *wheelView.slices[i].item, i == chosen);
-            updateSlice(slices_[i], slice, *wheelView.slices[i].item);
+            drawSlice(slice, *item, i == chosen);
+            updateSlice(slices_[i], slice, *item);
         } else {
             slices_[i].hide();
         }
@@ -297,28 +302,29 @@ void WheelObjects::update() {
     const Box middle = {.x = middleX, .y = middleY};
     sheet_.drawEllipse(middle.grown(scaled(discRadius)), colorOf(theme, ColoredPart::Background), discAlpha);
 
-    char note[96];
-    TextWriter out(note);
-    const Item *const item = chosen >= 0 && chosen < size ? wheelView.slices[chosen].item : nullptr;
-    if (item) {
-        writeWheelNote(out, *item);
-    } else {
-        out.append("Point with the right stick");
-    }
+    char notes[2][96];
+    TextWriter first(notes[0]);
+    TextWriter second(notes[1]);
+    const Item *const item = chosen >= 0 && chosen < size ? wheelView.slices[chosen].load() : nullptr;
+    writeWheelNotes(first, second, wheelView.mode.load(), item);
     TextSpan title = {
         .text = item ? item->label() : "Quick wheel",
         .size = sized(56.0F),
         .color = colorOf(theme, ColoredPart::TitleText),
         .font = static_cast<TextFont>(theme.titleFont),
     };
-    TextSpan below = {
-        .text = note,
-        .size = sized(34.0F),
-        .color = colorOf(theme, ColoredPart::ValueText),
-        .font = static_cast<TextFont>(theme.rowFont),
-    };
+    TextSpan below[2];
+    for (int32_t i = 0; i < count(below); i++) {
+        below[i] = {
+            .text = notes[i],
+            .size = sized(34.0F),
+            .color = colorOf(theme, ColoredPart::ValueText),
+            .font = static_cast<TextFont>(theme.rowFont),
+        };
+    }
+    const bool hasSecond = second.length() > 0;
     placeLines(title_, middleX, middleY - scaled(26.0F), scaled(490.0F), {&title, 1});
-    placeLines(note_, middleX, middleY + scaled(40.0F), scaled(480.0F), {&below, 1});
+    placeLines(note_, middleX, middleY + scaled(hasSecond ? 62.0F : 40.0F), scaled(480.0F), {below, hasSecond ? 2 : 1});
     wheel_.setVisible(true);
 }
 
@@ -365,9 +371,9 @@ constinit WheelView wheelView = {};
 
 void renderWheel() {
     const Item *const changed = wheelView.changed.load();
-    if (isGamePaused() || (!wheelView.isOpen.load() && !changed) || !objects.prepare()) {
+    if (isGamePaused() || (wheelView.mode.load() == WheelMode::Closed && !changed) || !objects.prepare()) {
         objects.hide();
-    } else if (wheelView.isOpen.load()) {
+    } else if (wheelView.mode.load() != WheelMode::Closed) {
         objects.update();
     } else {
         objects.showChanged(*changed);

@@ -18,12 +18,21 @@ struct GameView {
     Vec3 right;
     Vec3 forward;
     Vec3 up;
-    Vec3 position;
+    Vec3 position;     /* in its square, not in the world */
     uint8_t unknown[0x10] = {};
     float fieldOfView = 0.0F; /* degrees */
 };
 
 static_assert(offsetof(GameView, fieldOfView) == 0x50, "it must match the game");
+
+/* The game splits a place into a square of the map and what is left. Both numbers of the square are in the fourth number
+ * of the position. Without them the camera is as far away again as the player is from the middle of the map. */
+struct Square {
+    static constexpr float size = 32.0F; /* metres */
+    int16_t x;
+    int16_t y;
+};
+static_assert(sizeof(Square) == sizeof(float));
 
 /* How far the camera moves from its normal place, in metres. */
 struct Shift {
@@ -128,11 +137,21 @@ class CameraHook {
         to.z = from.z;
     }
 
+    static void place(Vec3 &to, const Vec3 &world) {
+        const Square square = {.x = squareOf(world.x), .y = squareOf(world.y)};
+        to.x = world.x - (static_cast<float>(square.x) * Square::size);
+        to.y = world.y - (static_cast<float>(square.y) * Square::size);
+        to.z = world.z;
+        to.w = __builtin_bit_cast(float, square);
+    }
+
+    static int16_t squareOf(float metres) { return static_cast<int16_t>(metres / Square::size); }
+
     static void apply(GameView &view, const CameraPose &pose) {
         put(view.right, pose.right);
         put(view.forward, pose.forward);
         put(view.up, pose.up);
-        put(view.position, pose.position);
+        place(view.position, pose.position);
         shift_ = {};
         __atomic_fetch_add(&shown_, 1U, __ATOMIC_RELAXED);
     }
@@ -213,20 +232,20 @@ constexpr const OffsetId *firstPersonNeeds =
 constexpr Item items[] = {
     Number("Field of view", fieldOfView, fieldRange, "%")
         .needs(needs<cameraHookNeeds>)
-        .about("More shows you more of what is around you; 100 % is normal"),
+        .about("More shows you more of what is around you; 100 % is normal."),
     Action("Reset field of view", [] { fieldOfView = normalFieldOfView; }),
     Choice("Driving camera", drivingView, drivingViewNames)
         .needs(needs<cameraHookNeeds, menu::natives::firstPersonOn, natives::pedVehicle>)
-        .about("Where the camera is while you drive"),
+        .about("Where the camera is while you drive."),
     Toggle("First person on foot", firstPersonOnFoot)
         .needs(firstPersonNeeds)
-        .about("The game may leave it, but this brings it back"),
+        .about("The game may leave it, but this brings it back."),
     Toggle("First person in vehicles", firstPersonInVehicles)
         .needs(firstPersonNeeds)
-        .about("The game may leave it, but this brings it back"),
+        .about("The game may leave it, but this brings it back."),
     Toggle("No slow-motion camera in crashes", noCrashCamera)
         .needs(crashCameraNeeds)
-        .about("The camera stays behind your car in a hard crash"),
+        .about("The camera stays behind your car in a hard crash."),
 };
 
 } // namespace

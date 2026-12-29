@@ -117,7 +117,9 @@ class FreeFlight {
     void stop() {
         if (moved_.handle()) {
             menu::natives::entityCollision.call(moved_, true, 0, 1);
-            moved_.setFrozen(false);
+            if (!Player::isTeleporting()) { /* a teleport holds them still itself, and lets go at its end */
+                moved_.setFrozen(false);
+            }
             moved_.setVelocity({});
             protectLanding();
             moved_ = {};
@@ -311,7 +313,9 @@ constexpr Item items[] = {
         .about("Hold Cross while you run.")
         .needs(needs<Entity::velocityNeeds, natives::entityHeight>),
     Number("Running speed", runSpeed, runSpeedRange, " m/s"),
-    Submenu("More moves", movesPage).icon(icons::person).about("Jumps in the air, gliding, slow motion and more."),
+    Submenu("More moves", movesPage)
+        .icon(icons::person)
+        .about("Jumps in the air, gliding, walking through walls and more."),
     Section("Looks"),
     Toggle("Invisible", invisible).icon(icons::eye).needs(needs<natives::entityVisible>),
     Action("Clean blood, dirt and water", clean)

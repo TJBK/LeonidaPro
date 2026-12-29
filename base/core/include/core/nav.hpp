@@ -1,5 +1,8 @@
 #pragma once
 
+#include "core/hotkey_rule.hpp"
+#include "core/row_order.hpp"
+#include "core/row_path.hpp"
 #include "ol/input.hpp"
 #include "ol/menu.hpp"
 
@@ -18,7 +21,7 @@ struct NavigationEvents {
     bool changed = false; /* a value */
     bool acted = false;
     bool searched = false; /* the user wants to search on the page */
-    bool wheeled = false;  /* the user wants the row on the quick wheel, or off it */
+    bool added = false;    /* the user wants the row somewhere else too, such as on the quick wheel */
 };
 
 /* What came of using a row. */
@@ -49,7 +52,7 @@ class ButtonTap {
  *
  * Square gives a number or a choice its normal value, when it is a setting. Others have none that is known.
  *
- * The search button and the one for the quick wheel count when they are let go of by themselves, as they may also be
+ * The search button and the one that adds a row count when they are let go of by themselves, as they may also be
  * one of the open combo.
  *
  * Going back into the submenu that was left last finds the cursor where it was, at every level.
@@ -63,9 +66,15 @@ class Navigation {
     /* A page on the way to the one that is shown. */
     struct Level {
         const Page *page = nullptr;
-        int32_t cursor = 0;
-        int32_t scroll = 0;
+        int32_t cursor = 0;     /* a row of the page */
+        int32_t scroll = 0;     /* the first place in sight: see RowOrder */
         int32_t openedFrom = 0; /* the row on the page before it */
+        RowPath path;           /* also of a page that was opened from a row in another place */
+        bool hasPath = false;   /* not for one that no row leads to, such as what a search found */
+        bool isSteady = false;  /* it has the same rows each time, and so have those before it */
+        PinnedRows pinned;
+
+        [[nodiscard]] RowOrder order() const { return {*page, pinned}; }
     };
 
     constexpr Navigation() = default;
@@ -73,6 +82,9 @@ class Navigation {
 
     /* Applies one frame of input. */
     NavigationEvents update(const Input &input);
+
+    /* Opens the menu where it was, like the open combo. */
+    void open();
 
     /* The page stays, for the next time that the menu opens. */
     void close() {
@@ -86,11 +98,20 @@ class Navigation {
     /* Shows a page on top of the others. The one that is shown already starts again at its first row. */
     void show(const Page &page);
 
+    /* Fills the page on the screen again, after something else changed what is on it. */
+    void reload();
+
+    /* Like Circle, but does not close the menu. */
+    void goBack();
+
     /* 0 for none. */
     void setSearchButton(uint32_t button) { searchButton_ = button; }
-    void setWheelButton(uint32_t button) { wheelButton_ = button; }
+    void setAddButton(uint32_t button) { addButton_ = button; }
     void setCategories(bool shown) { wantsCategories_ = shown; }
     void setOpenCombo(uint32_t buttons) { openCombo_ = buttons; }
+
+    /* While one of them is used, the open combo does nothing. */
+    void setHotkeys(const HotkeyRule &rule) { hotkeys_ = rule; }
 
     /* Of a page, and of one that is beside the categories. */
     void setVisibleRows(int32_t rows, int32_t rowsBeside) {
@@ -105,10 +126,10 @@ class Navigation {
     [[nodiscard]] int32_t visibleRows() const { return categories() ? rowsBeside_ : visibleRows_; }
 
     /* Of the first page. */
-    [[nodiscard]] int32_t firstPageRows() const { return clamp(levels_[0].page->items.size(), 1, visibleRows_); }
+    [[nodiscard]] int32_t firstPageRows() const { return clamp(levels_[0].order().size(), 1, visibleRows_); }
 
     [[nodiscard]] uint32_t searchButton() const { return searchButton_; }
-    [[nodiscard]] uint32_t wheelButton() const { return wheelButton_; }
+    [[nodiscard]] uint32_t addButton() const { return addButton_; }
     [[nodiscard]] bool isOnFirstPage() const { return depth_ <= (categories() ? 2 : 1); }
 
     /* The first page while it is beside the menu, with the cursor on the category that is shown, or nullptr. */
@@ -120,11 +141,18 @@ class Navigation {
     /* Whether Square does something with the row under the cursor. */
     [[nodiscard]] bool canReset() const;
 
+    /* The row under the cursor in its own place, or empty when it cannot be found again later. This may open other
+     * pages: see ShownRows. */
+    [[nodiscard]] RowPath selectedPath() const;
+
     /* Where a search starts: from the page of a category it goes through the whole menu. */
     [[nodiscard]] const Page &searchedPage() const { return isOnFirstPage() ? *levels_[0].page : *top().page; }
 
     /* The page that is shown. */
     [[nodiscard]] const Level &top() const { return levels_[depth_ - 1]; }
+
+    /* From the first page to the one that is shown. */
+    [[nodiscard]] List<const Level> levels() const { return {levels_, depth_}; }
 
   private:
     enum Direction : uint8_t { Up, Down, Left, Right, DirectionCount };
@@ -137,7 +165,8 @@ class Navigation {
     void cancelTaps();
     void releaseDirections();
     bool keepsHoldingBack(const Input &input, NavigationEvents &events);
-    void refreshPage() const;
+    void refreshPage();
+    void comeBack();
     void finishFrame();
     void handlePage(const Input &input, NavigationEvents &events);
     void activate(const Item &item, NavigationEvents &events);
@@ -146,6 +175,7 @@ class Navigation {
     bool changesCategory(const Input &input);
 
     bool isOpen_ = false;
+    bool wasOpened_ = false;
     bool wantsCategories_ = false;
     uint32_t openCombo_ = 0;
     int32_t visibleRows_ = 1;
@@ -156,14 +186,27 @@ class Navigation {
     int32_t heldFrom_ = 0; /* the depth that Circle went back from while it is still held, or 0 */
     int32_t backFrames_ = 0;
     uint32_t searchButton_ = 0;
-    uint32_t wheelButton_ = 0;
+    uint32_t addButton_ = 0;
+    HotkeyRule hotkeys_;
     ButtonTap searchTap_;
-    ButtonTap wheelTap_;
+    ButtonTap addTap_;
 };
 
-/* The place of an item among the page's items, from 1 and without the headings. With the last index
- * this is their number. */
-int32_t pagePosition(const Page &page, int32_t index);
+/* Brings back the rows of the page on the screen, if they changed while this existed. */
+class ShownRows {
+  public:
+    explicit ShownRows(const Navigation &navigation);
+    ~ShownRows();
+    ShownRows(const ShownRows &) = delete;
+    ShownRows &operator=(const ShownRows &) = delete;
+
+  private:
+    const Navigation &navigation_;
+    uint32_t before_;
+};
+
+/* Tells whether a page has other rows than before. */
+uint32_t hashOfRows(const Page &page);
 
 /* The text on the right of an item's row: its value, or nothing. */
 void writeItemValue(const Item &item, TextWriter &out);

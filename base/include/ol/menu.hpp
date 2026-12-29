@@ -165,10 +165,21 @@ class Item {
         return item;
     }
 
+    /* What the saved places of the item call it, instead of a name made from its label. For a label that is in the
+     * player's language, that another row of the page has too, or that was changed. */
+    [[nodiscard]] constexpr Item id(const char *name) const {
+        Item item = *this;
+        item.id_ = name;
+        return item;
+    }
+
     [[nodiscard]] constexpr const char *label() const { return label_; }
 
     /* What about() got, or nullptr. */
     [[nodiscard]] constexpr const char *explanation() const { return explanation_; }
+
+    /* What id() got, or nullptr. */
+    [[nodiscard]] constexpr const char *fixedId() const { return id_; }
 
     [[nodiscard]] constexpr ItemKind kind() const { return kind_; }
     [[nodiscard]] constexpr bool showsPosition() const { return showsPosition_; }
@@ -205,6 +216,7 @@ class Item {
   private:
     const char *label_ = "";
     const char *explanation_ = nullptr;
+    const char *id_ = nullptr;
     ItemKind kind_ = ItemKind::Section;
     bool showsPosition_ = true;
     Icon icon_;
@@ -282,11 +294,11 @@ struct Page {
     Texture (*picture)(const Item &item) = nullptr;
 
     /* For a page that `opened` fills: its rows still work after another page was opened. A search on the page above it
-     * then finds them too. */
+     * then finds them too, and calls `opened` again before one of them is used. */
     bool keepsRows = false;
 
-    /* For a page with the same rows each time, on which `opened` only looks up their values. They can go on the quick
-     * wheel, which calls `opened` first. */
+    /* For a page with the same rows each time, on which `opened` only looks up their values. The player can only add rows
+     * to quick access and the like (see shortcuts.hpp) from pages with one of these two, or without `opened`. */
     bool hasFixedRows = false;
 
     /* Writes a short text beside its name in the list of categories. */

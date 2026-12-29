@@ -32,6 +32,12 @@
     "map_mark_add": { "uid": "0x9692ffdaab262ac", "address": "0x7112f00", "note": "style, place; its number" },
     "map_mark_move": { "uid": "0x1dc2b631b0098b0a", "address": "0x7114910", "note": "number, place; whether it is still there" },
     "mark_remove": { "uid": "0xb8555ab50d3c3625", "address": "0x7113d60", "note": "pointer to its number" },
+    "profile_state": { "uid": "0x8e7e5529d775cc9f", "address": "0x70b1a90", "note": "name of a person; 3 when it cannot get better any more" },
+    "profile_set_state": { "uid": "0xb99ba0e3611effbb", "address": "0x70b1af0", "note": "the same name, state" },
+    "profile_set": { "uid": "0x4fa3a918d3a62600", "address": "0x70add50", "note": "the same name, score: a negative number is worse" },
+    "profile_add": { "uid": "0x708516b9c4a33070", "address": "0x70afe00", "note": "the same name, reason, no entity; what the game itself uses, which also tells its scripts" },
+    "fitness_level": { "uid": "0x55413ad8fbd994c2", "address": "0x70ae5c0", "note": "person, kind, level from 0, whether it is found; points at 0x8 and hours at 0xc of the answer" },
+    "mark_name": { "uid": "0xddbb343e2839e45e", "address": "0x7114f20", "note": "number, key of a text" },
     "ped_can_ragdoll": { "uid": "0xa95ab1d54ed7c88f", "address": "0x703ed40" },
     "ped_max_breath": { "uid": "0xd7261add945bd73a", "address": "0x70534c0", "note": "seconds under water, -1 for the normal time" },
     "ped_set_focus": { "uid": "0x74c5d2daf356c98e", "address": "0x7087cb0", "note": "from 0 to 1" },
@@ -126,6 +132,7 @@
     "screen_position": { "uid": "0x3374f13934af2850", "address": "0x6f87400", "note": "of a place in the world, from 0 to 1; false when it is not on the screen" }
   },
   "addresses": {
+    "map_mark_remove": { "address": "0x2951590", "note": "16, number of a mark; also one of another script. Needs the lock" },
     "relationship": { "address": "0xc71f340", "note": "pointer; now at +0x17c, most at +0x188, held at +0x190" },
     "person_stats": { "address": "0xb543d30", "note": "pointer to the list of what Lucia and Jason can do" },
     "script_memory": { "address": "0xebc5210", "note": "pointer to the memory of the scripts" },

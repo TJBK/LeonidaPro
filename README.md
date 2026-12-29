@@ -47,7 +47,7 @@ https://xesurient.github.io/LeonidaPro/payloads.json
 | D-pad Left / Right | Change a value |
 | Square | Reset a value |
 | R3 | Search |
-| Triangle | Put a row on the quick wheel |
+| Triangle | Add a row to quick access, a hotkey, the quick wheel, or the top of its page |
 | Circle | Back, or hold it to close. The menu opens again on the same page |
 
 You need a jailbroken PS5 with an ELF loader. ps5debug is not needed. Do not use another menu at the same time.
@@ -56,7 +56,7 @@ You need a jailbroken PS5 with an ELF loader. ps5debug is not needed. Do not use
 
 | | |
 |---|---|
-| Game | `PPSA01547`, `PPSA38500` |
+| Game | `PPSA01547`, `PPSA38500`, `PPSA29660` (with `01.003.001`) |
 | Version | `01.003.001`, `01.002.001` |
 | Tested on | PS5 Pro, firmware 14.42, game `PPSA01547` `01.003.001` |
 
@@ -73,26 +73,27 @@ On any other version the menu stops without writing to the game. Options that yo
 - **Easter eggs in order**: those with several steps are numbered, with codes, times and buttons in the names.
 - **Go through a list** place by place. A check mark shows what the game counts as found, an eye where you have been.
 - **Phone scans**: goes to the next thing to scan and helps you to point the phone at it.
-- To your waypoint, your last vehicle or your own saved places.
+- To your waypoint, your last vehicle, your own saved places, or back to where you were.
 
 ### Everything else
 
 | Page | What is on it |
 |---|---|
-| **Player** | God mode, endless stamina and focus, no ragdoll, wanted level, flying, super jump, air dash, glide, slow motion |
-| **Fitness and relationship** | Levels and body of Lucia and Jason, training, and how well they get on |
+| **Player** | God mode, endless stamina and focus, no ragdoll, wanted level, flying, super jump, air dash, glide |
+| **Fitness and relationship** | Levels and body of Lucia and Jason, training, their criminal profile, and how well they get on |
 | **Weapons** | All weapons and special versions, endless ammo, aimbot and recoil, shooting range medals |
 | **Items** | Any item, a stash bag, or items on the ground to pick up |
-| **Clothes and looks** | The wardrobe, piece by piece |
-| **Vehicles** | Get any vehicle, parts and paint, a garage with 100 slots, boost, endless fuel |
+| **Clothes and looks** | The wardrobe, piece by piece, and body shape, with saved bodies |
+| **Vehicles** | Get any vehicle, let it drive to your waypoint, parts and paint, doors and lights, a garage with 100 slots, boost, endless fuel |
 | **Unlock collectibles** | One at a time, a whole list, or all of them |
 | **Money** | Cash and bank |
-| **People** | Bodyguards, people and animals, and the animals that Bret wants |
-| **World** | Weather, snow, time, traffic and people on the streets |
+| **People** | Bodyguards, on the map in the colour you like and in their own cars behind you, people and animals, and the animals that Bret wants |
+| **World** | Weather, snow, time, slow motion, traffic and people on the streets, master key, safe codes, the whole map |
 | **Camera** | Field of view, first person, free, top-down and orbit camera |
 | **Chaos** | Meteor shower, black hole, explosions, launching vehicles |
-| **Misc** | 60 FPS, resolution, overlay, radio, master key, safe codes, the whole map |
-| **Settings** | Themes, size and place of the menu, and its buttons |
+| **Display and sound** | 60 FPS, resolution, overlay, radio |
+| **Quick access** | Your own page with rows from anywhere in the menu |
+| **Settings** | Themes, size and place of the menu, its buttons, and hotkeys |
 
 The **overlay** shows FPS, frame times, temperatures, fan speed and more, with one switch for all of it.
 

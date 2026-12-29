@@ -1,7 +1,9 @@
 #include "ol/clothes.hpp"
+#include "core/outfit_abi.hpp"
 
 #include "core/item_catalog.hpp"
 #include "core/item_text.hpp"
+#include "core/person_look.hpp"
 #include "core/spawn.hpp"
 #include "ol/game.hpp"
 #include "ol/game_text.hpp"
@@ -16,6 +18,95 @@ constexpr uint32_t waitFrames = 300;
 constexpr uint32_t usualStyle = 0x44e21c90;
 constexpr uint32_t forMen = 0xba83522e; /* tags of items */
 constexpr uint32_t forWomen = 0x207ec4af;
+
+bool isGarmentSlot(ClothesSlot slot) {
+    switch (slot) {
+    case ClothesSlot::TShirts:
+    case ClothesSlot::TankTops:
+    case ClothesSlot::CropTops:
+    case ClothesSlot::Corsets:
+    case ClothesSlot::BaseTops:
+    case ClothesSlot::Shirts:
+    case ClothesSlot::Sweatshirts:
+    case ClothesSlot::Hoodies:
+    case ClothesSlot::Jackets:
+    case ClothesSlot::Gilets:
+    case ClothesSlot::BodyArmour:
+    case ClothesSlot::ArmourArms:
+    case ClothesSlot::Vests:
+    case ClothesSlot::Coats:
+    case ClothesSlot::Trousers:
+    case ClothesSlot::Shorts:
+    case ClothesSlot::Skirts:
+    case ClothesSlot::BaseBottoms:
+    case ClothesSlot::ArmourLegs:
+    case ClothesSlot::Undies:
+    case ClothesSlot::Underwear:
+    case ClothesSlot::Dresses:
+    case ClothesSlot::Overalls:
+    case ClothesSlot::Swimsuits:
+    case ClothesSlot::Costumes:
+    case ClothesSlot::Bodysuit:
+    case ClothesSlot::Lingerie:
+    case ClothesSlot::Towel:
+    case ClothesSlot::Shoes:
+    case ClothesSlot::Boots:
+    case ClothesSlot::Socks:
+    case ClothesSlot::Hats:
+    case ClothesSlot::Helmets:
+    case ClothesSlot::Masks:
+    case ClothesSlot::FaceCloths:
+    case ClothesSlot::Headbands:
+    case ClothesSlot::Headphones:
+    case ClothesSlot::Goggles:
+    case ClothesSlot::Sunglasses:
+    case ClothesSlot::Glasses:
+    case ClothesSlot::Gloves:
+    case ClothesSlot::Watches:
+    case ClothesSlot::Bracelets:
+    case ClothesSlot::LeftBracelets:
+    case ClothesSlot::Rings:
+    case ClothesSlot::Necklaces:
+    case ClothesSlot::Earrings:
+    case ClothesSlot::LobePiercings:
+    case ClothesSlot::LeftEarPiercings:
+    case ClothesSlot::RightEarPiercings:
+    case ClothesSlot::NosePiercings:
+    case ClothesSlot::LipPiercings:
+    case ClothesSlot::LeftBrowPiercings:
+    case ClothesSlot::RightBrowPiercings:
+    case ClothesSlot::Grillz:
+    case ClothesSlot::Anklets:
+    case ClothesSlot::Aprons:
+    case ClothesSlot::BackPacks:
+    case ClothesSlot::Badges:
+    case ClothesSlot::BagStraps:
+    case ClothesSlot::Camera:
+    case ClothesSlot::Cape:
+    case ClothesSlot::GunStraps:
+    case ClothesSlot::HolstersLeg:
+    case ClothesSlot::Lights:
+    case ClothesSlot::Medical:
+    case ClothesSlot::Slings:
+    case ClothesSlot::Suspenders:
+    case ClothesSlot::Tapes:
+    case ClothesSlot::Wigs:
+    case ClothesSlot::Neckwear:
+    case ClothesSlot::HairAccessories:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* NPC-only pieces are not always in the item catalog, so fall back to their slot.
+ * Unknown slots are body parts or tattoos, which must stay on. */
+bool isGarmentPiece(const ClothesPiece &piece, const ItemCatalog &catalog) {
+    if (isGarmentSlot(piece.slot)) {
+        return true;
+    }
+    return catalog.find(piece.id).group == ItemGroup::Garment;
+}
 
 /* --- All pieces of the game ------------------------------------------------------------------------ */
 
@@ -187,14 +278,7 @@ TattooArea tattooAreaOf(const CatalogItem &item, ClothesSlot slot) {
 
 /* --- What a person wears --------------------------------------------------------------------------- */
 
-struct Look {
-    uint8_t unknown[0x160];
-    uint32_t count;
-    uint32_t unknown2;
-    uintptr_t groups[64]; /* of three pieces each */
-};
-
-static_assert(offsetof(Look, groups) == 0x168, "what people wear must match the game");
+using detail::Look;
 
 struct WornPiece {
     uintptr_t info;
@@ -212,9 +296,7 @@ struct StyledPiece {
 /* Calls `visit` for each piece until it returns true. */
 template <typename Visit> void visitWorn(const Entity &wearer, Visit visit) {
     constexpr uint32_t inGroup = 3;
-    auto *const lookOf = addresses::personLook.function<uintptr_t(uint32_t)>();
-    const uintptr_t object = wearer.object();
-    const uintptr_t look = object && lookOf ? lookOf(memory::read<uint32_t>(object + values::entityId.get())) : 0;
+    const uintptr_t look = detail::lookOf(wearer);
     const uint32_t count = look ? memory::read<uint32_t>(look + offsetof(Look, count)) : 0;
     for (uint32_t i = 0; i < count && i < mostClothesOnPerson; i++) {
         const uintptr_t group =
@@ -245,9 +327,7 @@ struct Draft {
 static_assert(offsetof(Draft, count) == 0x4c, "outfit drafts must match the game");
 static_assert(sizeof(Draft) == 0x80, "outfit drafts must match the game");
 
-struct UnusedOptions {
-    uint64_t zero[8];
-}; /* passed by value */
+using UnusedOptions = detail::OutfitLoadOptions;
 
 constexpr ClothesSlot tops[] = {
     ClothesSlot::TShirts, ClothesSlot::TankTops,    ClothesSlot::CropTops, ClothesSlot::Corsets,
@@ -284,7 +364,8 @@ bool contains(List<const ClothesSlot> slots, ClothesSlot wanted) {
 /* Changes the clothes of one person at a time. */
 class Tailor {
   public:
-    bool start(const Entity &wearer, List<const ClothesPiece> putOn, List<const ClothesSlot> takeOff) {
+    bool start(const Entity &wearer, List<const ClothesPiece> putOn, List<const ClothesSlot> takeOff,
+               bool dressed = true) {
         if (isBusy_ || !wearer || !areKnown(needs<Clothes::needs>)) {
             return false;
         }
@@ -294,7 +375,7 @@ class Tailor {
         }
         wearer_ = Person(wearer.handle());
         started_ = pacedFrames();
-        isBusy_ = natives::outfitDraftCopy.call<bool>(wearer_, draft_) && fill(putOn, takeOff) && load();
+        isBusy_ = natives::outfitDraftCopy.call<bool>(wearer_, draft_) && fill(putOn, takeOff, dressed) && load();
         if (!isBusy_) {
             free();
         }
@@ -309,7 +390,7 @@ class Tailor {
         }
         const bool isLoaded = outfit_.isLoaded();
         if (isLoaded && wearer_) {
-            wearer_.wear(outfit_);
+            wearer_.wearEdited(outfit_);
         }
         if (isLoaded || pacedFrames() - started_ > waitFrames) {
             free();
@@ -334,16 +415,6 @@ class Tailor {
             }
         }
         return 0;
-    }
-
-    [[nodiscard]] bool hasAny(List<const ClothesSlot> slots) const {
-        // NOLINTNEXTLINE(readability-use-anyofallof): there is no standard library here
-        for (const ClothesSlot slot : slots) {
-            if (pieceIn(slot) != 0) {
-                return true;
-            }
-        }
-        return false;
     }
 
     void removeFrom(ClothesSlot slot) const {
@@ -392,29 +463,60 @@ class Tailor {
         return false;
     }
 
-    /* Nobody goes out without the clothes that they need. */
-    [[nodiscard]] bool dress(MadeFor madeFor) const {
-        if (madeFor == MadeFor::Anyone || hasAny(inOnePiece)) {
-            return true;
+    struct Missing {
+        bool top = false;
+        bool bottom = false;
+    };
+
+    /* What somebody still needs before they go out. */
+    template <typename IsWorn> static Missing missingFrom(MadeFor madeFor, const IsWorn &isWorn) {
+        const auto isAnyWorn = [&](List<const ClothesSlot> slots) {
+            // NOLINTNEXTLINE(readability-use-anyofallof): there is no standard library here
+            for (const ClothesSlot slot : slots) {
+                if (isWorn(slot)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (madeFor == MadeFor::Anyone || isAnyWorn(inOnePiece)) {
+            return {};
         }
-        const bool isAlwaysCovered = madeFor == MadeFor::Women || pieceIn(ClothesSlot::Jackets) != 0;
-        const bool needsTop = isAlwaysCovered && !hasAny(tops);
-        const bool needsBottom = !hasAny(bottoms);
-        return (!needsTop || addAnyFrom(ClothesSlot::TShirts, madeFor)) &&
-               (!needsBottom || addAnyFrom(ClothesSlot::Trousers, madeFor));
+        const bool needsTop = madeFor == MadeFor::Women || isWorn(ClothesSlot::Jackets);
+        return {.top = needsTop && !isAnyWorn(tops), .bottom = !isAnyWorn(bottoms)};
     }
 
-    [[nodiscard]] bool fill(List<const ClothesPiece> putOn, List<const ClothesSlot> takeOff) const {
+    /* Before this change. */
+    [[nodiscard]] bool wasDressed(MadeFor madeFor) const {
+        const Clothes clothes = wearer_.clothes();
+        const Missing missing =
+            missingFrom(madeFor, [&](ClothesSlot slot) { return static_cast<bool>(clothes.pieceIn(slot)); });
+        return !missing.top && !missing.bottom;
+    }
+
+    [[nodiscard]] bool addMissing(MadeFor madeFor) const {
+        const Missing missing = missingFrom(madeFor, [this](ClothesSlot slot) { return pieceIn(slot) != 0; });
+        return (!missing.top || addAnyFrom(ClothesSlot::TShirts, madeFor)) &&
+               (!missing.bottom || addAnyFrom(ClothesSlot::Trousers, madeFor));
+    }
+
+    [[nodiscard]] bool fill(List<const ClothesPiece> putOn, List<const ClothesSlot> takeOff, bool dressed) const {
         for (const ClothesSlot slot : takeOff) {
             removeFrom(slot);
         }
         for (const ClothesPiece &piece : putOn) {
             removeRivalsOf(piece.slot);
-            if (!add(piece)) {
-                return false;
-            }
         }
-        return dress(wearer_.clothes().madeFor());
+        bool isAnyAdded = putOn.size() == 0;
+        for (const ClothesPiece &piece : putOn) {
+            isAnyAdded |= add(piece);
+        }
+        if (!isAnyAdded) {
+            return false;
+        }
+        /* Who is dressed stays dressed. Everybody else can put an outfit together piece by piece. */
+        const MadeFor madeFor = wearer_.clothes().madeFor();
+        return !dressed || !wasDressed(madeFor) || addMissing(madeFor);
     }
 
     [[nodiscard]] bool load() {
@@ -521,6 +623,17 @@ List<ClothesPiece> Clothes::pieces(List<ClothesPiece> room) const {
     return {room.begin(), used};
 }
 
+List<ClothesPiece> Clothes::garments(List<ClothesPiece> room) const {
+    const ItemCatalog catalog;
+    int32_t used = 0;
+    for (const ClothesPiece &piece : pieces(room)) {
+        if (isGarmentPiece(piece, catalog)) {
+            room[used++] = piece;
+        }
+    }
+    return {room.begin(), used};
+}
+
 MadeFor Clothes::madeFor() const {
     MadeFor result = MadeFor::Anyone;
     visitWorn(wearer_, [&](const StyledPiece &worn) {
@@ -532,6 +645,18 @@ MadeFor Clothes::madeFor() const {
 
 bool Clothes::change(List<const ClothesPiece> putOn, List<const ClothesSlot> takeOff) const {
     return tailor.start(wearer_, putOn, takeOff);
+}
+
+bool Clothes::strip() const {
+    static ClothesPiece room[mostClothesOnPerson];
+    static ClothesSlot slots[mostClothesOnPerson];
+    int32_t count = 0;
+    for (const ClothesPiece &piece : garments(room)) {
+        if (count < mostClothesOnPerson) {
+            slots[count++] = piece.slot;
+        }
+    }
+    return tailor.start(wearer_, {}, {slots, count}, false);
 }
 
 bool Clothes::isChanging() {

@@ -297,6 +297,10 @@ template <int32_t place> void putOne() {
     }
 }
 
+constexpr Setting settings[] = {
+    {"hunting_deck", deck, deckNames, 0},
+};
+
 constexpr auto huntingNeeds =
     listOf<personNeeds, menu::natives::pedIgnoreEvents, natives::pedStopTasks, natives::entityFreeze,
            natives::entityHealth, natives::surfaceHeight>;
@@ -333,6 +337,7 @@ const List<const Deck> decks = allDecks;
 const Page huntingPage = {.title = "Hunting for Bret", .items = items};
 
 const Feature huntingFeature = {
+    .settings = settings,
     .init =
         [] {
             orderCount = nextOrder = 0;

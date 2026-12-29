@@ -32,8 +32,8 @@ TEST(oneSwitchHidesAllOfItAndKeepsTheChoices) {
     framesOf(16'667, 40);
     CHECK(test::shows(" FPS<"));
     test::openMenu();
-    CHECK(test::choose("Misc Menu"));
-    CHECK(test::choose("Overlay Menu"));
+    CHECK(test::choose("Display and sound"));
+    CHECK(test::choose("Overlay"));
     CHECK(test::choose("Show the overlay"));
     framesOf(16'667, 40);
     CHECK(!test::shows(" FPS<"));
@@ -108,8 +108,8 @@ TEST(showsTheTemperatures) {
     CHECK(test::shows("#5CE07A\">60 \u00b0C</font>"));
     CHECK(test::shows("#B4B4B4\">--</font>"));
     test::openMenu();
-    CHECK(test::choose("Misc Menu"));
-    CHECK(test::choose("Overlay Menu"));
+    CHECK(test::choose("Display and sound"));
+    CHECK(test::choose("Overlay"));
     CHECK(test::choose("Temperature unit"));
     test::game.cpuTemperature = 95;
     test::frames(61);
@@ -256,4 +256,16 @@ TEST(aSingleReadingHasNoLineBefore) {
     test::frames(61);
     CHECK(test::shows(">GPU </font>"));
     CHECK(!test::shows("|"));
+}
+
+TEST(countsTheFramesThatTheMenuMissed) {
+    test::start("fps=1\nfps_lows=1");
+    test::game.clock = 1;
+    test::frame();
+    for (int32_t i = 0; i < 80; i++) {
+        test::game.frameIndex++; /* one without the menu */
+        framesOf(33'334, 1);
+    }
+    CHECK(test::shows(">60</font>"));
+    CHECK(test::shows("SLOWEST 16.7 ms"));
 }

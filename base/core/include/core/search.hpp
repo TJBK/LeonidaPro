@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ol/menu.hpp"
+#include "core/origin.hpp"
 
 namespace ol {
 
@@ -8,17 +8,10 @@ namespace ol {
  * rows, which work there as they do on their own page. A search from that page starts where the last one did. */
 const Page &search(const Page &page, const char *text);
 
-/* A row and the page that it is on. */
-struct PageRow {
-    const Page *page;
-    const Item *item;
-};
-
-/* Where a row was found, when the page is the one with the results. Any other row is on its own page. */
-PageRow originOf(const Page &page, const Item &item);
-
-/* The same, for a row that is about to be used. Pages share their rows, so this opens its page again first. */
-PageRow openOrigin(const Page &page, const Item &item);
+/* Whether it is the page with the results, whose rows are those of others: see origin.hpp. */
+bool isSearchPage(const Page &page);
+PageRow openFound(const Item &item);
+RowPath pathOfFound(const Item &item);
 
 /* The last text that was searched for. */
 const char *lastSearch();

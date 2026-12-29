@@ -33,7 +33,7 @@ void beginNormally(const char *settings) {
 void chooseIt() {
     test::openMenu();
     if (!test::select("60 FPS")) { /* the menu opens where it was left */
-        CHECK(test::choose("Misc Menu"));
+        CHECK(test::choose("Display and sound"));
     }
     CHECK(test::choose("60 FPS"));
     test::press(test::openCombo);

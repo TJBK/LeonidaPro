@@ -1,3 +1,5 @@
+#include <iterator>
+
 #include "check.hpp"
 #include "fake_wardrobe.hpp"
 
@@ -161,6 +163,38 @@ TEST(neverLeavesSomebodyWithoutClothes) {
     CHECK(town.wardrobe.worn() == Ids({Blouse, Jeans, Nose}));
 }
 
+TEST(buildsAnOutfitPieceByPieceAfterTakingEverythingOff) {
+    test::start();
+    Town town;
+    town.wardrobe.sell(3, ClothesSlot::Hair, FakeWardrobe::men, FakeWardrobe::body);
+    town.wardrobe.wear({Nose, 3, Tee, Chinos});
+    CHECK(clothes().strip());
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({3, Nose}));
+
+    /* Putting on a top does not bring back the trousers that were taken off. */
+    CHECK(clothes().putOn({.id = Shirt, .slot = ClothesSlot::Shirts}));
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({3, Nose, Shirt}));
+    CHECK(clothes().putOn({.id = Chinos, .slot = ClothesSlot::Trousers}));
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({3, Chinos, Nose, Shirt}));
+}
+
+TEST(stripsEveryGarmentSlot) {
+    test::start();
+    test::FakeWardrobe wardrobe;
+    wardrobe.add(1, ClothesSlot::Undies);
+    wardrobe.add(2, ClothesSlot::Towel);
+    wardrobe.add(3, ClothesSlot::Aprons);
+    wardrobe.add(4, ClothesSlot::BackPacks);
+    wardrobe.sell(5, ClothesSlot::Hair, FakeWardrobe::men, FakeWardrobe::body);
+    wardrobe.wear({1, 2, 3, 4, 5});
+    CHECK(clothes().strip());
+    test::frame();
+    CHECK(wardrobe.worn() == Ids({5}));
+}
+
 TEST(putsSomethingUnderAJacket) {
     test::start();
     Town town;
@@ -173,6 +207,19 @@ TEST(putsSomethingUnderAJacket) {
     CHECK(town.wardrobe.worn() == Ids({Tee, Chinos, Nose, Shirt}));
 }
 
+TEST(keepsAWholeOutfitTogether) {
+    test::start();
+    Town town;
+    town.wardrobe.wear({Nose, Tee, Chinos});
+    const ClothesPiece outfit[] = {
+        {.id = Shirt, .slot = ClothesSlot::Shirts},
+        {.id = Blazer, .slot = ClothesSlot::Jackets},
+    };
+    CHECK(clothes().change(outfit, {}));
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({Tee, Chinos, Nose, Shirt, Blazer}));
+}
+
 TEST(saysWhenTheGameRefusesClothes) {
     test::start();
     Town town;
@@ -182,4 +229,51 @@ TEST(saysWhenTheGameRefusesClothes) {
     CHECK(!clothes().putOn({.id = Beret, .slot = ClothesSlot::Hats}));
     test::frames(2);
     CHECK(town.wardrobe.worn() == Ids({Cap, Tee, Chinos, Nose}));
+}
+
+TEST(leavesOutWhatTheGameRefuses) {
+    test::start();
+    const Town town;
+    const ClothesPiece outfit[] = {
+        {.id = 12345, .slot = ClothesSlot::Shirts},
+        {.id = Beret, .slot = ClothesSlot::Hats},
+    };
+    CHECK(clothes().change(outfit, {}));
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({Beret, Tee, Chinos, Nose}));
+}
+
+TEST(knowsThePiecesOfTheFirstOutfitAfterEveryChange) {
+    test::start();
+    Town town;
+    town.wardrobe.wearOutfit({Cap, Tee, Chinos, Nose}, {Cap, Nose});
+    CHECK(clothes().strip());
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({Nose}));
+
+    const ClothesPiece own[] = {
+        {.id = Cap, .slot = ClothesSlot::Hats},
+        {.id = Tee, .slot = ClothesSlot::TShirts},
+        {.id = Chinos, .slot = ClothesSlot::Trousers},
+    };
+    CHECK(clothes().change(own, {}));
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({Cap, Tee, Chinos, Nose}));
+    CHECK_EQUAL(town.wardrobe.loads, 1);
+
+    /* Another outfit of the game does not need the first one. */
+    Player::current().wear({.id = 1, .variant = 2});
+    CHECK_EQUAL(town.wardrobe.loads, 0);
+}
+
+TEST(keepsNoOutfitForSomebodyWhoIsGone) {
+    test::start();
+    Town town;
+    town.wardrobe.wearOutfit({Cap, Tee, Chinos, Nose}, {});
+    CHECK(clothes().takeOff(ClothesSlot::Hats));
+    test::frame();
+    CHECK_EQUAL(town.wardrobe.loads, 1);
+    test::put(addresses::entityObject, +[](const Handle * /*entity*/) { return uintptr_t{0}; });
+    test::frame();
+    CHECK_EQUAL(town.wardrobe.loads, 0);
 }

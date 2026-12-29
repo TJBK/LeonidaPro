@@ -17,9 +17,14 @@ from pathlib import Path
 IMAGE_BASE = 0x400000  # the headers count from 0, the game runs from here
 
 PT_LOAD = 1
+PT_DYNAMIC = 2
+PT_GNU_RELRO = 0x6474E552
 PT_SCE_RELRO = 0x61000010
 PT_GNU_EH_FRAME = 0x6474E550
 PF_X = 1
+DT_RELA = 7
+DT_RELASZ = 8
+R_X86_64_RELATIVE = 8
 ENTRY_HAS_SEGMENT = 0x800
 
 
@@ -52,6 +57,8 @@ class Eboot:
             raise ValueError(f"{path}: has no function table")
         self.eh_frame_hdr = unwind[0]
         self.segments = self._segments(elf, headers)
+        self.constants = next(((h[3] + IMAGE_BASE, h[5]) for h in headers if h[0] == PT_GNU_RELRO), (0, 0))
+        self.dynamic = next(((h[3] + IMAGE_BASE, h[5]) for h in headers if h[0] == PT_DYNAMIC), (0, 0))
 
     def _segments(self, elf: int, headers: list[tuple]) -> list[Segment]:
         """The parts that are loaded. In a SELF their place in the file comes from its own table."""
@@ -96,6 +103,20 @@ class Eboot:
             size = struct.unpack("<i", self.read(base + record + 12, 4))[0]
             found.append((base + start, size))
         return sorted(found)
+
+    def function_pointers(self) -> dict[int, int]:
+        """Every place in the game's constant data that points into its code, and where it points."""
+        tags = dict(struct.iter_unpack("<QQ", self.read(*self.dynamic)))
+        code = next(s for s in self.segments if s.code)
+        first, size = self.constants
+        found = {}
+        table = self.read(tags[DT_RELA] + IMAGE_BASE, tags[DT_RELASZ])
+        for place, info, target in struct.iter_unpack("<QQq", table):
+            place, target = place + IMAGE_BASE, target + IMAGE_BASE
+            is_pointer = info == R_X86_64_RELATIVE and code.start <= target < code.end
+            if is_pointer and first <= place < first + size:
+                found[place] = target
+        return found
 
     def natives(self) -> list[Native]:
         functions = self.functions()

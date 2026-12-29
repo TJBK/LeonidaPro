@@ -21,8 +21,8 @@ const Feature jumpFeature = {.frame = jumpAhead};
 Circle goes back a page; holding it for half a second closes the menu, which opens on the same page again.
 
 While the menu is open, the game does not see the D-pad, Cross and Circle, nor R3 when that searches, nor Square on a
-row that it can reset, nor Triangle in a menu with the [quick wheel](quick-wheel.md). Your features do not see them
-either. The game keeps the sticks and all other buttons.
+row that it can reset, nor Triangle in a menu where rows can be [added to something](shortcuts.md). Your features do not
+see them either. The game keeps the sticks and all other buttons.
 
 `hideWhileHeld(buttons::r3, buttons::padUp)` keeps a button of your own from the game while another one is held.
 `slowRightStick(0.5F)` lets the game see the right stick moved half as far in this frame, such as near something that

@@ -48,8 +48,12 @@ CallCode encodeCall(uint64_t from, uint64_t to);
 CallCode encodeJump(uint64_t from, uint64_t to);
 bool isCall(const CallCode &code, uint64_t from, uint64_t to);
 
-/* Whether an address is within the game's own image. */
+/* Whether an address is within the game's own image. Backports and other tools map their code right behind it, which does
+ * not count. */
 bool isInImage(uint64_t base, uint64_t address);
+
+/* Whether two of these slots lead to the same small part of memory outside the game, as those of a menu do. */
+bool areFromOneMenu(uint64_t base, std::span<const uint64_t> slotValues);
 
 /* What was read from the shared block for one save, in this order. */
 struct SettingsCopy {

@@ -602,3 +602,228 @@ TEST(theRelationshipChangesInTheGamesWay) {
     CHECK_EQUAL(Tier::args[0].i, 3);
     CHECK_EQUAL(data.bond[0x191], 1);
 }
+
+/* --- The fifth level of Lucia's strength ----------------------------------------------------------- */
+
+TEST(onlyLuciaHasAFifthLevelOfStrength) {
+    begin();
+    set(recordIn(0) + 0x14, 4);
+    const AppRecord lucia = AppRecord::of(Who::Lucia);
+    CHECK_EQUAL(lucia.level(Skill::Strength), 5);
+    CHECK(!lucia.setLevel(Skill::Stamina, 5));
+    CHECK(!AppRecord::of(Who::Jason).setLevel(Skill::Strength, 5));
+
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::shows(">Level 5<"));
+    CHECK(test::choose("Max out Lucia and Jason"));
+    CHECK_EQUAL(lucia.level(Skill::Strength), 5); /* not taken away */
+    CHECK_EQUAL(AppRecord::of(Who::Jason).level(Skill::Strength), 4);
+
+    CHECK(test::select("Strength level"));
+    test::press(buttons::padLeft);
+    test::press(buttons::cross);
+    CHECK_EQUAL(lucia.level(Skill::Strength), 4);
+    test::press(buttons::padRight);
+    test::press(buttons::cross);
+    CHECK_EQUAL(lucia.level(Skill::Strength), 5);
+
+    CHECK(test::select("Person"));
+    test::press(buttons::padRight);
+    CHECK(!test::shows(">Level 5<"));
+    CHECK(test::select("Strength level"));
+    for (int32_t i = 0; i < 6; i++) {
+        test::press(buttons::padRight);
+        test::press(buttons::cross);
+        CHECK(AppRecord::of(Who::Jason).level(Skill::Strength) <= 4);
+    }
+
+    set(recordIn(1) + 0x14, 4); /* not one that the game has */
+    CHECK(!AppRecord::of(Who::Jason));
+}
+
+/* --- What the game asks for ------------------------------------------------------------------------- */
+
+namespace {
+
+struct Rules {
+    int32_t unknown[2];
+    int32_t points;
+    int32_t hours;
+};
+Rules rules;
+
+/* All levels of all skills ask for the same. */
+void useRules(int32_t points, int32_t hours) {
+    rules = {.unknown = {}, .points = points, .hours = hours};
+    test::put(
+        menu::natives::fitnessLevel, +[](NativeContext *context) {
+            CHECK(static_cast<uint32_t>(context->args[0].u) == 0xd058819fU || static_cast<uint32_t>(context->args[0].u) == 0x072b3ff4U);
+            *static_cast<bool *>(const_cast<void *>(context->args[3].p)) = context->args[2].i < 5;
+            context->result[0].u = at(reinterpret_cast<const uint8_t *>(&rules));
+        });
+}
+
+} // namespace
+
+TEST(theTrainingTimeIsFilled) {
+    begin();
+    useRules(60, 72);
+    const AppRecord lucia = AppRecord::of(Who::Lucia);
+    CHECK_EQUAL(lucia.timeLeft(Skill::Strength), hour);
+    CHECK_EQUAL(lucia.timeLeft(Skill::Stamina), 40 * hour);
+    CHECK_EQUAL(lucia.fullTime(Skill::Strength), 72 * hour);
+    CHECK_EQUAL(lucia.fullTime(Skill::Focus), 0);
+    CHECK(!lucia.fillTime(Skill::Focus));
+
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::select("Strength time left"));
+    CHECK(test::shows(">1 of 72 h<"));
+    CHECK(test::choose("Fill the training time"));
+    CHECK_EQUAL(numberAt(times[0]), clockNow + (72 * hour));
+    CHECK_EQUAL(numberAt(times[0] + 8), clockNow + (72 * hour));
+    CHECK_EQUAL(numberAt(times[0] + 16), clockNow - 5);
+    CHECK_EQUAL(numberAt(times[0] + 24), clockNow + 900);
+    CHECK_EQUAL(numberAt(times[1]), clockNow + hour);
+    CHECK_EQUAL(lucia.weeks(Skill::Strength), 0);
+
+    set(times[0], clockNow - 50); /* it ran out */
+    CHECK_EQUAL(lucia.timeLeft(Skill::Strength), 0);
+    CHECK(test::choose("Finish this week's training"));
+    CHECK_EQUAL(numberAt(times[0]), clockNow + (72 * hour));
+    CHECK_EQUAL(lucia.weeks(Skill::Strength), 1);
+}
+
+TEST(aMissingTrainingTimeIsAdded) {
+    begin();
+    useRules(60, 48);
+    uint8_t *const list = addList(recordIn(0) + 0x68, 0x2000, {{clockNow - 5, 9}});
+    const AppRecord lucia = AppRecord::of(Who::Lucia);
+    CHECK_EQUAL(lucia.timeLeft(Skill::Stamina), 0);
+    CHECK(lucia.fillTime(Skill::Stamina));
+    CHECK_EQUAL(numberAt(data.scripts + 0x2010), 2);
+    CHECK_EQUAL(numberAt(list + 8), clockNow + (48 * hour));
+    CHECK_EQUAL(numberAt(list + 12), 0);
+    addList(recordIn(0) + 0x68, 0x2000, std::vector<std::pair<int32_t, int32_t>>(11, {5, 9}));
+    const Memory before = data;
+    CHECK(!lucia.fillTime(Skill::Strength)); /* no room */
+    CHECK_EQUAL(std::memcmp(&before, &data, sizeof data), 0);
+}
+
+TEST(strangeRulesAreNotUsed) {
+    begin();
+    const AppRecord lucia = AppRecord::of(Who::Lucia);
+    CHECK_EQUAL(lucia.fullTime(Skill::Strength), 24 * hour); /* a game without the native */
+    useRules(-4, 1'000'000);
+    CHECK_EQUAL(lucia.fullTime(Skill::Strength), 24 * hour);
+    addList(recordIn(0) + 0x50, 0x2400, {});
+    CHECK(lucia.prepareLevel(Skill::Strength));
+    CHECK_EQUAL(lucia.points(Skill::Strength), 200);
+    begin();
+    useRules(60, 72);
+    addList(recordIn(0) + 0x50, 0x2400, {});
+    CHECK(AppRecord::of(Who::Lucia).prepareLevel(Skill::Strength));
+    CHECK_EQUAL(AppRecord::of(Who::Lucia).points(Skill::Strength), 60);
+}
+
+/* --- The criminal profile in the way of the game ---------------------------------------------------- */
+
+namespace {
+
+bool isDeaf;    /* the game does not do what it is asked */
+int32_t resets; /* of the state */
+std::vector<uint32_t> reasons;
+
+uint8_t *placeOf(const NativeContext *context) {
+    return static_cast<uint32_t>(context->args[0].u) == 0x2fe5af54U ? personIn(0, 3) : personIn(1, 15);
+}
+
+void useProfileNatives() {
+    isDeaf = false;
+    resets = 0;
+    reasons.clear();
+    test::put(addresses::objectNumber, +[](uint32_t *number) { *number = 9; }); /* a script runs */
+    test::put(
+        menu::natives::profileAdd, +[](NativeContext *context) {
+            reasons.push_back(static_cast<uint32_t>(context->args[1].u));
+            if (isDeaf) {
+                return;
+            }
+            float score = 0.0F; /* to the end of the next step, as in the game */
+            std::memcpy(&score, placeOf(context) + 0x14c, sizeof score);
+            const float down = score > -11.0F ? -25.0F : score > -41.0F ? -55.0F : reasons.back() == 0x5bf31c91 ? -70.0F : -85.0F;
+            const float up = score <= -71.0F ? -55.0F : score <= -41.0F ? -25.0F : 0.0F;
+            set(placeOf(context) + 0x14c, reasons.back() == 0xa03e7082 ? up : down);
+        });
+    test::put(menu::natives::profileState, +[](NativeContext *context) { context->result[0].i = numberAt(placeOf(context) + 0x150); });
+    test::put(
+        menu::natives::profileSetState, +[](NativeContext *context) {
+            resets++;
+            set(placeOf(context) + 0x150, static_cast<int32_t>(context->args[1].i));
+        });
+    test::put(
+        menu::natives::profileSet, +[](NativeContext *context) {
+            if (!isDeaf) {
+                set(placeOf(context) + 0x14c, context->args[1].f);
+            }
+        });
+}
+
+} // namespace
+
+TEST(theGameChangesTheCriminalProfileItself) {
+    begin();
+    CHECK(!fitness::changeProfile(Who::Lucia, Profile::Violent)); /* a game without those natives */
+    useProfileNatives();
+    CHECK(!fitness::changeProfile(Who::Lucia, Profile::Irredeemable));
+    CHECK(fitness::changeProfile(Who::Lucia, Profile::Violent));
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Violent);
+    CHECK_EQUAL(resets, 0);
+    CHECK(reasons == std::vector<uint32_t>{0x5bf31c91});
+    CHECK(fitness::changeProfile(Who::Jason, Profile::Hardened));
+    CHECK(fitness::profileOf(Who::Jason) == Profile::Hardened);
+    CHECK_EQUAL(resets, 1);
+}
+
+TEST(aProfileThatTheGameDoesNotChangeIsWritten) {
+    begin();
+    useProfileNatives();
+    isDeaf = true;
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::select("Criminal profile"));
+    test::press(buttons::padRight);
+    test::press(buttons::cross);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened); /* it gets some time for it */
+    test::frames(40);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Violent);
+}
+
+TEST(theGameHearsOfEachChangeOnce) {
+    begin();
+    useProfileNatives();
+    constexpr Profile all[] = {Profile::Professional, Profile::Hardened, Profile::Violent, Profile::Psycho};
+    for (const Profile from : all) {
+        for (const Profile to : all) {
+            CHECK(fitness::setProfile(Who::Lucia, from));
+            reasons.clear();
+            CHECK(fitness::changeProfile(Who::Lucia, to));
+            CHECK(fitness::profileOf(Who::Lucia) == to);
+            CHECK_EQUAL(reasons.size(), from == to ? 0U : 1U);
+        }
+    }
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::select("Criminal profile")); /* Psycho now */
+    test::press(buttons::padLeft);
+    test::press(buttons::cross);
+    CHECK(test::game.help.empty() || test::game.help.find("criminal profile") == std::string::npos);
+    test::frames(20); /* the check comes first */
+    for (int32_t i = 0; i < 30; i++) {
+        CHECK(i > 15 || test::game.help.find("criminal profile") == std::string::npos); /* not within 3 seconds */
+        test::game.clock += 200'000;
+        test::frame();
+    }
+    CHECK_EQUAL(test::game.help, "Lucia now has the criminal profile Violent.");
+}

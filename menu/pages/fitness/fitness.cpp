@@ -25,6 +25,9 @@ uint32_t wantedBodies[fitness::people * fitness::skills]; /* what was set, plus 
 
 constexpr const char *personNames[] = {"Lucia", "Jason", nullptr};
 constexpr const char *levelNames[] = {"Level 1", "Level 2", "Level 3", "Level 4", nullptr};
+constexpr const char *fifthLevel = "Level 5";
+const char *strengthNames[] = {"Level 1", "Level 2", "Level 3", "Level 4", nullptr, nullptr}; /* the fifth for Lucia */
+static_assert(count(strengthNames) == fitness::mostLevel + 2);
 constexpr const char *profileNames[] = {"Professional", "Hardened", "Violent", "Psycho", nullptr};
 constexpr IntRange percent = {.min = 0, .max = 100, .step = 5, .initial = 100};
 constexpr Skill allSkills[] = {Skill::Strength, Skill::Stamina, Skill::Focus};
@@ -72,6 +75,8 @@ Who chosen() {
 /* What the game has now. */
 void look() {
     const AppRecord record = AppRecord::of(chosen());
+    const bool hasFifth = fitness::mostLevelOf(chosen(), Skill::Strength) > fitness::mostLevel;
+    strengthNames[fitness::mostLevel] = hasFifth ? fifthLevel : nullptr;
     for (const Skill skill : allSkills) {
         const auto i = static_cast<int32_t>(skill);
         levels[i] = record ? record.level(skill) - 1 : 0;
@@ -117,12 +122,50 @@ void writeProfile(TextWriter &out) {
                                               : profileNames[static_cast<int32_t>(now)]);
 }
 
-void applyProfile() {
-    const bool worked = fitness::setProfile(chosen(), static_cast<Profile>(profile));
-    if (worked && keepsProfile) {
-        keptProfiles[person] = static_cast<uint32_t>(profile) + 1;
+Task profileCheck; /* runs while the game may still be changing one */
+
+/* After some seconds, as this would take the place of what the game says itself. */
+void sayProfile(Who who, Profile profile) {
+    static Task saying;
+    saying.cancel();
+    saying = Scheduler::later({.seconds = 4.0F}, [who, profile] {
+        char text[96];
+        TextWriter(text).append(personNames[static_cast<int32_t>(who)], " now has the criminal profile ",
+                                profileNames[static_cast<int32_t>(profile)], ".");
+        showHelp(text);
+    });
+}
+
+/* In the way of the game first, so that it shows it. What it did not do is written instead. */
+bool putProfile(Who who, Profile wanted) {
+    constexpr int32_t patience = 15; /* frames */
+    profileCheck.cancel();
+    if (!fitness::changeProfile(who, wanted)) {
+        return fitness::setProfile(who, wanted);
     }
-    finish(worked, "Criminal profile changed.");
+    profileCheck = Scheduler::later({.frames = patience}, [who, wanted] {
+        const bool isDone = fitness::profileOf(who) == wanted;
+        log(isDone ? "criminal profile: the game changed it" : "criminal profile: the game did not change it, so written");
+        if (!isDone) {
+            fitness::setProfile(who, wanted);
+        }
+        look();
+        sayProfile(who, wanted);
+    });
+    return static_cast<bool>(profileCheck) || fitness::setProfile(who, wanted);
+}
+
+void applyProfile() {
+    const int32_t wanted = profile;
+    const bool worked = putProfile(chosen(), static_cast<Profile>(wanted));
+    if (worked && keepsProfile) {
+        keptProfiles[person] = static_cast<uint32_t>(wanted) + 1;
+    }
+    if (worked && profileCheck) {
+        look(); /* the game may say it itself, and else the menu does later */
+    } else {
+        finish(worked, "Criminal profile changed.");
+    }
 }
 
 void changeKeptProfiles() {
@@ -133,6 +176,9 @@ void changeKeptProfiles() {
 
 /* Only ever makes it better: what the player earns stays. */
 void holdProfiles() {
+    if (profileCheck) {
+        return;
+    }
     for (const Who who : everyone) {
         uint32_t &kept = keptProfiles[static_cast<int32_t>(who)];
         const Profile now = fitness::profileOf(who);
@@ -156,11 +202,33 @@ template <Skill skill> void applyBody() {
            keepsBody ? "Changed, and kept there." : "Changed, until the game changes it back.");
 }
 
+bool fillTimes(const AppRecord &record) {
+    const bool strength = record.fillTime(Skill::Strength); /* the time depends on the level, so after a new one */
+    const bool stamina = record.fillTime(Skill::Stamina);
+    return strength && stamina;
+}
+
 void finishWeeks() {
     const AppRecord record = AppRecord::of(chosen());
     const bool strength = record.finishWeek(Skill::Strength);
     const bool stamina = record.finishWeek(Skill::Stamina);
-    finish(strength && stamina, "This week's training is done.");
+    const bool isFilled = fillTimes(record);
+    finish(strength && stamina, isFilled ? "This week's training is done, and the training time is full again."
+                                         : "This week's training is done. The training time stayed as it was.");
+}
+
+void fillWindow() {
+    finish(fillTimes(AppRecord::of(chosen())), "The training time is full again.");
+}
+
+template <Skill skill> void writeTime(TextWriter &out) {
+    constexpr int32_t hour = 3600;
+    const AppRecord record = AppRecord::of(chosen());
+    if (record) {
+        out.append((record.timeLeft(skill) + (hour / 2)) / hour, " of ", record.fullTime(skill) / hour, " h");
+    } else {
+        out.append("-");
+    }
 }
 
 void prepareLevels() {
@@ -172,7 +240,7 @@ void prepareLevels() {
     int32_t ready = 0;
     bool isAtTop = static_cast<bool>(record);
     for (const Skill skill : allSkills) {
-        isAtTop = isAtTop && record.level(skill) == fitness::mostLevel;
+        isAtTop = isAtTop && record.level(skill) >= fitness::mostLevel;
         if (record.prepareLevel(skill)) {
             out.append(ready++ > 0 ? ", " : "", names[static_cast<int32_t>(skill)]);
         }
@@ -180,7 +248,7 @@ void prepareLevels() {
     record.keepTrainingOpen();
     record.endBreaks();
     out.append(". Now train once.");
-    finish(ready > 0 || isAtTop, isAtTop ? "All levels are at 4 already." : text);
+    finish(ready > 0 || isAtTop, isAtTop ? "All levels are at the top already." : text);
 }
 
 template <Skill skill> void writePoints(TextWriter &out) {
@@ -197,7 +265,8 @@ void maxOut() {
     for (const Who who : everyone) {
         const AppRecord record = AppRecord::of(who);
         for (const Skill skill : allSkills) {
-            worked = record.setLevel(skill, fitness::mostLevel) && worked;
+            const bool isThere = record.level(skill) >= fitness::mostLevel; /* a fifth one stays */
+            worked = (isThere || record.setLevel(skill, fitness::mostLevel)) && worked;
             worked = putBody(who, skill, fitness::mostBody) && worked;
         }
     }
@@ -276,9 +345,9 @@ constexpr Item items[] = {
         .onChange(changeKeptProfiles)
         .needs(needs<fitness::relationshipNeeds>),
     Section("Fitness app"),
-    Choice("Strength level", levels[0], levelNames)
+    Choice("Strength level", levels[0], strengthNames)
         .withoutPosition()
-        .about("Press Cross to use it.")
+        .about("Press Cross to use it. Lucia has a fifth level, which the story gives in chapter 4.")
         .onConfirm(applyLevel<Skill::Strength>)
         .needs(needs<fitness::appNeeds>),
     Choice("Stamina level", levels[1], levelNames)
@@ -293,12 +362,17 @@ constexpr Item items[] = {
         .needs(needs<fitness::appNeeds>),
     Info("Strength weeks done", writeWeeks<Skill::Strength>).needs(needs<fitness::appNeeds>),
     Info("Stamina weeks done", writeWeeks<Skill::Stamina>).needs(needs<fitness::appNeeds>),
+    Info("Strength time left", writeTime<Skill::Strength>).needs(needs<fitness::appNeeds>),
+    Info("Stamina time left", writeTime<Skill::Stamina>).needs(needs<fitness::appNeeds>),
     Info("Focus points", writePoints<Skill::Focus>).needs(needs<fitness::appNeeds>),
     Action("Next training levels up", prepareLevels)
         .about("Gives the points for the next level. Then do a workout, or something for focus, and the game raises it.")
         .needs(needs<fitness::appNeeds>),
     Action("Finish this week's training", finishWeeks)
-        .about("Counts a full week of strength and stamina. The third one raises the level.")
+        .about("Counts a full week of strength and stamina, and fills the training time. The third one raises the level.")
+        .needs(needs<fitness::appNeeds>),
+    Action("Fill the training time", fillWindow)
+        .about("All the time again in which the next strength and stamina training counts.")
         .needs(needs<fitness::appNeeds>),
     Toggle("Keep the training time open", keepsTraining)
         .about("The time to train again does not run out, for both.")

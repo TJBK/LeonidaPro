@@ -4,8 +4,6 @@
 #include "misc/resolution.hpp"
 #include "radio/radio_page.hpp"
 
-#include "world/secrets.hpp"
-
 using namespace ol;
 
 namespace {
@@ -27,13 +25,11 @@ constexpr Item items[] = {
         .onChange(explainResolution)
         .needs(needs<resolutionNeeds>),
     Info("Drawn at", writeResolution).needs(needs<resolutionNeeds>),
-    Section("HUD & map"),
-    Submenu("Overlay Menu", overlayPage).icon(icons::screen),
-    Submenu("Doors, safes and map", secretsPage).icon(icons::lock),
+    Submenu("Overlay", overlayPage).icon(icons::screen).about("The frame rate and more beside the minimap."),
     Section("Sound"),
     Submenu("Radio", radioPage).icon(icons::disc),
 };
 
 } // namespace
 
-const Page miscPage = {.title = "Misc Menu", .items = items};
+const Page miscPage = {.title = "Display and sound", .items = items};

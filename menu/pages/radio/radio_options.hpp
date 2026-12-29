@@ -2,7 +2,7 @@
 
 #include "radio/radio.hpp"
 
-/* The switches of the Radio Menu. */
+/* The switches of the radio page. */
 
 extern bool radioOnFoot;
 void updateRadioOnFoot();
@@ -10,6 +10,7 @@ void updateRadioOnFoot();
 /* 0 to leave the radios of other vehicles alone, or else one more than the place of a station in the list. */
 extern int32_t everyCarStation;
 void changeEveryCar();
+void stopEveryCar();
 void updateEveryCar();
 
 inline constexpr ol::IntRange radioVolumeRange = {.min = 0, .max = 100, .step = 5, .initial = 100};

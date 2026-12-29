@@ -170,6 +170,18 @@ TEST(putsAWholeDeckThatStandsStillUntilItIsDead) {
     CHECK_EQUAL(Freeze::count, 6);
 }
 
+TEST(theDeckIsKept) {
+    test::start("hunting_deck=1\n");
+    test::openMenu();
+    CHECK(test::choose("People"));
+    CHECK(test::choose("Hunting for Bret"));
+    CHECK(test::shows("Hog Endocrine Glands"));
+    CHECK(test::select("Deck"));
+    test::press(buttons::padRight);
+    test::press(test::openCombo);
+    CHECK(test::game.saved.find("hunting_deck=2\n") != std::string::npos);
+}
+
 TEST(oneThatWasRemovedBeforeItAppearedDoesNotStay) {
     begin();
     ModelLoaded::result = 0; /* still loading */

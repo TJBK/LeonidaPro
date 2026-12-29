@@ -2,6 +2,7 @@
 
 #include "ol/text.hpp"
 
+#include <cstring>
 #include <optional>
 
 using namespace ol;
@@ -66,6 +67,26 @@ TEST(cutsOffWhatDoesNotFit) {
     CHECK_EQUAL(text, "hel");
     CHECK_EQUAL(out.length(), 3);
     CHECK(out.isFull());
+}
+
+TEST(neverCutsALetterInHalf) {
+    const auto cut = [](const char *text, size_t size) {
+        char room[16];
+        TextWriter out(room, size);
+        out.append(text).append("x");
+        CHECK(out.isFull());
+        CHECK_EQUAL(out.length(), std::strlen(room));
+        return std::string(room);
+    };
+    CHECK_EQUAL(cut("a日本", 4), "a");
+    CHECK_EQUAL(cut("a日本", 5), "a日");
+    CHECK_EQUAL(cut("a日本", 6), "a日");
+    CHECK_EQUAL(cut("a日本", 7), "a日");
+    CHECK_EQUAL(cut("a日本", 8), "a日本");
+    CHECK_EQUAL(cut("日", 3), "");
+    CHECK_EQUAL(cut("caf\u00e9", 5), "caf");
+    CHECK_EQUAL(cut("caf\u00e9", 6), "caf\u00e9");
+    CHECK_EQUAL(cut("\U0001F600", 4), "");
 }
 
 TEST(readsNumbers) {

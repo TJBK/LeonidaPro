@@ -39,14 +39,21 @@ void add() {
     rest = amounts[amount];
     target = static_cast<Account>(account);
     adding = Scheduler::every({.frames = 10}, addPart);
+    if (!adding) {
+        showHelp("Too much is going on. Try again.");
+    }
 }
 
 void take() {
     const Player player = Player::current();
     const auto from = static_cast<Account>(account);
     const int64_t have = player.money(from);
+    if (have <= 0) {
+        showHelp("There is no money to take.");
+        return;
+    }
     const int64_t wanted = amounts[amount] < have ? amounts[amount] : have;
-    if (wanted > 0 && !player.takeMoney(wanted, from)) {
+    if (!player.takeMoney(wanted, from)) {
         showHelp("The game refused it.");
     }
 }

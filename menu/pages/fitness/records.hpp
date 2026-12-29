@@ -21,6 +21,12 @@ inline constexpr int32_t skills = 3;
 /* --- Fitness app --- */
 
 inline constexpr int32_t mostLevel = 4; /* the app counts from 1 */
+
+/* The story can take Lucia's strength one level further. No training does. */
+constexpr int32_t mostLevelOf(Who who, Skill skill) {
+    return who == Who::Lucia && skill == Skill::Strength ? mostLevel + 1 : mostLevel;
+}
+
 inline constexpr int32_t weeksPerLevel = 3;
 
 /* A person's record in the memory of the game's scripts. Empty when it is not found, such as before the story has it. */
@@ -30,7 +36,7 @@ class AppRecord {
 
     explicit operator bool() const { return record_ != 0; }
 
-    /* 1 to mostLevel, or 0 when it is not known. */
+    /* 1 to mostLevelOf, or 0 when it is not known. */
     [[nodiscard]] int32_t level(Skill skill) const;
     bool setLevel(Skill skill, int32_t level) const;
 
@@ -47,7 +53,14 @@ class AppRecord {
      * a training. Returns false when there is no next level. */
     bool prepareLevel(Skill skill) const;
 
-    /* The time in which the next training still counts does not run out. */
+    /* The time in which the next training still counts, in seconds, and all of it. Not for Focus, which has none. */
+    [[nodiscard]] int32_t timeLeft(Skill skill) const;
+    [[nodiscard]] int32_t fullTime(Skill skill) const;
+
+    /* Gives all of that time again. */
+    bool fillTime(Skill skill) const;
+
+    /* The same for both, when half of it is over. */
     void keepTrainingOpen() const;
 
     /* The next training may start at once. */
@@ -56,8 +69,10 @@ class AppRecord {
   private:
     void clearAmounts(Skill skill) const;
     bool addPoints(Skill skill, int32_t points) const;
+    [[nodiscard]] uintptr_t timerOf(Skill skill) const;
     template <typename Change> void changeTimes(int32_t first, int32_t last, Change change) const;
 
+    Who who_ = Who::Lucia;
     uintptr_t record_ = 0;
     int32_t now_ = 0; /* the game's time in seconds */
 };
@@ -106,5 +121,12 @@ Profile profileOf(Who who);
 
 /* Also takes back the breaking points. Not for Irredeemable. Returns false, and changes nothing, when it is not known. */
 bool setProfile(Who who, Profile profile);
+
+/* The same in the way of the game, which may tell the player. Look some frames later whether it did it. Returns false
+ * when it cannot be done like this. */
+bool changeProfile(Who who, Profile profile);
+
+inline constexpr auto profileNatives =
+    ol::listOf<menu::natives::profileState, menu::natives::profileSetState, menu::natives::profileSet>;
 
 } // namespace fitness

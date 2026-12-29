@@ -6,6 +6,13 @@ using namespace ol;
 
 /* More ways to get around on foot. Most of it comes from OpenLeonidaMenu (MIT). */
 
+namespace moves {
+
+int32_t slowness;
+const char *const slowNames[] = {"Off", "x0.75", "x0.5", "x0.25", nullptr};
+
+} // namespace moves
+
 namespace {
 
 int32_t airJumps;
@@ -13,10 +20,8 @@ bool airDash;
 int32_t dashSpeed; /* metres per second */
 bool throughWalls;
 bool wingsuit;
-int32_t slowness;
 
 constexpr const char *airJumpNames[] = {"Off", "Double", "Triple", nullptr};
-constexpr const char *slowNames[] = {"Off", "x0.75", "x0.5", "x0.25", nullptr};
 constexpr IntRange dashRange = {.min = 5, .max = 60, .step = 5, .initial = 20};
 
 /* Where the left stick points, seen from the camera. Nothing when it is let go. */
@@ -153,9 +158,9 @@ void slowDown() {
     constexpr float speeds[] = {1.0F, 0.75F, 0.5F, 0.25F};
     constexpr uint32_t often = 30; /* frames */
     static int32_t applied;
-    if (slowness != applied || (slowness != 0 && isEvery(often))) {
-        menu::natives::timeScale.call(speeds[slowness]);
-        applied = slowness;
+    if (moves::slowness != applied || (moves::slowness != 0 && isEvery(often))) {
+        menu::natives::timeScale.call(speeds[moves::slowness]);
+        applied = moves::slowness;
     }
 }
 
@@ -186,8 +191,6 @@ constexpr Item items[] = {
     Toggle("Walk through walls", throughWalls)
         .about("Walk against a wall to go through it.")
         .needs(needs<Entity::moveNeeds>),
-    Section("Time"),
-    Choice("Slow motion", slowness, slowNames).about("For the whole game.").needs(needs<menu::natives::timeScale>),
 };
 
 } // namespace
@@ -213,6 +216,7 @@ void update(const Player &player) {
 void stop() {
     slowness = 0;
     airJumps = 0;
+    throughWalls = false;
 }
 
 } // namespace moves

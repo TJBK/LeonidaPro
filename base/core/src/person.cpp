@@ -1,5 +1,6 @@
 #include "ol/person.hpp"
 
+#include "core/outfit_keeper.hpp"
 #include "ol/memory.hpp"
 #include "ol/player.hpp"
 #include "ol/vehicle.hpp"
@@ -69,6 +70,12 @@ void Person::revive() const {
 }
 
 void Person::wear(const Outfit &outfit) const {
+    natives::pedWear.call(handle(), outfit.id, outfit.variant, 0);
+    releaseOutfitOf(*this);
+}
+
+void Person::wearEdited(const Outfit &outfit) const {
+    keepOutfitOf(*this, outfit);
     natives::pedWear.call(handle(), outfit.id, outfit.variant, 0);
 }
 

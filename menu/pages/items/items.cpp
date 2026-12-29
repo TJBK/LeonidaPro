@@ -93,10 +93,12 @@ void fillList(Page &page, void (*chosen)(const CatalogEntry &entry), const Offse
 }
 
 Page listPage = {.title = "All items",
-                 .opened = [](const Page & /*page*/) { fillList(listPage, give, needs<Inventory::itemNeeds>); }};
+                 .opened = [](const Page & /*page*/) { fillList(listPage, give, needs<Inventory::itemNeeds>); },
+                 .keepsRows = true};
 
 Page groundPage = {.title = "Put on the ground",
-                   .opened = [](const Page & /*page*/) { fillList(groundPage, putDown, needs<ground::putNeeds>); }};
+                   .opened = [](const Page & /*page*/) { fillList(groundPage, putDown, needs<ground::putNeeds>); },
+                   .keepsRows = true};
 
 void giveKit() {
     constexpr uint32_t kit[] = {0xd2801c3f, 0x5d2bdb2e, 0x11b52f05, 0x54e65fba, 0x291f11d3}; /* First Aid Kit, Trauma Kit, Adrenaline, Lockpick, Bolt Cutters */

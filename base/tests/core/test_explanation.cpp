@@ -118,6 +118,40 @@ TEST(aLongExplanationGetsTwoLines) {
     CHECK_EQUAL(fieldsWith(">Cars drive over water and people walk on it<").size(), 1U);
 }
 
+/* Letters of three bytes, in the font that has them. */
+TEST(aLongJapaneseNameIsCutBetweenLetters) {
+    static constexpr Item names[] = {
+        Info("Short", nullptr),
+        Info("東京都渋谷区神南一丁目東京都渋谷区神南", nullptr),
+    };
+    static constexpr Page japanese = {.title = "Names", .items = names};
+    test::startWithoutHud();
+    ShownPage shown(japanese);
+    const std::string before = fieldsWith(">Short<").at(0)->html;
+    fakeGfx.sizeOfLetterWidth = std::atoi(before.c_str() + before.find("size=\"") + 6);
+    fakeGfx.letterWidth = 22.0;
+    config.theme.width = 500; /* measures again */
+    shown.render();
+    CHECK_EQUAL(fieldsWith("...<").size(), 1U);
+    const std::string html = fieldsWith("...<").at(0)->html;
+    CHECK(html.find("$font11") != std::string::npos);
+    CHECK(fieldsWith(">Short<").at(0)->html.find("$font30") != std::string::npos);
+    const size_t start = html.find("東京");
+    const size_t end = html.find("...<");
+    CHECK(start != std::string::npos && end > start);
+    CHECK_EQUAL((end - start) % 3, 0U);
+
+    shown.press(buttons::padDown);
+    shown.press(0);
+    bool isAtEnd = false;
+    for (int32_t i = 0; i < 400; i++) { /* it moves along, a letter at a time */
+        shown.render();
+        const auto moved = fieldsWith("神南<");
+        isAtEnd = isAtEnd || (moved.size() == 1 && moved.at(0)->html.find("東京都渋谷区神南一") == std::string::npos);
+    }
+    CHECK(isAtEnd);
+}
+
 /* The rows are 700 wide, with a small mark before the name. */
 TEST(aLongNameStaysInItsRow) {
     static constexpr Item names[] = {

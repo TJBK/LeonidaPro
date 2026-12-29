@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ol/menu.hpp"
+#include "core/row_path.hpp"
 
 /* Finds a row again after the menu was built anew, by the title of its page and its label. */
 
@@ -30,6 +30,7 @@ struct FoundRow {
     const Item *item = nullptr;
     int16_t steps[mostSteps] = {}; /* the rows to choose, from the first page to this one */
     int32_t stepCount = 0;
+    const Page *pages[mostSteps] = {}; /* that they are on */
 
     explicit operator bool() const { return item != nullptr; }
 };
@@ -37,5 +38,8 @@ struct FoundRow {
 /* Looks on a page and those below it. It leaves out pages whose rows change, and those that cannot be opened in this
  * version of the game. */
 FoundRow findRow(const Page &first, const RowKey &key);
+
+/* For one that was found from the first page of the menu. */
+RowPath pathOf(const FoundRow &row);
 
 } // namespace ol

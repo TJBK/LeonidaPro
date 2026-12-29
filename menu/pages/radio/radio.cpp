@@ -153,20 +153,20 @@ constexpr Item items[] = {
     Action("Next song", skipSong).needs(needs<radioNeeds, skipNeeds>),
     Action("Next station", [] { tuneBeside(1); }).needs(tuneNeeds),
     Action("Previous station", [] { tuneBeside(-1); }).needs(tuneNeeds),
-    Action("Radio off", switchOff).needs(tuneNeeds).about("Also switches Radio on foot off"),
+    Action("Radio off", switchOff).needs(tuneNeeds).about("Also switches Radio on foot off."),
     Section("Songs"),
     Submenu("Songs of this station", stationSongsPage)
         .needs(needs<radioNeeds, songNeeds>)
-        .about("Choose a song to play it now"),
+        .about("Choose a song to play it now."),
     Submenu("Songs of all stations", allSongsPage)
         .needs(needs<radioNeeds, songNeeds>)
-        .about("By the first letter of the artist; the radio changes to its station"),
+        .about("By the first letter of the artist; the radio changes to its station."),
     Section("Options"),
-    Toggle("Radio on foot", radioOnFoot).needs(needs<onFootNeeds>).about("The radio plays on when you get out"),
+    Toggle("Radio on foot", radioOnFoot).needs(needs<onFootNeeds>).about("The radio plays on when you get out."),
     Choice("Station in every vehicle", everyCarStation, everyCarNames)
         .onChange(changeEveryCar)
         .needs(needs<everyCarNeeds>)
-        .about("All vehicles within 150 m play it; you can still change it"),
+        .about("All vehicles within 150 m play it; you can still change it."),
     Number("Radio volume", radioVolume, radioVolumeRange, "%").needs(needs<volumeNeeds>),
 };
 
@@ -232,7 +232,7 @@ const Feature radioFeature = {
 };
 
 const Page radioPage = {
-    .title = "Radio Menu",
+    .title = "Radio",
     .items = items,
     .opened = [](const Page & /*page*/) { readStations(); },
     .hasFixedRows = true,

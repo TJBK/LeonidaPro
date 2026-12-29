@@ -47,11 +47,20 @@ const char *nameOf(const CatalogEntry &entry) {
     return copy.text();
 }
 
+char entryIds[Catalog::mostEntries][12];
+
 void writeEntries(const CatalogGroup &group) {
     gameNamesLength = 0;
     for (int32_t i = 0; i < itemsOf(group).size(); i++) {
         const CatalogEntry &entry = group.entries[i];
         entryItems[i] = Action(nameOf(entry), choose).with(&entry).needs(current->needs);
+        if (current->gameNameOf) {
+            entryItems[i] = entryItems[i].id(entry.name); /* the same in every language */
+        }
+        if (current->usesIds) {
+            TextWriter(entryIds[i]).append("n", static_cast<uint32_t>(entry.id));
+            entryItems[i] = entryItems[i].id(entryIds[i]);
+        }
         const uint32_t icon = current->iconOf ? current->iconOf(entry) : 0;
         if (icon != 0) {
             entryItems[i] = entryItems[i].mark(icon);

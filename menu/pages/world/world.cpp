@@ -1,7 +1,9 @@
 #include "world/world.hpp"
 
 #include "common/common.hpp"
+#include "player/moves.hpp"
 #include "world/density.hpp"
+#include "world/secrets.hpp"
 #include "world/snow.hpp"
 
 using namespace ol;
@@ -71,6 +73,9 @@ constexpr auto timeOf = [](const Preset &preset) {
 };
 
 constexpr Item items[] = {
+    Submenu("Doors, safes and map", secretsPage)
+        .icon(icons::lock)
+        .about("Locked doors, the codes of safes, and the whole map."),
     Section("Weather"),
     Choice("Weather", weather, weatherNames)
         .icon(icons::umbrella)
@@ -97,6 +102,9 @@ constexpr Item items[] = {
         .about("The sky races by, a day in about a minute.")
         .onChange([] { clockStands = false; })
         .needs(needs<World::minuteNeeds>),
+    Choice("Slow motion", moves::slowness, moves::slowNames)
+        .about("For the whole game.")
+        .needs(needs<menu::natives::timeScale>),
     timeOf(presets[0]),
     timeOf(presets[1]),
     timeOf(presets[2]),

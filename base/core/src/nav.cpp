@@ -1,6 +1,8 @@
 #include "core/nav.hpp"
 
-#include "core/search.hpp"
+#include "core/origin.hpp"
+#include "core/pins.hpp"
+#include "core/row_id.hpp"
 #include "core/store.hpp"
 
 namespace ol {
@@ -24,11 +26,40 @@ constexpr int32_t wrap(int32_t index, int32_t count) {
     return ((index % count) + count) % count;
 }
 
-void moveCursor(Navigation::Level &level, int32_t step) {
-    const int32_t count = level.page->items.size();
-    for (int32_t i = 0; i < count; i++) {
-        level.cursor = wrap(level.cursor + step, count);
-        if (!isSection(*level.page, level.cursor)) {
+/* FNV-1a, which goes on from the hash of what came before. */
+constexpr uint32_t hashStart = 0x811c9dc5;
+
+uint32_t hashMore(uint32_t hash, const char *text) {
+    for (; *text != '\0'; text++) {
+        hash = (hash ^ static_cast<uint8_t>(*text)) * 0x01000193;
+    }
+    return hash;
+}
+
+uint32_t hashMore(uint32_t hash, uint32_t number) {
+    return (hash ^ number) * 0x01000193;
+}
+
+/* Returns the place of the cursor, which stays where it is on a page with only headings. */
+int32_t moveCursor(Navigation::Level &level, int32_t step) {
+    const RowOrder order = level.order();
+    const int32_t before = order.placeOf(level.cursor);
+    int32_t place = before;
+    for (int32_t i = 0; i < order.size(); i++) {
+        place = wrap(place + step, order.size());
+        if (!order.isHeading(place)) {
+            level.cursor = order.rowAt(place);
+            return place;
+        }
+    }
+    return before;
+}
+
+void moveCursorToStart(Navigation::Level &level) {
+    const RowOrder order = level.order();
+    for (int32_t place = 0; place < order.size(); place++) {
+        if (!order.isHeading(place)) {
+            level.cursor = order.rowAt(place);
             return;
         }
     }
@@ -38,19 +69,48 @@ void keepVisible(Navigation::Level &level, int32_t visible) {
     if (visible < 1) {
         visible = 1;
     }
+    const RowOrder order = level.order();
+    const int32_t cursor = order.placeOf(level.cursor);
     /* The headings right above the cursor come into view with it. */
-    int32_t first = level.cursor;
-    while (first > 0 && isSection(*level.page, first - 1)) {
+    int32_t first = cursor;
+    while (first > 0 && order.isHeading(first - 1)) {
         first--;
     }
     if (first < level.scroll) {
         level.scroll = first;
     }
-    if (level.cursor >= level.scroll + visible) {
-        level.scroll = level.cursor - visible + 1;
+    if (cursor >= level.scroll + visible) {
+        level.scroll = cursor - visible + 1;
     }
-    const int32_t mostScroll = level.page->items.size() - visible;
+    const int32_t mostScroll = order.size() - visible;
     level.scroll = clamp(level.scroll, 0, mostScroll > 0 ? mostScroll : 0);
+}
+
+/* A row of a page, which some pages have from another one. */
+RowPath pathOfRow(const Navigation::Level &level, const Item &item) {
+    if (hasRowsOfOthers(*level.page)) {
+        return originPathOf(*level.page, item);
+    }
+    char id[rowIdCapacity];
+    TextWriter out(id);
+    writeRowId(out, *level.page, item);
+    return level.hasPath ? level.path.with(id) : RowPath();
+}
+
+void pinRows(Navigation::Level &level) {
+    level.pinned = level.isSteady ? pinnedRowsOf(level.path, *level.page) : PinnedRows{};
+}
+
+/* Opens the pages before the last one again. Pages that share the room for their rows need that, when another one used
+ * it in the meantime. */
+void openPagesBefore(List<const Navigation::Level> levels) {
+    for (int32_t i = 0; i + 1 < levels.size(); i++) {
+        const Page &page = *levels[i].page;
+        openUnseen(page);
+        if (const int32_t row = levels[i + 1].openedFrom; hasRowsOfOthers(page) && page.items.contains(row)) {
+            openOriginOf(page, page.items[row]);
+        }
+    }
 }
 
 /* A page may have lost items since the last frame. */
@@ -133,7 +193,7 @@ ItemUse useItem(const Item &item) {
 
 Navigation::Navigation(const Page &firstPage, int32_t visibleRows, uint32_t openCombo)
     : openCombo_(openCombo), visibleRows_(visibleRows), rowsBeside_(visibleRows) {
-    levels_[0] = {.page = &firstPage};
+    levels_[0] = {.page = &firstPage, .hasPath = true, .isSteady = isSteady(firstPage)};
 }
 
 void Navigation::releaseDirections() {
@@ -164,7 +224,7 @@ bool Navigation::fires(const Input &input, Direction direction) {
 
 void Navigation::cancelTaps() {
     searchTap_.cancel();
-    wheelTap_.cancel();
+    addTap_.cancel();
 }
 
 /* Whether Circle is still held after it went back. When that takes long enough, it closes the menu instead, and the page
@@ -186,11 +246,13 @@ bool Navigation::keepsHoldingBack(const Input &input, NavigationEvents &events) 
 }
 
 /* The page on top came into view and may change its items. */
-void Navigation::refreshPage() const {
-    const Page &page = *top().page;
-    if (page.opened) {
-        page.opened(page);
+void Navigation::refreshPage() {
+    Level &level = current();
+    if (level.page->opened) {
+        level.page->opened(*level.page);
     }
+    pinRows(levels_[0]); /* the first page may be on the screen too */
+    pinRows(level);
 }
 
 void Navigation::finishFrame() {
@@ -200,28 +262,38 @@ void Navigation::finishFrame() {
 
 /* The levels that were left stay in place, so entering the same page from the same row goes on where it was. */
 void Navigation::enter(const Page &page) {
-    const int32_t row = current().cursor;
+    const Level &from = current();
+    const int32_t row = from.cursor;
     Level &next = levels_[depth_++];
-    if (next.page != &page || next.openedFrom != row) {
+    const bool isNew = next.page != &page || next.openedFrom != row;
+    if (isNew) {
         next = {.page = &page, .openedFrom = row};
         if (depth_ < mostLevels) {
             levels_[depth_] = {};
         }
     }
+    /* Now, as the page may use the same room for its rows. */
+    next.path = pathOfRow(from, from.page->items[row]);
+    next.hasPath = static_cast<bool>(next.path);
+    next.isSteady = next.hasPath && isSteady(page) && (from.isSteady || hasRowsOfOthers(*from.page));
     refreshPage();
+    if (isNew) {
+        moveCursorToStart(next);
+    }
 }
 
 /* Shows the category in a row of the first page, or the next one in a direction. Returns false when there is none. */
 bool Navigation::enterCategory(int32_t row, int32_t direction) {
     Level &first = levels_[0];
-    const List<const Item> items = first.page->items;
-    for (int32_t i = 0; i < items.size(); i++) {
-        const int32_t index = wrap(row + (i * direction), items.size());
-        if (isCategory(items[index])) {
+    const RowOrder order = first.order();
+    for (int32_t i = 0; i < order.size(); i++) {
+        const int32_t place = wrap(order.placeOf(row) + (i * direction), order.size());
+        if (isCategory(order.itemAt(place))) {
+            const int32_t index = order.rowAt(place);
             first.cursor = index;
             keepVisible(first, visibleRows_);
             depth_ = 1;
-            enter(items[index].page());
+            enter(first.page->items[index].page());
             finishFrame();
             return true;
         }
@@ -243,7 +315,9 @@ bool Navigation::changesCategory(const Input &input) {
         return false;
     }
     const int32_t direction = forward ? 1 : -1;
-    return enterCategory(row + direction, direction);
+    Level next = levels_[0];
+    moveCursor(next, direction);
+    return enterCategory(next.cursor, direction);
 }
 
 bool Navigation::canReset() const {
@@ -254,8 +328,24 @@ bool Navigation::canReset() const {
 }
 
 uint32_t Navigation::usedButtons() const {
-    return navigationButtons | searchButton_ | wheelButton_ | (canReset() ? buttons::square : 0) |
+    return navigationButtons | searchButton_ | addButton_ | (canReset() ? buttons::square : 0) |
            (categories() ? buttons::l1 | buttons::r1 : 0);
+}
+
+void Navigation::open() {
+    isOpen_ = true;
+    heldFrom_ = 0;
+    cancelTaps();
+    releaseDirections();
+    if (!wasOpened_) {
+        wasOpened_ = true;
+        pinRows(levels_[0]);
+        moveCursorToStart(levels_[0]);
+    }
+    const bool startsCategories = wantsCategories_ && depth_ == 1;
+    if (!startsCategories || !enterCategory(levels_[0].cursor, 1)) {
+        comeBack();
+    }
 }
 
 void Navigation::show(const Page &page) {
@@ -271,7 +361,37 @@ void Navigation::show(const Page &page) {
         levels_[depth_] = {};
     }
     refreshPage();
+    moveCursorToStart(current());
     finishFrame();
+}
+
+void Navigation::goBack() {
+    if (depth_ > 1) {
+        depth_--;
+        comeBack();
+    }
+}
+
+void Navigation::reload() {
+    if (isOpen_) {
+        comeBack();
+    }
+}
+
+/* To a page that was on the screen before. */
+void Navigation::comeBack() {
+    if (top().page->keepsRows) {
+        openPagesBefore(levels());
+    }
+    refreshPage();
+    finishFrame();
+}
+
+RowPath Navigation::selectedPath() const {
+    const Level &level = top();
+    const bool isKnown = level.isSteady || hasRowsOfOthers(*level.page);
+    return isKnown && level.page->items.contains(level.cursor) ? pathOfRow(level, level.page->items[level.cursor])
+                                                               : RowPath();
 }
 
 void Navigation::openAt(List<const int32_t> rows) {
@@ -281,13 +401,13 @@ void Navigation::openAt(List<const int32_t> rows) {
     releaseDirections();
     cancelTaps();
     for (const int32_t row : rows) {
-        const List<const Item> items = current().page->items;
-        if (!items.contains(row) || !isCategory(items[row]) || depth_ == mostLevels) {
+        const Page &page = *current().page;
+        if (!page.items.contains(row) || !isCategory(page.items[row]) || depth_ == mostLevels) {
             break;
         }
         current().cursor = row;
         keepVisible(current(), visibleRows());
-        enter(items[row].page());
+        enter(openOriginOf(page, page.items[row]).item->page());
     }
     finishFrame();
 }
@@ -324,8 +444,10 @@ void Navigation::handlePage(const Input &input, NavigationEvents &events) {
     const bool left = fires(input, Left);
     const bool right = fires(input, Right);
     const bool isUsed = left || right || input.isPressed(buttons::square | buttons::cross);
-    const Item &row = level.page->items[level.cursor];
-    const Item &item = *(isUsed ? openOrigin(*level.page, row) : originOf(*level.page, row)).item;
+    if (!isUsed) {
+        return;
+    }
+    const Item &item = *openOriginOf(*level.page, level.page->items[level.cursor]).item;
     if (!item.isAvailable()) {
         return;
     }
@@ -346,19 +468,17 @@ void Navigation::handlePage(const Input &input, NavigationEvents &events) {
 
 NavigationEvents Navigation::update(const Input &input) {
     NavigationEvents events;
-    if (openCombo_ != 0 && (input.held & openCombo_) == openCombo_ && input.isPressed(openCombo_)) {
-        isOpen_ = !isOpen_;
-        heldFrom_ = 0;
-        cancelTaps();
-        releaseDirections();
-        const bool startsCategories = isOpen_ && wantsCategories_ && depth_ == 1;
-        const bool hasCategory = startsCategories && enterCategory(levels_[0].cursor, 1);
-        if (isOpen_ && !hasCategory) {
-            refreshPage();
-            finishFrame();
+    const bool isCombo = openCombo_ != 0 && (input.held & openCombo_) == openCombo_ && input.isPressed(openCombo_);
+    if (isCombo && !hotkeys_.isActive(input.held)) {
+        events.opened = !isOpen_;
+        events.closed = isOpen_;
+        if (isOpen_) {
+            close();
+            cancelTaps();
+            releaseDirections();
+        } else {
+            open();
         }
-        events.opened = isOpen_;
-        events.closed = !isOpen_;
         return events;
     }
     if (!isOpen_) {
@@ -377,7 +497,7 @@ NavigationEvents Navigation::update(const Input &input) {
         handlePage(input, events);
         finishFrame();
         events.searched = searchTap_.update(input, searchButton_);
-        events.wheeled = wheelTap_.update(input, wheelButton_);
+        events.added = addTap_.update(input, addButton_);
         return events;
     }
 
@@ -385,9 +505,7 @@ NavigationEvents Navigation::update(const Input &input) {
     if (!isOnFirstPage()) {
         heldFrom_ = depth_;
         backFrames_ = 0;
-        depth_--;
-        refreshPage();
-        finishFrame();
+        goBack();
         events.moved = true;
     } else {
         isOpen_ = false;
@@ -396,12 +514,23 @@ NavigationEvents Navigation::update(const Input &input) {
     return events;
 }
 
-int32_t pagePosition(const Page &page, int32_t index) {
-    int32_t position = 0;
-    for (int32_t i = 0; i <= index && i < page.items.size(); i++) {
-        position += isSection(page, i) ? 0 : 1;
+ShownRows::ShownRows(const Navigation &navigation)
+    : navigation_(navigation), before_(hashOfRows(*navigation.top().page)) {}
+
+ShownRows::~ShownRows() {
+    const Page &page = *navigation_.top().page;
+    if (page.keepsRows || hashOfRows(page) != before_) {
+        openPagesBefore(navigation_.levels());
+        openUnseen(page);
     }
-    return position;
+}
+
+uint32_t hashOfRows(const Page &page) {
+    uint32_t hash = hashMore(hashMore(hashStart, page.title), static_cast<uint32_t>(page.items.size()));
+    for (const Item &item : page.items) {
+        hash = hashMore(hashMore(hash, item.label()), static_cast<uint32_t>(item.kind()));
+    }
+    return hash;
 }
 
 void writeItemValue(const Item &item, TextWriter &out) {

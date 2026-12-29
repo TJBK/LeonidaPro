@@ -29,6 +29,32 @@ bool sameBytes(const void *a, const void *b, size_t size) {
     return true;
 }
 
+char nextPlainLetter(const char *&text) {
+    constexpr uint8_t accentedLetters = 0xC3; /* the first byte of those in European languages */
+    constexpr char withoutAccents[] = "aaaaaaaceeeeiiiidnooooo ouuuuyty";
+    const char letter = *text++;
+    if (static_cast<uint8_t>(letter) == accentedLetters && *text != '\0') {
+        return withoutAccents[static_cast<uint8_t>(*text++) & 0x1FU];
+    }
+    return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
+}
+
+void copyText(char *out, size_t size, const char *text, size_t length) {
+    /* The first byte of a letter in UTF-8 is none of these. */
+    const auto isInsideLetter = [](char byte) { return (static_cast<uint8_t>(byte) & 0xC0U) == 0x80U; };
+    size_t end = length;
+    if (end >= size) {
+        end = size - 1;
+        while (end > 0 && isInsideLetter(text[end])) {
+            end--;
+        }
+    }
+    for (size_t i = 0; i < size; i++) {
+        const char byte = i < end ? text[i] : '\0';
+        out[i] = i < end && static_cast<uint8_t>(byte) < ' ' ? ' ' : byte;
+    }
+}
+
 TextWriter::TextWriter(char *buffer, size_t capacity) : buffer_(buffer), capacity_(capacity) {
     if (capacity > 0) {
         buffer[0] = '\0';
@@ -44,8 +70,22 @@ TextWriter &TextWriter::append(char character) {
 }
 
 TextWriter &TextWriter::append(const char *text) {
-    while (*text) {
-        append(*text++);
+    const auto isInsideLetter = [](char byte) { return (static_cast<uint8_t>(byte) & 0xC0U) == 0x80U; };
+    const size_t start = length_;
+    for (; *text; text++) {
+        if (!isFull()) {
+            append(*text);
+            continue;
+        }
+        if (isInsideLetter(*text) && length_ > start) { /* so its first bytes go too, and nothing comes after it */
+            while (length_ > start && isInsideLetter(buffer_[length_ - 1])) {
+                length_--;
+            }
+            length_ -= length_ > start ? 1 : 0;
+            buffer_[length_] = '\0';
+            capacity_ = length_ + 1;
+        }
+        break;
     }
     return *this;
 }

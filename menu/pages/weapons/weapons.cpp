@@ -161,10 +161,12 @@ void fillList(Page &page, void (*chosen)(const CatalogEntry &entry), const Offse
 }
 
 Page listPage = {.title = "All weapons",
-                 .opened = [](const Page & /*page*/) { fillList(listPage, choose, needs<Inventory::weaponNeeds>); }};
+                 .opened = [](const Page & /*page*/) { fillList(listPage, choose, needs<Inventory::weaponNeeds>); },
+                 .keepsRows = true};
 
 Page dropPage = {.title = "Put on the ground",
-                 .opened = [](const Page & /*page*/) { fillList(dropPage, chooseToDrop, needs<dropNeeds>); }};
+                 .opened = [](const Page & /*page*/) { fillList(dropPage, chooseToDrop, needs<dropNeeds>); },
+                 .keepsRows = true};
 
 extern Page specialPage;
 Page specialPage = {.title = "Special weapons", .opened = [](const Page & /*page*/) { openSpecialWeapons(specialPage); }};
@@ -215,6 +217,10 @@ bool isGun(Weapon weapon) {
 
 bool isPlayerShooting() {
     return (menu::natives::pedShooting.call<uint32_t>(Player::current()) & 1U) != 0;
+}
+
+void stopExplosiveShots() {
+    explosion = 0;
 }
 
 const Feature weaponsFeature = {.settings = settings, .frame = frame};
