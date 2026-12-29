@@ -246,6 +246,7 @@ TEST(thePageChangesTheCriminalProfile) {
 
 TEST(theLockHoldsTheCriminalProfile) {
     begin();
+    test::frames(700); /* the wait after loading */
     uint8_t *const score = personIn(0, 3) + 0x14c;
     test::openMenu();
     CHECK(test::choose("Fitness and relationship"));
@@ -279,14 +280,18 @@ TEST(theLockHoldsTheCriminalProfile) {
     CHECK(fitness::profileOf(Who::Lucia) == Profile::Psycho);
 }
 
-TEST(theLockWaitsForTheGameAndRemembers) {
-    begin("fitness_keeps_profile=1\nfitness_profiles=000002000000\n");
-    set(personIn(0, 3) + 0x14c, -90.0F);
-    data.bondAt = 0;
+TEST(theLockLeavesAnotherSaveAlone) {
+    begin("fitness_keeps_profile=1\nfitness_profiles=000002000000\n"); /* from an older version */
+    CHECK(fitness::setProfile(Who::Lucia, Profile::Violent)); /* comes late */
+    test::frames(900);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Violent);
+    test::game.loading = 1;
+    test::frames(5);
+    test::game.loading = 0;
     test::frames(70);
-    data.bondAt = at(data.bond);
-    test::frames(70);
-    CHECK(fitness::profileOf(Who::Lucia) == Profile::Hardened);
+    CHECK(fitness::setProfile(Who::Lucia, Profile::Psycho)); /* the other save, which comes late */
+    test::frames(900);
+    CHECK(fitness::profileOf(Who::Lucia) == Profile::Psycho);
 }
 
 TEST(aLevelStartsItsWeeksAgain) {
@@ -496,23 +501,23 @@ TEST(aBodyStaysAsItWasSet) {
     CHECK_EQUAL(fitness::bodyOf(Who::Lucia, Skill::Focus), 40); /* not set by the user */
     CHECK_EQUAL(fitness::bodyOf(Who::Jason, Skill::Strength), 40);
 
-    test::press(test::openCombo);
-    const std::string saved = test::game.saved;
-    begin(saved.c_str()); /* the game starts again */
-    test::frames(40);
-    CHECK_EQUAL(fitness::bodyOf(Who::Lucia, Skill::Strength), 95);
-    CHECK_EQUAL(fitness::bodyOf(Who::Jason, Skill::Strength), 95); /* his own */
-
-    test::openMenu();
-    CHECK(test::choose("Fitness and relationship"));
     CHECK(test::choose("Leave them to the game again"));
     gameSetsBodies(40);
     test::frames(40);
     CHECK_EQUAL(fitness::bodyOf(Who::Lucia, Skill::Strength), 40);
+}
 
-    begin(("start_all_off=1\n" + saved.substr(saved.find("fitness_bodies="))).c_str()); /* a clean start */
+TEST(aBodyIsNotKeptInAnotherSave) {
+    begin();
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::choose("Max out Lucia and Jason"));
+    test::press(buttons::cross);
+    test::game.loading = 1;
+    test::frames(5);
     gameSetsBodies(40);
-    test::frames(40);
+    test::game.loading = 0;
+    test::frames(70);
     CHECK_EQUAL(fitness::bodyOf(Who::Lucia, Skill::Strength), 40);
 }
 

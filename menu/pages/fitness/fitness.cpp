@@ -25,6 +25,7 @@ bool keepsBond;
 int32_t keptBond; /* plus 1; 0 for the one that is there when it is switched on */
 int32_t bondTries;
 constexpr int32_t checksAfter = 20;
+int32_t loadChecks; /* until the lock takes the profiles of the save that was loaded */
 int32_t storyChecks; /* until the freeze goes on after a mission or a loading screen */
 uint32_t keptProfiles[fitness::people]; /* plus 1; 0 for the one that is there when it is switched on */
 uint32_t wantedBodies[fitness::people * fitness::skills]; /* what was set, plus 1; 0 is left to the game */
@@ -50,7 +51,7 @@ bool putBody(Who who, Skill skill, int32_t value) {
     return fitness::setBody(who, skill, value);
 }
 
-/* The game goes back to its own numbers after a while and after loading. */
+/* The game goes back to its own numbers after a while. */
 void holdBodies() {
     for (const Who who : everyone) {
         for (const Skill skill : allSkills) {
@@ -406,7 +407,11 @@ void frame() {
     if (keepsBody) {
         holdBodies();
     }
-    if (keepsProfile) {
+    if (loadChecks > 0) {
+        if (--loadChecks == 0) {
+            changeKeptProfiles(); /* also one that was chosen meanwhile */
+        }
+    } else if (keepsProfile) {
         holdProfiles();
     }
     if (areKnown(needs<freezeNeeds>)) {
@@ -435,9 +440,7 @@ constexpr Setting settings[] = {
     {"fitness_keeps_training", keepsTraining, false},
     {"fitness_no_breaks", hasNoBreaks, false},
     {"fitness_keeps_body", keepsBody, true},
-    {"fitness_bodies", wantedBodies},
     {"fitness_keeps_profile", keepsProfile, false},
-    {"fitness_profiles", keptProfiles},
     {"fitness_keeps_relationship", keepsBond, false},
 };
 
@@ -471,7 +474,7 @@ constexpr Item items[] = {
         .needs(needs<fitness::relationshipNeeds>),
     Toggle("Lock the criminal profile", keepsProfile)
         .icon(icons::lock)
-        .about("Crimes do not make it worse, for both. Also after loading another save.")
+        .about("Crimes do not make it worse, for both. About 20 seconds after loading, it holds what that save has.")
         .onChange(changeKeptProfiles)
         .needs(needs<fitness::relationshipNeeds>),
     Section("Fitness app"),
@@ -510,7 +513,7 @@ constexpr Item items[] = {
     Toggle("No break between trainings", hasNoBreaks).about("For both.").needs(needs<fitness::appNeeds>),
     Section("Body"),
     Toggle("Keep what I set", keepsBody)
-        .about("Holds the rows below where you put them, also after loading. The game changes them back otherwise.")
+        .about("Holds the rows below where you put them, until the next loading screen. The game changes them back otherwise.")
         .needs(needs<fitness::bodyNeeds>),
     Number("Strength", bodies[0], percent, "%")
         .about("What the body can do now. Press Cross to use it.")
@@ -527,14 +530,21 @@ constexpr Item items[] = {
     Action("Leave them to the game again", leaveBodies).about("For both. Forgets what you set.").needs(needs<fitness::bodyNeeds>),
 };
 
+/* The next save has its own. */
+void forgetSave() {
+    changeKeptBond();
+    changeKeptProfiles();
+    forgetBodies();
+}
+
 /* What still waits was meant for the save that was played. */
 constexpr Events events = {
-    .playStarted = [] { storyChecks = checksAfter; }, /* the save may still be settling */
+    .playStarted = [] { storyChecks = loadChecks = checksAfter; }, /* the save may still be settling */
     .playEnded =
         [] {
             settling.cancel();
             profileCheck.cancel();
-            keptBond = 0; /* the next save has its own */
+            forgetSave();
         },
 };
 
@@ -546,6 +556,6 @@ void forgetBodies() {
     }
 }
 
-const Feature fitnessFeature = {.settings = settings, .init = changeKeptBond, .frame = frame, .events = &events};
+const Feature fitnessFeature = {.settings = settings, .init = forgetSave, .frame = frame, .events = &events};
 
 const Page fitnessPage = {.title = "Fitness and relationship", .items = items, .opened = open, .hasFixedRows = true};
