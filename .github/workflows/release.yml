@@ -1,6 +1,7 @@
 # Builds and tests LeonidaPro. On the default branch it also makes a GitHub release for a version in menu/VERSION
 # that has none yet, so raising the version is all that a release needs. What changed comes from the push: the title and summary of the pull
-# request that was merged, or else the messages of the commits.
+# request that was merged, or else the messages of the commits. After that it updates the files of the website that
+# follow the releases, such as payloads.json, from which PS5 Payload Manager installs the menu.
 #
 # This file has to be in .github/workflows/ at the top of the repository. The project itself may be in any folder.
 name: LeonidaPro
@@ -200,3 +201,93 @@ jobs:
           if [ "$PRERELEASE" = true ]; then options+=(--prerelease); fi
           gh release create "$tag" release/* --target "$GITHUB_SHA" --title "LeonidaPro $VERSION" \
             --notes-file notes.md --generate-notes "${options[@]}"
+
+  # Also runs when there was nothing to release, so starting the workflow by hand repairs the website.
+  website:
+    needs: [build, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Find the website
+        id: pages
+        run: |
+          set -euo pipefail
+          if ! pages=$(gh api "repos/$GH_REPO/pages"); then
+            echo "::notice::This repository has no website (Settings > Pages), so there is nothing to update."
+            exit 0
+          fi
+          if [ "$(jq -r .build_type <<< "$pages")" != legacy ]; then
+            echo "::warning::The website is not deployed from a branch, so payloads.json was not updated."
+            exit 0
+          fi
+          jq -r '"branch=\(.source.branch)", "folder=site\(.source.path | rtrimstr("/"))", "url=\(.html_url | rtrimstr("/"))"' \
+            <<< "$pages" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.pages.outputs.branch
+        with:
+          path: project
+          sparse-checkout: .github
+
+      - uses: actions/checkout@v7
+        if: steps.pages.outputs.branch
+        with:
+          ref: ${{ steps.pages.outputs.branch }}
+          path: site
+
+      - name: Write payloads.json and releases.json
+        if: steps.pages.outputs.branch
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          FOLDER: ${{ steps.pages.outputs.folder }}
+        run: |
+          set -euo pipefail
+          for try in 1 2 3 4 5 6; do # a new release can take a moment to be in the list
+            gh api "repos/$GH_REPO/releases?per_page=100" > releases.json
+            if python3 project/.github/site_data.py releases.json "$GH_REPO" "$FOLDER" "$VERSION"; then break; fi
+            if [ "$try" = 6 ]; then exit 1; fi
+            sleep 10
+          done
+          # The PS5 refuses a file that does not match, so download it the way the PS5 does.
+          curl -fsSL --retry 3 --max-time 120 -o payload.elf "$(jq -r '.payloads[0].url' "$FOLDER/payloads.json")"
+          echo "$(jq -r '.payloads[0].checksum' "$FOLDER/payloads.json")  payload.elf" | sha256sum --check
+
+      - name: Put them on the website
+        if: steps.pages.outputs.branch
+        env:
+          BRANCH: ${{ steps.pages.outputs.branch }}
+          FOLDER: ${{ steps.pages.outputs.folder }}
+          URL: ${{ steps.pages.outputs.url }}
+        run: |
+          set -euo pipefail
+          version=$(jq -r '.payloads[0].version' "$FOLDER/payloads.json")
+          git -C site add -A
+          if git -C site diff --cached --quiet; then
+            echo "The branch has $version already."
+          else
+            git -C site -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "LeonidaPro $version"
+            git -C site push origin "HEAD:$BRANCH"
+          fi
+          is_live() {
+            curl -fsS --max-time 20 "$URL/payloads.json?$RANDOM" -o live.json && cmp -s live.json "$FOLDER/payloads.json"
+          }
+          if ! is_live; then
+            # A push by a workflow does not rebuild the website, so ask for it.
+            gh api -X POST "repos/$GH_REPO/pages/builds" --silent || echo "::warning::The build could not be requested."
+            for _ in $(seq 30); do
+              sleep 10
+              if is_live; then break; fi
+            done
+          fi
+          if ! is_live; then
+            echo "::error::$URL/payloads.json does not show $version yet. See Settings > Pages."
+            exit 1
+          fi
+          echo "PS5 Payload Manager gets $version from $URL/payloads.json" | tee -a "$GITHUB_STEP_SUMMARY"
