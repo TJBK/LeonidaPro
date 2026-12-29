@@ -9,6 +9,7 @@ using namespace ol;
 
 namespace {
 
+Vehicle lastMade;
 bool unbreakable;
 bool repairsItself;
 bool endlessFuel;
@@ -16,6 +17,7 @@ bool boosts;
 bool jumps;
 bool strongEngine;
 bool dropsTrackers;
+bool keepsNewTracker;
 bool showsSpeed;
 bool entersNew;
 bool removesOld;
@@ -164,9 +166,34 @@ void drawSpeed(const Vehicle &vehicle) {
     showOverlayText(box, spans);
 }
 
+constexpr PartSlot tracker = static_cast<PartSlot>(textKeyOf("tracker"));
+constexpr auto trackerNeeds = listOf<Vehicle::partNeeds, menu::natives::vehicleTracker, menu::natives::vehicleSetAlarm>;
+
+/* It is a part of the vehicle, and the native only turns its signal off. */
 void removeTracker(const Vehicle &vehicle) {
+    vehicle.takeOff(tracker);
     menu::natives::vehicleTracker.call(vehicle, false);
     menu::natives::vehicleSetAlarm.call(vehicle, false);
+}
+
+bool lastKeepsTracker; /* lastMade does: the setting may change after it */
+
+bool losesTracker(const Vehicle &vehicle) {
+    return dropsTrackers && vehicle != lastMade;
+}
+
+/* The parts of a new vehicle can come some frames after it. */
+void updateTrackers(const Vehicle &vehicle) {
+    constexpr uint32_t framesBetween = 30;
+    if (!isEvery(framesBetween)) {
+        return;
+    }
+    if (!lastKeepsTracker && lastMade.partIn(tracker)) {
+        removeTracker(lastMade);
+    }
+    if (losesTracker(vehicle) && vehicle.partIn(tracker)) {
+        removeTracker(vehicle);
+    }
 }
 
 void frame() {
@@ -177,6 +204,7 @@ void frame() {
     lowering.update(vehicle);
     updateDevices(vehicle);
     passThrough(passesThrough ? vehicle : Vehicle());
+    updateTrackers(vehicle);
     if (!vehicle) {
         return;
     }
@@ -197,7 +225,7 @@ void frame() {
 constexpr Events events = {
     .vehicleEntered =
         [](const Vehicle &vehicle) {
-            if (dropsTrackers) {
+            if (losesTracker(vehicle)) {
                 removeTracker(vehicle);
             }
         },
@@ -248,6 +276,19 @@ void own(const Vehicle &vehicle) {
     showHelp("It is yours now. Drive it to a mod shop to keep it for good.");
 }
 
+void removeTrackerNow(const Vehicle &vehicle) {
+    const bool hasOne = static_cast<bool>(vehicle.partIn(tracker));
+    removeTracker(vehicle);
+    if (!hasOne) {
+        showHelp("This vehicle has no tracker.");
+        return;
+    }
+    /* The game takes it off some frames later. */
+    Scheduler::later({.frames = 30}, [vehicle] {
+        showHelp(vehicle.partIn(tracker) ? "The game kept the tracker." : "The tracker is gone.");
+    });
+}
+
 void openDoors(const Vehicle &vehicle) {
     constexpr int32_t mostDoors = 8; /* with the bonnet and the boot */
     if (!menu::natives::vehicleHasDoor.isKnown()) {
@@ -280,7 +321,6 @@ void remove(const Vehicle &vehicle) {
 
 /* --- New vehicles ------------------------------------------------------------------------------ */
 
-Vehicle lastMade;
 Vehicle lastTrailer;
 List<const VehiclePart> newParts; /* for the one that is loading */
 VehicleModel newModel;
@@ -331,6 +371,10 @@ void useNew(const Vehicle &vehicle, VehicleResult result) {
     lastMade = vehicle;
     if (newParts.size() > 0) {
         vehicle.wear(newParts);
+    }
+    lastKeepsTracker = keepsNewTracker;
+    if (!keepsNewTracker) {
+        removeTracker(vehicle);
     }
     if (entersNew) {
         const Player player = Player::current();
@@ -442,6 +486,7 @@ constexpr Setting settings[] = {
     {"vehicle_engine_power", enginePower, engineRange},
     {"vehicle_jumps", jumps, false},
     {"vehicle_trackers", dropsTrackers, false},
+    {"vehicle_keeps_new_tracker", keepsNewTracker, false},
     {"vehicle_shows_speed", showsSpeed, false},
     {"vehicle_speed_unit", speedUnit, unitNames, 0},
     {"vehicle_enters_new", entersNew, true},
@@ -456,6 +501,9 @@ constexpr Item items[] = {
     Submenu("Get a vehicle", spawnPage).icon(icons::carKey),
     Toggle("Get in at once", entersNew),
     Toggle("Remove the last one I got", removesOld).about("A trailer only replaces the last trailer"),
+    Toggle("Spawn with tracker", keepsNewTracker)
+        .about("Off takes the tracker off each vehicle that you get here. On leaves it as the game made it.")
+        .needs(needs<trackerNeeds>),
     Submenu("Change parts and paint", partsPage).icon(icons::carGear),
     Submenu("Garage", garagePage).icon(icons::chest).about("Save up to 100 vehicles with their parts and paint."),
     Section("Care"),
@@ -484,13 +532,12 @@ constexpr Item items[] = {
     Action("Make it mine", withVehicle<own>)
         .icon(icons::lock)
         .about("Removes the tracker and the alarm, and makes it your own vehicle.")
-        .needs(needs<menu::natives::vehicleTracker, menu::natives::vehicleSetAlarm, menu::natives::vehicleLock,
-                     menu::natives::vehicleOwner, menu::natives::playerAddVehicle>),
-    Action("Remove the tracker", withVehicle<removeTracker>)
-        .needs(needs<menu::natives::vehicleTracker, menu::natives::vehicleSetAlarm>),
+        .needs(needs<trackerNeeds, menu::natives::vehicleLock, menu::natives::vehicleOwner,
+                     menu::natives::playerAddVehicle>),
+    Action("Remove the tracker", withVehicle<removeTrackerNow>).needs(needs<trackerNeeds>),
     Toggle("Always remove trackers", dropsTrackers)
-        .about("From each vehicle that you get into.")
-        .needs(needs<menu::natives::vehicleTracker, menu::natives::vehicleSetAlarm>),
+        .about("From each vehicle that you get into. New ones have their own setting.")
+        .needs(needs<trackerNeeds>),
     Action("Bring my last vehicle", withVehicle<bring>).needs(needs<natives::entityMove, natives::vehicleOnGround>),
     Action("Remove my last vehicle", withVehicle<remove>).needs(needs<Entity::removeNeeds>),
     Section("Doors and lights"),
