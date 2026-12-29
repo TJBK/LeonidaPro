@@ -7,6 +7,7 @@ extern const ol::Feature playerFeature;
 
 /* Flying is not a setting, so that a new game never starts with it. */
 void stopFlying();
+bool isFlying();
 
 /* Protects the player until they have landed. */
 void protectLanding();

@@ -1,9 +1,11 @@
 #include "player/moves.hpp"
 
 #include "common/common.hpp"
+#include "player/moving.hpp"
 #include "player/player.hpp"
 
 using namespace ol;
+using namespace moving;
 
 /* More ways to get around on foot. Most of it comes from OpenLeonidaMenu (MIT). */
 
@@ -14,16 +16,34 @@ const char *const slowNames[] = {"Off", "x0.75", "x0.5", "x0.25", nullptr};
 
 } // namespace moves
 
-namespace {
+namespace moving {
 
 int32_t airJumps;
 bool airDash;
-int32_t dashSpeed; /* metres per second */
-bool throughWalls;
+int32_t dashSpeed;
 bool wingsuit;
+bool throughWalls;
 
-constexpr const char *airJumpNames[] = {"Off", "Double", "Triple", nullptr};
-constexpr IntRange dashRange = {.min = 5, .max = 60, .step = 5, .initial = 20};
+void dropFromSky() {
+    constexpr float height = 1200.0F; /* metres */
+    const Player player = Player::current();
+    if (player.vehicle()) {
+        showHelp("Get out of the vehicle first.");
+        return;
+    }
+    if (player.inventory().amountOf(ItemId::Parachute) <= 0) {
+        player.inventory().giveItem(ItemId::Parachute);
+    }
+    Vec3 position = player.position();
+    position.z = height;
+    Player::teleport(position);
+}
+
+} // namespace moving
+
+namespace {
+
+
 
 /* Where the left stick points, seen from the camera. Nothing when it is let go. */
 Vec3 flatStick() {
@@ -49,13 +69,61 @@ void walkThrough(const Player &player) {
 }
 
 bool isJumping(const Player &player) {
-    return menu::natives::pedJumping.call<bool>(player);
+    return menu::natives::pedJumping.isKnown() && menu::natives::pedJumping.call<bool>(player);
 }
+
+/* The control scheme decides which button jumps, so this looks at what the player jumped with. */
+class JumpButton {
+  public:
+    void update(const Player &player) {
+        constexpr uint32_t mostFrames = 12; /* from the press to the jump */
+        for (Press &press : presses_) {
+            if (padInput().isPressed(press.button)) {
+                press.frame = pacedFrames();
+                press.isKnown = true;
+            }
+        }
+        const bool jumping = isJumping(player);
+        if (jumping && !wasJumping_) {
+            const auto isRecent = [](const Press &press) {
+                return press.isKnown && pacedFrames() - press.frame <= mostFrames;
+            };
+            const bool withCross = isRecent(presses_[0]);
+            const bool withSquare = isRecent(presses_[1]);
+            if (withCross != withSquare) {
+                isSquare_ = withSquare;
+                isKnown_ = true;
+            }
+        }
+        wasJumping_ = jumping;
+    }
+
+    [[nodiscard]] bool isKnown() const { return isKnown_; }
+    [[nodiscard]] uint32_t jump() const { return isSquare_ ? buttons::square : buttons::cross; }
+    [[nodiscard]] uint32_t other() const { return isSquare_ ? buttons::cross : buttons::square; }
+
+  private:
+    struct Press {
+        uint32_t button = 0;
+        uint32_t frame = 0;
+        bool isKnown = false;
+    };
+
+    Press presses_[2] = {{.button = buttons::cross}, {.button = buttons::square}};
+    bool isSquare_ = false;
+    bool isKnown_ = false; /* they have jumped */
+    bool wasJumping_ = false;
+};
+
+JumpButton button;
 
 /* The jump's animation decides the speed, so this carries the player up. They fall by themselves. */
 class Rise {
   public:
-    void start(float speed) { speed_ = speed; }
+    /* A second jump does not slow down the first one. */
+    void start(float speed) { speed_ = speed > speed_ ? speed : speed_; }
+    void stop() { speed_ = 0.0F; }
+    [[nodiscard]] bool isRising() const { return speed_ > 0.0F; }
 
     void update(const Player &player) {
         if (speed_ > 0.0F) {
@@ -69,6 +137,168 @@ class Rise {
 };
 
 Rise rise;
+
+constexpr float standing = 1.4F; /* metres to the ground, at most */
+
+/* --- High jumps -------------------------------------------------------------------------------- */
+
+class HighJump {
+  public:
+    bool update(const Player &player, float height) {
+        const bool jumping = isJumping(player);
+        if (jumping && !wasJumping_ && height > 0.0F && !isMenuOpen()) {
+            rise.start(__builtin_sqrtf(2.0F * gravity * height));
+            isOn_ = true;
+        }
+        wasJumping_ = jumping;
+        isOn_ = isOn_ && (jumping || rise.isRising() || player.height() >= standing);
+        return isOn_;
+    }
+
+    void stop() { isOn_ = false; }
+
+  private:
+    bool wasJumping_ = false;
+    bool isOn_ = false;
+};
+
+HighJump highJump;
+
+/* --- Fast running ------------------------------------------------------------------------------ */
+
+/* Like the game's own sprint: a click on the stick starts it, held or not, and it lasts until the stick is let go or
+ * clicked again. A person's animation decides how fast they walk, so this moves them on top of it. */
+class Sprint {
+  public:
+    void update(const Player &player, float speed) {
+        constexpr float natural = 8.0F;       /* metres per second, the most that the game's own sprint does */
+        constexpr float acceleration = 40.0F; /* metres per second squared */
+        readPad();
+        const bool isInTheAir = isJumping(player) || player.height() >= standing;
+        if (!isRunning_ || speed <= 0.0F || isMenuOpen() || padInput().isHeld(buttons::l2) || isSwimming(player)) {
+            boost_ = 0.0F;
+            return;
+        }
+        const float seconds = frameSeconds();
+        const float own = player.velocity().horizontalLength();
+        const float missing = speed - (own < natural ? own : natural);
+        if (!isInTheAir) {
+            boost_ += acceleration * seconds;
+        }
+        boost_ = boost_ < missing ? boost_ : missing;
+        if (boost_ <= 0.0F) {
+            boost_ = 0.0F;
+            return;
+        }
+        const Vec3 way = player.forward().horizontal().normalized() * (boost_ * seconds);
+        Vec3 step = way;
+        if ((!isInTheAir && !followGround(player.position(), step)) || !isFree(player, step)) {
+            boost_ *= 0.5F; /* a bump may be in the way only for this frame */
+            return;
+        }
+        player.setPosition(player.position() + step);
+    }
+
+    void stop() {
+        isRunning_ = false;
+        boost_ = 0.0F;
+    }
+
+  private:
+    static bool isSwimming(const Player &player) {
+        return menu::natives::pedSwimming.isKnown() && menu::natives::pedSwimming.call<bool>(player);
+    }
+
+    void readPad() {
+        constexpr int32_t moved = 40;         /* of 127 */
+        constexpr uint32_t mostWaiting = 15; /* frames from the click until the stick is moved */
+        const Input &pad = padInput();
+        const Stick stick = pad.leftStick;
+        const bool isMoving = stick.x * stick.x + stick.y * stick.y > moved * moved;
+        if (pad.isPressed(buttons::l3)) {
+            isRunning_ = !isRunning_;
+            hasMoved_ = false;
+            clickedAt_ = pacedFrames();
+        }
+        if (isMoving) {
+            hasMoved_ = true;
+        } else if (hasMoved_ || pacedFrames() - clickedAt_ > mostWaiting) {
+            isRunning_ = false;
+        }
+    }
+
+    /* Adds how much higher or lower the ground is at the end. False where it is too steep or not there. At an edge the
+     * height stays, and they fall by themselves. */
+    static bool followGround(const Vec3 &from, Vec3 &step) {
+        constexpr int32_t parts = 8;
+        constexpr float feet = 1.0F;   /* metres below the middle */
+        constexpr float highest = 0.5F; /* of one part */
+        constexpr float reach = 2.0F;  /* the ground is no further below the middle */
+        float ground = 0.0F;
+        if (!surfaceBelow(from, ground) || from.z - ground > reach) {
+            return false;
+        }
+        const float start = ground;
+        for (int32_t i = 1; i <= parts; i++) {
+            Vec3 place = from + (step * (static_cast<float>(i) / static_cast<float>(parts)));
+            place.z = ground + feet;
+            float next = 0.0F;
+            if (!surfaceBelow(place, next) || next - ground > highest) {
+                return false;
+            }
+            if (ground - next > highest) {
+                break;
+            }
+            ground = next;
+        }
+        step.z = ground - start;
+        return !isSteep(from + step, ground, step.horizontal().normalized());
+    }
+
+    /* The step of one frame can be too short to see it. */
+    static bool isSteep(const Vec3 &place, float ground, const Vec3 &way) {
+        constexpr float ahead = 0.6F;   /* metres */
+        constexpr float highest = 1.0F; /* over that */
+        constexpr float head = 0.8F;    /* above the middle */
+        float next = 0.0F;
+        return surfaceBelow(place + (way * ahead) + Vec3{.z = head}, next) && next - ground > highest;
+    }
+
+    /* At the height of the chest and of the knees, as a car or a fence is lower than the chest. */
+    static bool isFree(const Player &player, const Vec3 &step) {
+        constexpr float heights[] = {0.3F, -0.4F}; /* from the middle */
+        constexpr float beyond = 0.8F;             /* the room that the body needs */
+        const float length = step.length();
+        // NOLINTNEXTLINE(readability-use-anyofallof): there is no standard library here
+        for (const float height : heights) {
+            const Vec3 from = player.position() + Vec3{.z = height};
+            RayEnd end;
+            if (!castRay(from, from + (step * (1.0F + (beyond / length))), RayKind::Solid, player, end) || end.hit) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool isRunning_ = false;
+    bool hasMoved_ = false;
+    uint32_t clickedAt_ = 0;
+    float boost_ = 0.0F; /* metres per second, on top of the animation */
+};
+
+Sprint running;
+
+uint32_t footFrame; /* the last one on foot */
+
+/* What was going on before a drive, a loading screen or a death does not go on after it. */
+void startOver() {
+    if (frameNumber() - footFrame > 1) {
+        rise.stop();
+        highJump.stop();
+        running.stop();
+    }
+    footFrame = frameNumber();
+}
 
 /* One dash for each jump. */
 class Dash {
@@ -110,11 +340,11 @@ void moveInAir(const Player &player) {
         dash.land();
         return;
     }
-    if (jumps < airJumps && padInput().isPressed(buttons::cross) && !isMenuOpen()) {
+    if (jumps < airJumps && padInput().isPressed(button.jump()) && !isMenuOpen()) {
         rise.start(jumpSpeed);
         jumps++;
     }
-    if (airDash && !isMenuOpen() && padInput().isPressed(buttons::square)) {
+    if (airDash && !isMenuOpen() && padInput().isPressed(button.other())) {
         dash.start(player);
     }
 }
@@ -140,21 +370,6 @@ void glide(const Player &player) {
     }
 }
 
-void dropFromSky() {
-    constexpr float height = 1200.0F; /* metres */
-    const Player player = Player::current();
-    if (player.vehicle()) {
-        showHelp("Get out of the vehicle first.");
-        return;
-    }
-    if (player.inventory().amountOf(ItemId::Parachute) <= 0) {
-        player.inventory().giveItem(ItemId::Parachute);
-    }
-    Vec3 position = player.position();
-    position.z = height;
-    Player::teleport(position);
-}
-
 /* The game sets the normal speed again by itself, for example after a cutscene. */
 void slowDown() {
     constexpr float speeds[] = {1.0F, 0.75F, 0.5F, 0.25F};
@@ -173,35 +388,36 @@ constexpr Setting settings[] = {
     {"moves_wingsuit", wingsuit, false},
 };
 
-constexpr const OffsetId *airNeeds = needs<menu::natives::pedJumping, Entity::moveNeeds, natives::entityHeight>;
-
-constexpr Item items[] = {
-    Section("In the air"),
-    Choice("Jump again in the air", airJumps, airJumpNames).about("Press Cross while you jump.").needs(airNeeds),
-    Toggle("Dash in the air", airDash)
-        .about("Press Square while you jump. Goes where the left stick points, once in each jump.")
-        .needs(airNeeds),
-    Number("Dash speed", dashSpeed, dashRange, " m/s").needs(airNeeds),
-    Toggle("Glide", wingsuit)
-        .icon(icons::plane)
-        .about("When you fall, you glide to where the camera looks. Look down to dive. Switch it off to use a parachute.")
-        .needs(needs<Entity::velocityNeeds, Entity::invincibleNeeds, natives::entityHeight>),
-    Action("Drop from the sky", dropFromSky)
-        .about("Puts you 1200 m up, with a parachute if you have none.")
-        .needs(needs<Player::teleportNeeds, Inventory::itemNeeds>),
-    Section("On the ground"),
-    Toggle("Walk through walls", throughWalls)
-        .about("Walk against a wall to go through it.")
-        .needs(needs<Entity::moveNeeds>),
-};
-
 } // namespace
 
 namespace moves {
 
-void update(const Player &player) {
+bool jumpHigh(const Player &player, float height) {
+    startOver();
+    if (Player::isTeleporting() || !menu::natives::pedJumping.isKnown()) {
+        highJump.stop();
+        return false;
+    }
+    return highJump.update(player, height);
+}
+
+void sprint(const Player &player, float speed) {
+    startOver();
     if (Player::isTeleporting()) {
+        running.stop();
+    } else {
+        running.update(player, speed);
+    }
+}
+
+void update(const Player &player) {
+    startOver();
+    if (Player::isTeleporting()) {
+        rise.stop();
         return;
+    }
+    if (menu::natives::pedJumping.isKnown()) {
+        button.update(player);
     }
     rise.update(player);
     if (throughWalls) {
@@ -215,6 +431,14 @@ void update(const Player &player) {
     }
 }
 
+uint32_t jumpButton() {
+    return button.isKnown() ? button.jump() : buttons::square;
+}
+
+uint32_t otherButton() {
+    return button.isKnown() ? button.other() : buttons::square;
+}
+
 void stop() {
     slowness = 0;
     airJumps = 0;
@@ -224,5 +448,3 @@ void stop() {
 } // namespace moves
 
 const Feature movesFeature = {.settings = settings, .frame = slowDown};
-
-const Page movesPage = {.title = "More moves", .items = items};

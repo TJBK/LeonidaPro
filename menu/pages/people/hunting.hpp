@@ -25,5 +25,8 @@ struct Deck {
 
 extern const ol::List<const Deck> decks;
 
+/* Whether it stands still for the player, so that nothing else should change what it notices. */
+bool isHuntingAnimal(const ol::Person &person);
+
 extern const ol::Page huntingPage;
 extern const ol::Feature huntingFeature;

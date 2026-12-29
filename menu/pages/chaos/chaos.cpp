@@ -1,5 +1,9 @@
 #include "chaos/chaos.hpp"
 
+#include "chaos/crowd.hpp"
+#include "chaos/targets.hpp"
+#include "chaos/toys.hpp"
+#include "chaos/zombies.hpp"
 #include "common/common.hpp"
 #include "player/player.hpp"
 
@@ -113,25 +117,29 @@ void pullIn() {
 }
 
 void frame() {
+    const bool isPaused = isMissionOn();
     explodeNext();
-    if (!Player::isTeleporting() && !isMissionOn()) {
+    zombies::update(isPaused);
+    crowd::update(isPaused);
+    toys::update(isPaused);
+    if (!Player::isTeleporting() && !isPaused) {
         rainFire();
         pullIn();
     }
 }
 
-constexpr const char *paused = "Paused for the mission. It comes back by itself after it.";
-
 constexpr auto near = needs<nearbyNeeds, Entity::velocityNeeds>;
 
 constexpr Item items[] = {
+    Submenu("Zombies", zombiesPage).icon(icons::skull),
+    Submenu("Chaos toys", toysPage).icon(icons::bolt).about("Lightning, riots, a huge explosion at the waypoint."),
     Section("Going on"),
     Toggle("Meteor shower", rainsFire)
         .icon(icons::bomb)
         .about("Explosions around you. Turn on god mode first.")
-        .pausedWhile(isMissionOn, paused)
+        .pausedWhile(chaosPause)
         .needs(needs<natives::explosion, natives::surfaceHeight>),
-    Toggle("Black hole for vehicles", pullsVehicles).pausedWhile(isMissionOn, paused).needs(near),
+    Toggle("Black hole for vehicles", pullsVehicles).pausedWhile(chaosPause).needs(near),
     Section("Once"),
     Action("Explosion 15 m ahead", explodeAhead).needs(needs<natives::pedExplosion>),
     Action("Shockwave", shockwave)
@@ -151,9 +159,19 @@ constexpr Item items[] = {
 void stopChaos() {
     rainsFire = pullsVehicles = false;
     waitingCount = 0;
+    zombies::stop();
+    crowd::stop();
+    toys::stop();
 }
 
+/* It also ends when the player dies or another save is loaded. */
+constexpr Events events = {
+    .playEnded = stopChaos,
+    .playerDied = stopChaos,
+    .vehicleEntered = rememberOwnCar,
+};
+
 /* Nothing of it is saved, so a load never starts with it. */
-const Feature chaosFeature = {.init = stopChaos, .frame = frame};
+const Feature chaosFeature = {.init = stopChaos, .frame = frame, .events = &events};
 
 const Page chaosPage = {.title = "Chaos", .items = items};

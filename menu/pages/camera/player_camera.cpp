@@ -1,5 +1,7 @@
 #include "camera/camera.hpp"
 
+#include "ol/visit.hpp"
+
 using namespace ol;
 
 namespace {
@@ -85,6 +87,8 @@ class CameraHook {
 
     static void end() { __atomic_store_n(&pose_, 0, __ATOMIC_RELEASE); }
 
+    static float heading() { return __atomic_load_n(&heading_, __ATOMIC_ACQUIRE); }
+
     static uint32_t shown() { return __atomic_load_n(&shown_, __ATOMIC_ACQUIRE); }
 
   private:
@@ -120,6 +124,7 @@ class CameraHook {
 
     /* Runs in the game's camera update, possibly on another thread. */
     static void finish(void *camera) {
+        const Visit visit;
         normalFinish_(camera);
         auto &view = *reinterpret_cast<GameView *>(static_cast<uint8_t *>(camera) + menu::values::gameCameraView.get());
         widen(view);
@@ -147,7 +152,17 @@ class CameraHook {
 
     static int16_t squareOf(float metres) { return static_cast<int16_t>(metres / Square::size); }
 
+    /* Looking straight up or down has none, so the last one stays. */
+    static void keepHeading(const Vec3 &forward) {
+        constexpr float least = 0.01F;
+        if (forward.x * forward.x + forward.y * forward.y > least) {
+            const float heading = headingOf(forward.x, forward.y);
+            __atomic_store_n(&heading_, heading, __ATOMIC_RELEASE);
+        }
+    }
+
     static void apply(GameView &view, const CameraPose &pose) {
+        keepHeading(view.forward);
         put(view.right, pose.right);
         put(view.forward, pose.forward);
         put(view.up, pose.up);
@@ -184,6 +199,7 @@ class CameraHook {
     static inline CameraPose poses_[2];
     static inline int32_t pose_; /* 1 or 2 is one of them, 0 is none */
     static inline uint32_t shown_;
+    static inline float heading_; /* of the game's own camera */
 };
 
 /* --- First person ---------------------------------------------------------------------------- */
@@ -256,6 +272,10 @@ void showPose(const CameraPose &pose) {
 
 void endPose() {
     CameraHook::end();
+}
+
+float headingUnderPose() {
+    return CameraHook::heading();
 }
 
 uint32_t posesShown() {

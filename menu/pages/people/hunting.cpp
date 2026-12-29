@@ -336,6 +336,16 @@ const List<const Deck> decks = allDecks;
 
 const Page huntingPage = {.title = "Hunting for Bret", .items = items};
 
+bool isHuntingAnimal(const Person &person) {
+    // NOLINTNEXTLINE(readability-use-anyofallof): there is no standard library here
+    for (const Still &each : still) {
+        if (each.animal && each.animal == person) {
+            return true;
+        }
+    }
+    return false;
+}
+
 const Feature huntingFeature = {
     .settings = settings,
     .init =

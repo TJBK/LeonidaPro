@@ -399,6 +399,12 @@ class Tailor {
 
     void reset() { isBusy_ = false; }
 
+    void stop() {
+        if (isBusy_) {
+            free();
+        }
+    }
+
   private:
     static constexpr uint32_t noDraft = 0xffff;
 
@@ -669,6 +675,10 @@ void updateClothes() {
 
 void resetClothes() {
     tailor.reset();
+}
+
+void stopClothes() {
+    tailor.stop();
 }
 
 } // namespace ol

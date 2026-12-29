@@ -10,4 +10,7 @@ void playMusicInto(uintptr_t sound);
 /* For a new start of the core. */
 void resetMusic();
 
+/* Gives the station back to the game. */
+void stopMusic();
+
 } // namespace ol

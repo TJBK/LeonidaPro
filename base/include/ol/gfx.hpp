@@ -43,6 +43,10 @@ void init();
 /* The movie that everything below works in. nullptr for none. */
 void setMovie(void *context);
 
+/* Whether a movie still has a value of the menu in its list. Also looks at those that the menu used before, as one that
+ * the game does not draw any more may still be there. */
+bool isAnyValueLinked();
+
 /*
  * An object in the movie.
  *
@@ -92,6 +96,7 @@ class Object {
     }
 
     [[nodiscard]] bool addChild(const Object &child) const { return call("addChild", child); }
+    void removeChild(const Object &child) const { call("removeChild", child); }
     void setVisible(bool visible) const { set("visible", visible); }
 
   private:
@@ -114,6 +119,8 @@ class Gradient {
 
     /* Runs from left to right, turned clockwise by `turn` radians. */
     void place(const Box &box, float turn = 0.0F) const;
+
+    void release();
 
   private:
     friend class Shape;
@@ -175,6 +182,8 @@ class MaskedLayer : public Object {
 
     [[nodiscard]] const Shape &mask() const { return mask_; }
 
+    void releaseLayer();
+
   private:
     Shape mask_;
 };
@@ -189,6 +198,8 @@ class Tint {
     /* From now on, it is for another object. The one before keeps its colors. */
     void moveTo(const Object &object);
 
+    void release();
+
   private:
     Object transform_;
     Object owner_;
@@ -198,6 +209,7 @@ class Tint {
 class TextShadow {
   public:
     bool create();
+    void release();
 
   private:
     friend class Text;
@@ -230,6 +242,8 @@ class Image {
     /* Does nothing before it is loaded. */
     void place(const Box &box) const;
     void hide() const { loader_.setVisible(false); }
+
+    void release();
 
     [[nodiscard]] bool isLoaded() const { return loaded_; }
     [[nodiscard]] const Object &object() const { return loader_; }
@@ -270,6 +284,7 @@ class ButtonIcon {
     /* In the middle of the box. Returns false when the game has no such pictures. */
     bool show(const Object &parent, ButtonPicture picture, const Box &box);
     void hide() const;
+    void release();
 
   private:
     enum class State : uint8_t { New, Made, Failed };

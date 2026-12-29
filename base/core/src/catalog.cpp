@@ -13,10 +13,6 @@ Item entryItems[Catalog::mostEntries];
 char gameNames[4096]; /* one after the other */
 size_t gameNamesLength;
 
-Texture pictureOf(const Item &item) {
-    return item.context<CatalogEntry>().picture;
-}
-
 void choose(const Item &item) {
     current->choose(item.context<CatalogEntry>());
 }
@@ -60,6 +56,9 @@ void writeEntries(const CatalogGroup &group) {
         if (current->usesIds) {
             TextWriter(entryIds[i]).append("n", static_cast<uint32_t>(entry.id));
             entryItems[i] = entryItems[i].id(entryIds[i]);
+        }
+        if (current->foundByOf) {
+            entryItems[i] = entryItems[i].foundBy(current->foundByOf(entry));
         }
         const uint32_t icon = current->iconOf ? current->iconOf(entry) : 0;
         if (icon != 0) {

@@ -70,19 +70,22 @@ constexpr int32_t mostKinds = 80;
 /* --- The pieces of one kind ---------------------------------------------------------------------- */
 
 const Kind *shownKind;
-ClothesPiece room[mostClothesInSlot];
 List<ClothesPiece> pieces;
-Item rows[mostClothesInSlot];
-char labels[mostClothesInSlot][128]; /* a letter may take 3 bytes, as in Japanese */
+Page kindPages[mostKinds];
+const Kind *kindOf[mostKinds];
 
 void choose(const Item &item);
 
 /* A check mark for what the player wears. */
 void writeRows() {
+    if (clothesRows::owner != kindPages) {
+        return; /* another list uses them now */
+    }
+    const List<Item> rows = clothesRows::rows;
     static ClothesPiece wornRoom[mostClothesOnPerson];
     const List<ClothesPiece> worn = Player::current().clothes().pieces(wornRoom);
     for (int32_t i = 0; i < pieces.size(); i++) {
-        rows[i] = Action(labels[i], choose).with(&pieces[i]).needs(needs<Clothes::needs>);
+        rows[i] = Action(clothesRows::labels[i], choose).with(&pieces[i]).needs(needs<Clothes::needs>);
         for (const ClothesPiece &other : worn) {
             if (other == pieces[i]) {
                 rows[i] = rows[i].icon(icons::check);
@@ -111,7 +114,7 @@ void choose(const Item &item) {
 
 void writeLabel(int32_t index) {
     const ClothesPiece &piece = pieces[index];
-    TextWriter label(labels[index]);
+    TextWriter label(clothesRows::labels[index]);
     const char *const name = nameOf(piece);
     label.append(name != nullptr ? name : "Without a name");
     if (const char *const colour = colourOf(piece)) {
@@ -122,24 +125,22 @@ void writeLabel(int32_t index) {
     }
 }
 
-Page kindPages[mostKinds];
-const Kind *kindOf[mostKinds];
-
 void openKind(const Page &page) {
     const auto index = static_cast<int32_t>(&page - kindPages);
     static const Item nothing[] = {Section("Nothing here for this character")};
     shownKind = kindOf[index];
     pieces = {};
+    clothesRows::owner = kindPages;
     if (areKnown(needs<Clothes::needs>)) {
         pieces = shownKind->area != TattooArea::None
-                     ? tattoosFor(shownKind->area, room)
-                     : clothesFor(shownKind->slot, Player::current().clothes().madeFor(), room);
+                     ? tattoosFor(shownKind->area, clothesRows::pieces)
+                     : clothesFor(shownKind->slot, Player::current().clothes().madeFor(), clothesRows::pieces);
     }
     for (int32_t i = 0; i < pieces.size(); i++) {
         writeLabel(i);
     }
     writeRows();
-    kindPages[index].items = pieces.size() > 0 ? List<const Item>(rows, pieces.size()) : List<const Item>(nothing);
+    kindPages[index].items = pieces.size() > 0 ? List<const Item>(clothesRows::rows, pieces.size()) : List<const Item>(nothing);
 }
 
 /* --- The pages above ----------------------------------------------------------------------------- */
@@ -172,9 +173,17 @@ constexpr Item items[] = {
     Submenu("Wardrobe", listPage)
         .icon(icons::hanger)
         .about("Cross puts a piece on, and takes off the one with a check mark."),
+    Submenu("From people in the street", streetClothesPage)
+        .icon(icons::mask)
+        .about("Hats, glasses, masks, ties and more that no shop has. Cross again takes one off."),
     Submenu("Body shape", bodyShapePage).icon(icons::dumbbell).about("Fat and muscle, for the whole body or a part of it."),
 };
 
 } // namespace
+
+const Page *clothesRows::owner;
+ClothesPiece clothesRows::pieces[mostClothesInSlot];
+Item clothesRows::rows[mostClothesInSlot];
+char clothesRows::labels[mostClothesInSlot][labelSize];
 
 const Page clothesPage = {.title = "Clothes and looks", .items = items};

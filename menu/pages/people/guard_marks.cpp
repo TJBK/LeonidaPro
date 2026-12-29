@@ -133,6 +133,10 @@ Mark *markFor(const Person &guard) {
 
 } // namespace
 
+bool isAnyGuardMarked() {
+    return hasAny();
+}
+
 void recolourGuards() {
     for (Mark &mark : marks) {
         if (mark.isUsed()) {

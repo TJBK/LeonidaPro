@@ -147,6 +147,9 @@ void clear() {
     }
 }
 
-const Feature feature = {.init = [] { lying.clear(); giving::reset(); }, .frame = update};
+/* The next save must not get what was on its way. */
+constexpr Events events = {.playEnded = giving::reset};
+
+const Feature feature = {.init = [] { lying.clear(); giving::reset(); }, .frame = update, .events = &events};
 
 } // namespace ground

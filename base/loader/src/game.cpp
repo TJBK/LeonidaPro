@@ -228,7 +228,7 @@ void checkData(GameCheck &check) {
     const bool isSlotGood = isImportLoaded(slot, game.base, game.address(addresses::padStub)) && !isInImage(game.base, slot);
     const auto total = static_cast<int32_t>(std::size(knownRoutines));
     const bool isFree = !hasMenu(game);
-    check.state = matched == total && isSlotGood && isFree ? GameState::Ready : GameState::NotReady;
+    check.state = matched != total || !isSlotGood ? GameState::NotReady : isFree ? GameState::Ready : GameState::HasMenu;
     check.detail = join(game.title, " ", versionOf(check), ", pid ", game.process.id(), ", base ", Hex{game.base},
                         ": code cannot be read, routines ", matched, "/", total, ", controller slot ", isSlotGood ? "ok" : "not ready",
                         isFree ? "" : ", a menu is in the game already");
@@ -259,10 +259,12 @@ void checkCode(GameCheck &check) {
     const bool isPadLoaded = game.process.libraryFunction("libScePad.sprx", "scePadReadState", "YndgXqQVV7c") != 0;
 
     /* When something else is where the stub was, the slot tells enough: the loader notices when the game never uses it. */
-    check.state = isEnough(matched, total) && isSlotGood ? GameState::Ready : GameState::NotReady;
+    const bool isFree = !hasMenu(game);
+    check.state = !isEnough(matched, total) || !isSlotGood ? GameState::NotReady : isFree ? GameState::Ready : GameState::HasMenu;
     check.detail = join(game.title, " ", versionOf(check), ", pid ", game.process.id(), ", base ", Hex{game.base},
                         ": natives ", matched, "/", total, ", controller stub ", isStubGood ? "ok" : "changed",
-                        ", slot ", isSlotGood ? "ok" : "not ready", isPadLoaded ? "" : " (scePadReadState not found)");
+                        ", slot ", isSlotGood ? "ok" : "not ready", isPadLoaded ? "" : " (scePadReadState not found)",
+                        isFree ? "" : ", a menu is in the game already");
 }
 
 } // namespace
@@ -362,7 +364,7 @@ void logMismatches(const Game &game) {
         }
     }
     if (hasMenu(game)) {
-        log("probe: a menu is in the game already. Restart the game");
+        log("probe: a menu is in the game already");
     }
     if (!canReadCode(game)) {
         return;

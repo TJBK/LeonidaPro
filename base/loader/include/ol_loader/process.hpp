@@ -35,6 +35,10 @@ class Process {
     /* Whether it is gone or on its way out. */
     [[nodiscard]] bool isGone() const;
 
+    /* When it started, in microseconds since the console did. Together with the number, no two processes have the same.
+     * Nothing when it is gone or on its way out, or when the system does not say. */
+    [[nodiscard]] std::optional<uint64_t> startedAt() const;
+
     /* Where its main module is mapped, or 0. */
     [[nodiscard]] uint64_t base() const;
 

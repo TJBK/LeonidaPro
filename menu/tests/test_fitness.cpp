@@ -152,6 +152,8 @@ void begin(const char *settings = nullptr) {
     test::put(menu::addresses::scriptMemorySize, &data.scriptSize);
     test::put(menu::addresses::personStats, &data.managerAt);
     test::put(menu::addresses::relationship, &data.bondAt);
+    static uint8_t noMission;
+    test::put(menu::addresses::missionFlag, &noMission);
     test::frames(70); /* it looks for the records only now and then */
 }
 
@@ -938,6 +940,35 @@ TEST(aMissionCanChangeAFrozenRelationship) {
     set(data.bond + 0x17c, 20); /* frozen again, at that */
     test::frames(70);
     CHECK_EQUAL(fitness::relationship(), 50);
+}
+
+TEST(theFreezeLeavesAMissionThatBeginsAlone) {
+    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    static uint8_t mission;
+    mission = 0;
+    test::put(menu::addresses::missionFlag, &mission);
+    test::putRest(needs<fitness::relationshipNatives>);
+    using Points = test::Recorded<menu::natives::relationshipSetPoints>;
+    using Tier = test::Recorded<menu::natives::relationshipSetTier>;
+    Points::use();
+    Tier::use();
+    set(data.bond + 0x17c, 40);
+    for (int32_t i = 0; i < 70 && Points::count == 0; i++) {
+        test::frame();
+    }
+    CHECK_EQUAL(Points::count, 1);
+    mission = 1; /* before the second step */
+    test::frames(600);
+    CHECK_EQUAL(Points::count, 1);
+    CHECK_EQUAL(Tier::count, 0);
+}
+
+TEST(theFreezeNeedsTheMissionFlag) {
+    begin("fitness_keeps_relationship=1\nfitness_relationship=71\n");
+    test::remove(menu::addresses::missionFlag);
+    set(data.bond + 0x17c, 40);
+    test::frames(200);
+    CHECK_EQUAL(fitness::relationship(), 40);
 }
 
 /* --- The second press ----------------------------------------------------------------------------- */

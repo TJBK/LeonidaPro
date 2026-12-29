@@ -25,6 +25,7 @@ enum class GameState : uint8_t {
     Ready,
     Missing,
     NotReady,    /* still loading, or changed by another tool */
+    HasMenu,     /* a menu is in it already */
     Unsupported, /* no offsets for this version */
 };
 

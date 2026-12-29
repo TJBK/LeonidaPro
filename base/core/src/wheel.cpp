@@ -313,6 +313,7 @@ const Feature quickWheelFeature = {
     .settings = settings,
     .render = renderWheel,
     .hudGone = forgetWheelObjects,
+    .leaveHud = takeWheelOutOfHud,
 };
 
 const Page quickWheelPage = {.title = "Quick wheel", .items = items};

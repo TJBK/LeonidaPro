@@ -36,8 +36,9 @@ inline constexpr int32_t vehicleKinds = static_cast<int32_t>(VehicleKind::Traile
 struct VehicleInfo {
     VehicleModel model = VehicleModel::None;
     const char *englishName = "";
-    Texture picture;      /* some have none */
-    uint32_t textKey = 0; /* of the name in the game, or 0 when it has none or gives several the same */
+    const char *make = ""; /* who makes it in the game, such as "Karin", or empty: the same in every language */
+    Texture picture;       /* some have none */
+    uint32_t textKey = 0;  /* of the name in the game, or 0 when it has none or gives several the same */
     VehicleKind kind = VehicleKind::Super;
 };
 

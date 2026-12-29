@@ -180,12 +180,76 @@ FoundPage openPage(const char *path) {
     }
 }
 
-OpenedRow openRow(const RowPath &path) {
+namespace {
+
+OpenedRow findRow(const RowPath &path) {
     OpenedRow found = {.on = openPage(path.parent().text)};
     if (path && found.on.page) {
         found.item = findRowById(*found.on.page, path.name());
     }
     return found;
+}
+
+/* Whether it is the number of an entry, "n123", which no other one in the lists next to it has: see Catalog::usesIds. */
+bool isNumberOfEntry(const char *name) {
+    if (*name++ != 'n' || *name == '\0') {
+        return false;
+    }
+    while (*name >= '0' && *name <= '9') {
+        name++;
+    }
+    return *name == '\0';
+}
+
+bool hasEntry(const Page &page, const char *id) {
+    for (const Item &item : page.items) {
+        if (item.fixedId() && sameText(item.fixedId(), id)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The path of an entry that is right in this list or in one of its parts, or an empty one. */
+RowPath pathInList(const RowPath &list, const RowPath &path) {
+    const FoundPage parts = list ? openPage(list.text) : FoundPage{};
+    if (parts.page && parts.page->keepsRows && hasEntry(*parts.page, path.name())) {
+        return list.with(path.name());
+    }
+    for (const Item &part : parts.page ? parts.page->items : List<const Item>{}) {
+        if (part.kind() != ItemKind::Submenu || !part.page().keepsRows) {
+            continue;
+        }
+        openUnseen(part.page());
+        if (hasEntry(part.page(), path.name())) {
+            char id[rowIdCapacity];
+            TextWriter out(id);
+            writeRowId(out, *parts.page, part);
+            return list.with(id).with(path.name());
+        }
+    }
+    return {};
+}
+
+/* Another version of the menu may have an entry in another part of its list, or a list that had parts has none now, or the
+ * other way round. Returns its path there, or an empty one. */
+RowPath pathInOtherPart(const RowPath &path) {
+    if (!isNumberOfEntry(path.name())) {
+        return {};
+    }
+    const RowPath inParts = pathInList(path.parent(), path);
+    return inParts ? inParts : pathInList(path.parent().parent(), path);
+}
+
+} // namespace
+
+OpenedRow openRow(const RowPath &path) {
+    const OpenedRow found = findRow(path);
+    if (found) {
+        return found;
+    }
+    const RowPath other = pathInOtherPart(path);
+    return other ? findRow(other) : found;
 }
 
 } // namespace ol

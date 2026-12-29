@@ -50,6 +50,7 @@ Add to an item what it needs, in any order:
 | `.about("Cars drive over water")` | a sentence that is shown under the menu while the item is selected |
 | `.with(&data)` | for the item's own functions, which get it back with `item.context<Data>()` |
 | `.needs(needs<...>)` | greys the item out in game versions without these: see [natives.md](natives.md) |
+| `.pausedWhile(pause)` | greys the item out while the function of a constant `Pause` returns true, and shows its reason instead of the sentence. A toggle keeps its value but shows as off, so the feature has to check it too |
 
 An explanation is for a name that does not say it all: what the item needs, which button works it, what stays when it is
 switched off. It has room for two lines, about 90 characters, and gets smaller when it is longer. It stands above the menu

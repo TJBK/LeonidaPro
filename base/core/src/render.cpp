@@ -241,6 +241,14 @@ struct RowObjects {
         hideIcon();
     }
 
+    void release() {
+        label.release();
+        value.release();
+        iconBack.release();
+        icon.release();
+        iconTint.release();
+    }
+
     void updateIcon(const Panel &panel, const Box &box, const Icon &look);
     void updateHeading(const RowPainter &painter, const RowStyle &style, int32_t index, const ViewRow &row) const;
     void update(const RowPainter &painter, const RowStyle &style, int32_t index, const ViewRow &row);
@@ -399,6 +407,12 @@ struct TitleTexts {
         right.setVisible(false);
     }
 
+    void release() {
+        left.release();
+        middle.release();
+        right.release();
+    }
+
     void place(const Panel &panel, const Theme &theme, const char *leftText, const char *middleText,
                const char *rightText) const;
 };
@@ -440,6 +454,13 @@ struct PanelArt {
         footer.poll();
         return header.isLoaded() && footer.isLoaded();
     }
+
+    void release() {
+        header.release();
+        footer.release();
+        bars.releaseShape();
+        layer.releaseLayer();
+    }
 };
 
 /* What one button does. */
@@ -476,6 +497,9 @@ class MenuObjects {
     /* The objects are gone with their movie, so they are forgotten rather than released. */
     void forget() { __builtin_memset(static_cast<void *>(this), 0, sizeof *this); }
 
+    /* For when the movie stays. */
+    void leave();
+
     /* Loads what is not there yet. Returns whether the menu can be shown. */
     bool loadImages();
 
@@ -484,6 +508,8 @@ class MenuObjects {
     void hideMenu() const { menu_.setVisible(false); }
 
   private:
+    void release();
+
     bool build();
     bool buildBackground();
     bool buildFront();
@@ -552,6 +578,54 @@ bool MenuObjects::prepare() {
     failures_ = failures + 1;
     retryAt_ = frameNumber() + retryFrames;
     return false;
+}
+
+void MenuObjects::leave() {
+    if (ready_) {
+        root_.removeChild(menu_);
+        for (const gfx::Text &line : overlay_) {
+            root_.removeChild(line);
+        }
+        release();
+    }
+    forget();
+}
+
+void MenuObjects::release() {
+    for (gfx::Text &line : overlay_) {
+        line.release();
+    }
+    for (int32_t i = 0; i < mostRows; i++) {
+        rows_[i].release();
+        categories_[i].release();
+    }
+    for (HintObjects &hint : hints_) {
+        hint.icon.release();
+        hint.text.release();
+    }
+    for (gfx::ButtonIcon &button : categoryButtons_) {
+        button.release();
+    }
+    for (gfx::Text &text : cardTexts_) {
+        text.release();
+    }
+    cardSheet_.releaseShape();
+    cardLayer_.releaseLayer();
+    explanation_.release();
+    title_.release();
+    categoriesTitle_.release();
+    textShadow_.release();
+    gradient_.release();
+    marks_.releaseShape();
+    art_.release();
+    categoriesArt_.release();
+    sheet_.releaseShape();
+    blurTint_.release();
+    blur_.release();
+    blurLayer_.releaseLayer();
+    shadowShape_.releaseShape();
+    menu_.release();
+    root_.release();
 }
 
 /* What is added first is behind the rest, so the overlay is below the menu. */
@@ -925,6 +999,9 @@ View view = {};
 /* Shared with the tick. */
 Atomic<bool> complete; /* all images were there in the last render */
 Atomic<uint32_t> lastRender;
+Atomic<bool> isToLeave;
+Atomic<bool> hasLeft;
+Atomic<bool> isAnyLeft;
 
 void dropObjects() {
     complete.store(false);
@@ -944,6 +1021,18 @@ void renderFeatures() {
     }
 }
 
+void takeOutOfHud() {
+    complete.store(false);
+    for (const Feature *feature : menuDefinition.features) {
+        if (feature->leaveHud) {
+            feature->leaveHud();
+        }
+    }
+    objects.leave();
+    isAnyLeft.store(gfx::isAnyValueLinked());
+    hasLeft.store(true);
+}
+
 } // namespace
 
 void resetRendering() {
@@ -951,6 +1040,21 @@ void resetRendering() {
     resetHud();
     dropObjects();
     lastRender.store(0);
+    isToLeave.store(false);
+    hasLeft.store(false);
+    isAnyLeft.store(false);
+}
+
+void leaveHud() {
+    isToLeave.store(true);
+}
+
+bool hasLeftHud() {
+    return hasLeft.load();
+}
+
+bool isStillInHud() {
+    return isAnyLeft.load();
 }
 
 bool isRenderReady() {
@@ -961,6 +1065,12 @@ bool isRenderReady() {
 void renderMenu(const void *holder) {
     void *movie = holder ? selectHud(holder, dropObjects) : nullptr;
     gfx::setMovie(movie);
+    if (isToLeave.load()) {
+        if (movie && !hasLeft.load()) {
+            takeOutOfHud();
+        }
+        return;
+    }
     if (!movie || !objects.prepare() || !copyView(view)) {
         return;
     }

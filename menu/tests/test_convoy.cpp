@@ -217,6 +217,7 @@ TEST(theConvoyCarChoiceSavesAndLoads) {
     test::putRest(needs<convoyNeeds>);
     test::openMenu();
     CHECK(test::choose("People"));
+    CHECK(test::choose("Bodyguards"));
     CHECK(test::select("Bodyguards drive behind me"));
     test::press(buttons::padDown); /* the row right below the switch */
     CHECK(test::shows("Convoy car"));

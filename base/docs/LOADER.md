@@ -34,12 +34,43 @@ and through the system. Each part is compared before it is written, and read bac
 
 | Step | File | |
 |---|---|---|
-| Wait for the game | `wait.cpp` | Up to two minutes for it to start, then a minute for its modules to load. A lock file stops a second loader. |
+| Wait for the game | `wait.cpp` | Up to two minutes for it to start, then a minute for its modules to load. A lock file stops a second loader while the first is at work. |
 | Pick the offsets | `game.cpp`, `builds.cpp` | By the addresses of functions in the game's data, see [OFFSETS.md](OFFSETS.md). The version in the game's `param.json` only says which one is tried first. |
 | Check them | `game.cpp`, `slots.cpp`, `verify.cpp` | At least nine of ten natives have their uid at their address, and the controller slot is filled. Where the code cannot be read: three known slots hold their routine or one from outside the game, and natives without an address stay grey. Only reads. |
 | Wait for story mode | `wait.cpp`, `story.cpp` | The player exists, the HUD is loaded and frames advance. Loading earlier can leave a black screen. |
-| Put the menu in | `map.cpp`, `direct_memory.cpp`, `stub.cpp` | As above. If a step fails, the slots are put back; new memory stays until the game ends. |
+| Make room | `handover.cpp`, `leaving.cpp` | Only when a menu of an earlier loader is in the game, see below. |
+| Put the menu in | `map.cpp`, `errand.cpp`, `direct_memory.cpp`, `stub.cpp` | As above. If a step fails, the slots are put back; new memory stays until the game ends. |
 | Stay | `main.cpp` | Copies new log lines and saved settings to `/data/<id>/`. |
+
+## Sending another version
+
+A newer menu can take the place of the one in the game, without a restart. A loader has a lock on `/data/<id>/loader.lock`, and
+writes into that file where its menu is: its memory, its parts, and the three slots with what they held before
+(`loader_lock.cpp`). A second loader first checks the game like any other, waits for story mode, and then (`handover.cpp`):
+
+1. compares all of that record with the game, and looks for everything that the new menu will need. Nothing has changed yet.
+2. asks the menu to leave. The core agrees only while the player can play, and does not type or travel. After 20 seconds
+   without an answer the loader takes the question back, and the old menu goes on.
+3. waits while the core leaves (`leaving.cpp`): it saves the settings, turns everything off (`MenuDefinition::turnOff`), gives the features
+   two seconds and as long as they are busy (`Feature::isBusy`) to undo what they did, takes its objects out of the HUD, and puts
+   back each pointer to its memory that it wrote into the game. The engine of the HUD keeps a list of the values it gave out, so the core
+   also follows the lists of all movies it was in (`isAnyValueLinked` in `gfx.cpp`).
+   From then on its hooks do nothing.
+4. waits for the old loader to end, which it does when its core is gone. If that loader ended before, nothing has to be waited for.
+5. points the slots at what they held before, and waits until no thread was in the menu for a second. The trampolines count.
+6. looks through the data of the game for anything that still leads to the menu.
+7. lets the game's own thread give the memory back, with a small routine like the one that asks for it.
+
+After that the game is as it was before the first menu, and the new one goes in the usual way. The game does not have the memory for two.
+
+When 5 to 7 do not go as they should, the memory stays and no new menu goes in. The game goes on without one, and has to be restarted for
+the next; a loader that is sent before says so and stops. Menus up to 1.48.0 cannot leave; for them the loader only says so. The first line of a `LeaveBox` and the record in the
+lock file are used between versions, so their layout must not change. A new layout needs another `expectedMagic`.
+
+A feature that gives the game a pointer to the menu's memory must do it with `memory::write`, so that the core knows of it, and one that
+makes objects in the HUD needs `leaveHud`. One that needs more than two seconds to undo something, or may have to wait for it, needs `isBusy`.
+A routine that the game calls through such a pointer begins with a `Visit` (`ol/visit.hpp`), so that the memory waits for its thread.
+What does not end within 30 seconds of play, or a HUD that is not drawn for 10, counts as left behind, and the memory stays.
 
 ## Notifications
 
@@ -51,17 +82,44 @@ speaks up when it stops, with the reason. In story mode the menu itself shows wh
 
 `update.cpp` reads one small file over HTTPS once the menu is in the game: `menu/VERSION` on the default branch, whose address
 the GitHub workflow passes as `UPDATE_URL`. Other builds have no address and never look. The answer only counts when it is a
-version number. The certificate is not checked, and nothing is downloaded or installed. The setting `update_check=0` turns it off.
+version number. The certificate is not checked here, and nothing is installed by itself. The setting `update_check=0` turns it off.
 The loader shows a notification of the console, and About (`about.cpp`) a text in the game's own help box.
 
 The request runs on a thread of its own. The libraries for it are opened before, on the main thread: that uses the same way
 into the system as the work on the game, which two threads must not use at the same time.
 
+## Installing a newer version from the menu
+
+When that check found a newer version, About has a row that installs it. After the second press the core writes the version into
+its `InstallBox`, and the loader (`install.cpp`, `web.cpp`) does the rest, on a thread of its own, so that the menu goes on meanwhile:
+
+1. The version has to be the one that the check found, and newer than this one.
+2. Two requests have to fail, or it stops: one to GitHub without any authority, and one to a server of GitHub under a name that is
+   not in its certificate. So a console that does not check is noticed, see below.
+3. It gets `<id>-v<version>/<name>-v<version>.elf.sha256` and then the ELF from the releases of the repository that `UPDATE_URL` belongs
+   to. `gen_build.py` makes that address; for one that is not on `raw.githubusercontent.com` there is none, and no row. The tag and
+   the names are those of the GitHub workflow. Redirects are followed by hand, at most three, to the same repository or
+   to `*.githubusercontent.com`. All of it may take three minutes, and the ELF may have 16 MB. It stays in memory, no file is written.
+4. The checksum has to be right, and the file an ELF for x86-64 with all its parts and with the text of the version in it.
+5. It sends the ELF to `127.0.0.1:9021`, as a computer does. When it cannot send all of it, the connection ends
+   with an error and not like a whole ELF. The memory is given back right after.
+6. The new loader takes the place of this one as above. It asks the menu to leave only after it is running, so by then everything
+   is sent, and this loader can end at any moment. When it is still here after two minutes, About says so.
+
+Until 6 nothing in the game changes, and every failure leaves the menu as it is. The state goes back to the core through the same box: the
+core shows it in About and the help box, and also notices when the loader does not answer at all.
+
+**Every server here has to prove that it is GitHub**, for the checksum as well, as the checksum comes the same way. `web.cpp` turns on the
+checks of `libSceHttp` for the authority, the name and both dates, and loads the authorities in `authorities.hpp`: the library
+brings none. When a server is refused, or the library does not take the checks, the menu says so and tells the player to send the
+ELF from a computer. There is no second try without the checks. A wrong date on the console is one reason, and the menu names it. Not
+checked: whether a certificate was revoked, and who may publish releases in the repository.
+
 ## The three hooks
 
 | Hook | Place | Calls |
 |---|---|---|
-| Controller | import slot of `scePadReadState` | `ol_core_controller`: hides from the game what the menu uses, presses the buttons that a feature asks for, writes the right stick, and runs `ol_core_tick` with the script lock |
+| Controller | import slot of `scePadReadState` | `ol_core_controller`: hides from the game what the menu uses, presses the buttons that a feature asks for, writes the sticks, and runs `ol_core_tick` with the script lock |
 | Render | `Acquire` in the render context's vtable | `ol_core_render` |
 | Image | `LoadProtocolImage` in the ImageCreator's vtable | `ol_core_image` |
 
@@ -138,4 +196,12 @@ the game version and each step.
 | `memory: hooked yes, stage 0` | the game did not read the controller, or could not run the routine |
 | `memory: the game ended at stage 0` | the system does not let the game run code from its data |
 | `Hooks gone yes` | loading failed; restart the game to get its memory back |
+| `a loader is running whose menu cannot leave` | the menu in the game is 1.48.0 or older: restart the game |
+| `handover: not possible` | the menu in the game is not the one in the lock file, or another tool uses its slots; it goes on |
+| `handover: no answer` | the player was not in control for 20 seconds; the old menu goes on. Send it again while playing |
+| `still leads to the menu` | the game has a pointer into the old menu, so its memory stays: restart the game, and report the line |
+| `handover: the memory cannot be given back` | the same for a thread or a pointer that the core knows of |
+| `install: FAILED` | the line says at what; the error is of the system or the web server. The menu goes on |
+| `install: FAILED ... reasons` | why a server was refused, added up: 4 its name, 8 its certificate is over, 16 it has not begun, 32 nobody known signed. With 32 GitHub may have gone to another authority: add it to `authorities.hpp` |
+| `nothing listens where payloads go` | no ELF loader on port 9021: start one, or send the menu from a computer |
 | `another loader is already running` | it was sent twice; the first one goes on |

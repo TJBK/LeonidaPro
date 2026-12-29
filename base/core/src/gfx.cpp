@@ -1,7 +1,9 @@
 #include "ol/gfx.hpp"
 
+#include "core/leaving.hpp"
 #include "ol/angle.hpp"
 #include "ol/log.hpp"
+#include "ol/memory.hpp"
 #include "ol/native.hpp"
 #include "ol/offsets.hpp"
 #include "ol/text.hpp"
@@ -33,6 +35,58 @@ struct Engine {
 
 Engine engine;
 
+/* The engine keeps the values that it gave out in a list, one for each movie. That is in the heap of the game and leads
+ * into the memory of the menu. These are its entries next to the values of the menu which are not the menu's own, above all
+ * the head of each list. */
+constexpr int32_t mostNeighbours = 64;
+uintptr_t neighbours[mostNeighbours];
+int32_t neighbourCount;
+bool hasLostNeighbours;
+
+void noteNeighbour(uintptr_t place) {
+    constexpr uintptr_t stackSize = 0x100000; /* a value there is gone soon, and something else is in its place */
+    const auto here = reinterpret_cast<uintptr_t>(&place);
+    const uintptr_t distance = place > here ? place - here : here - place;
+    if (place == 0 || place == UINT64_MAX || isOwnMemory(place) || distance < stackSize) {
+        return;
+    }
+    for (int32_t i = 0; i < neighbourCount; i++) {
+        if (neighbours[i] == place) {
+            return;
+        }
+    }
+    if (neighbourCount == mostNeighbours) {
+        hasLostNeighbours = true;
+        return;
+    }
+    neighbours[neighbourCount++] = place;
+}
+
+void noteLinks(const Value &value) {
+    if (value.isCounted()) {
+        noteNeighbour(value.links[0]);
+        noteNeighbour(value.links[1]);
+    }
+}
+
+/* Follows a list in one direction. It ends early where the movie and its list are gone. */
+bool leadsToMenu(uintptr_t place, uintptr_t forward) {
+    constexpr int32_t most = 20'000;
+    const uintptr_t start = place;
+    for (int32_t i = 0; i < most; i++) {
+        const auto next = memory::read<uintptr_t>(place + forward);
+        if (isOwnMemory(next)) {
+            return true;
+        }
+        if (next == 0 || next == UINT64_MAX || next == start ||
+            memory::read<uintptr_t>(next + (sizeof(uintptr_t) - forward)) != place) {
+            return false;
+        }
+        place = next;
+    }
+    return true; /* it is not known */
+}
+
 } // namespace
 
 void init() {
@@ -45,6 +99,17 @@ void init() {
         .invokeMember = addresses::gfxInvokeMember.function<InvokeMember>(),
         .release = addresses::gfxRelease.function<Release>(),
     };
+    neighbourCount = 0;
+    hasLostNeighbours = false;
+}
+
+bool isAnyValueLinked() {
+    for (int32_t i = 0; i < neighbourCount; i++) {
+        if (leadsToMenu(neighbours[i], 0) || leadsToMenu(neighbours[i], sizeof(uintptr_t))) {
+            return true;
+        }
+    }
+    return hasLostNeighbours;
 }
 
 void setMovie(void *context) {
@@ -64,23 +129,31 @@ void Value::release() {
 /* --- Objects --------------------------------------------------------------------------------- */
 
 bool Object::openRoot() {
-    return engine.getVariable(engine.context, &value_, "root", 0, 0, 0) != 0;
+    const bool isOpen = engine.getVariable(engine.context, &value_, "root", 0, 0, 0) != 0;
+    noteLinks(value_);
+    return isOpen;
 }
 
 bool Object::construct(const char *className, const Value *args, uint32_t count) {
     value_ = Value();
-    return engine.invoke(engine.context, &value_, className, args, count, 0) != 0;
+    const bool isMade = engine.invoke(engine.context, &value_, className, args, count, 0) != 0;
+    noteLinks(value_);
+    return isMade;
 }
 
 bool Object::openMember(const Object &owner, const char *name) {
     value_ = Value();
-    return engine.getMember(engine.context, owner.value_.data, name, &value_, 0, 0) != 0;
+    const bool isOpen = engine.getMember(engine.context, owner.value_.data, name, &value_, 0, 0) != 0;
+    noteLinks(value_);
+    return isOpen;
 }
 
 bool Object::openChild(const Object &parent, uint32_t index) {
     value_ = Value();
     Value place(index);
-    return parent.invoke("getChildAt", &place, 1, &value_) && value_.isCounted();
+    const bool isOpen = parent.invoke("getChildAt", &place, 1, &value_);
+    noteLinks(value_);
+    return isOpen && value_.isCounted();
 }
 
 void Object::setValue(const char *name, Value value) const {
@@ -147,6 +220,13 @@ void Gradient::place(const Box &box, float turn) const {
     matrix_.call("createGradientBox", box.width, box.height, turn, box.x, box.y);
 }
 
+void Gradient::release() {
+    colors_.release();
+    alphas_.release();
+    ratios_.release();
+    matrix_.release();
+}
+
 bool Tint::create(const Object &object) {
     return transform_.create("flash.geom.ColorTransform") && owner_.openMember(object, "transform");
 }
@@ -166,6 +246,11 @@ void Tint::set(uint32_t color) const {
 void Tint::moveTo(const Object &object) {
     owner_.release();
     owner_.openMember(object, "transform");
+}
+
+void Tint::release() {
+    transform_.release();
+    owner_.release();
 }
 
 /* --- Shapes ---------------------------------------------------------------------------------- */
@@ -265,6 +350,11 @@ bool MaskedLayer::create(const Object &parent) {
     return true;
 }
 
+void MaskedLayer::releaseLayer() {
+    mask_.releaseShape();
+    release();
+}
+
 /* --- Text ------------------------------------------------------------------------------------ */
 
 bool TextShadow::create() {
@@ -272,6 +362,11 @@ bool TextShadow::create() {
     return filters_.create("Array") &&
            shadow_.create("flash.filters.DropShadowFilter", 3.0, 45.0, 0.0, 0.75, 7.0, 7.0, 1.2, 2.0, 0.0, 0.0, 0.0) &&
            filters_.call("push", shadow_);
+}
+
+void TextShadow::release() {
+    filters_.release();
+    shadow_.release();
 }
 
 bool Text::create(const Object &parent, const TextShadow &shadow) {
@@ -361,6 +456,16 @@ void Image::place(const Box &box) const {
     loader_.setVisible(true);
 }
 
+void Image::release() {
+    if (requested_) {
+        loader_.call("unload");
+    }
+    loader_.release();
+    request_.release();
+    requested_ = false;
+    loaded_ = false;
+}
+
 /* The class that the game uses in its own help texts. It begins with the name of a company, which is spelled in
  * character codes to keep it out of the sources. */
 constexpr const char *buttonIconClass = "\x72\x6f\x63\x6b\x73\x74\x61\x72"
@@ -394,6 +499,12 @@ void ButtonIcon::hide() const {
     if (state_ == State::Made) {
         icon_.setVisible(false);
     }
+}
+
+void ButtonIcon::release() {
+    icon_.release();
+    picture_ = ButtonPicture::None;
+    state_ = State::New;
 }
 
 } // namespace ol::gfx

@@ -144,9 +144,7 @@ constexpr Setting settings[] = {
     {"people_convoy_car", convoyCar, convoyCarNames, 0},
 };
 
-constexpr Item items[] = {
-    Choice("Weapon", weapon, weaponNames).icon(icons::gun).about("For bodyguards, and for whoever else you get."),
-    Section("Bodyguards"),
+constexpr Item guardItems[] = {
     Action("Call a bodyguard", [] { make(Player::current().model(), Bodyguard); })
         .icon(icons::people)
         .about("Somebody who looks like you, follows you and gets into your vehicle. Up to seven.")
@@ -171,14 +169,16 @@ constexpr Item items[] = {
     Choice("Convoy car", convoyCar, convoyCarNames)
         .about("The kind the game makes for them from now on. Cars that are already driving keep going.")
         .needs(needs<convoyNeeds>),
-    Section("Get somebody"),
+};
+
+constexpr Page guardsPage = {.title = "Bodyguards", .items = guardItems};
+
+constexpr Item items[] = {
+    Submenu("Bodyguards", guardsPage).icon(icons::people).about("They follow you, ride with you or drive behind you."),
     Submenu("People and animals", modelsPage).icon(icons::person),
     Choice("They come as", role, roleNames),
+    Choice("Weapon", weapon, weaponNames).icon(icons::gun).about("For bodyguards, and for whoever else you get."),
     Action("Remove everybody I got", removeMade).needs(needs<Entity::removeNeeds>),
-    Section("Side mission"),
-    Submenu("Hunting for Bret", huntingPage)
-        .icon(icons::star)
-        .about("The animals Bret asks for, standing still in front of you."),
 };
 
 } // namespace
@@ -187,6 +187,6 @@ const Feature peopleFeature = {.settings = settings, .frame = [] {
     updateSafety();
     updateConvoy(guards);
     updateGuardMarks(guards);
-}};
+}, .isBusy = [] { return isConvoyThere() || isAnyGuardMarked(); }};
 
 const Page peoplePage = {.title = "People", .items = items};

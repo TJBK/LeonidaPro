@@ -7,6 +7,7 @@
 #include "teleport/place_list.hpp"
 #include "teleport/finds.hpp"
 #include "teleport/scan_list.hpp"
+#include "teleport/spot.hpp"
 #include "teleport/teleport.hpp"
 #include "people/model_list.hpp"
 #include "ol_build.hpp"
@@ -64,7 +65,7 @@ TEST(everyPageOpensInBothKindsOfGame) {
     /* Without any of the extra natives, as when the search fails, and then with all. */
     for (const bool isComplete : {false, true}) {
         for (const char *page : {"Player", "Fitness and relationship", "Weapons", "Items", "Clothes and looks", "Vehicles", "Teleport", "Money", "People", "World", "Chaos",
-                                 "Quick wheel", "Display and sound", "Settings", "About"}) {
+                                 "Display and sound", "Settings", "About"}) {
             test::start();
             test::putRest(needs<menu::natives::pedInfiniteAmmo, menu::natives::vehicleTracker>);
             if (!isComplete) {
@@ -107,23 +108,31 @@ TEST(turningEverythingOffStopsExplosiveShots) {
 }
 
 TEST(superJumpLandsSafely) {
+    static bool isJumping;
+    using CanFall = test::Recorded<menu::natives::pedCanRagdoll>;
+    isJumping = false;
     startWith("player_super_jump=1\n");
+    CanFall::use();
+    test::put(menu::natives::pedJumping, +[](NativeContext *context) { context->result[0].u = isJumping; });
+    test::putRest(needs<Entity::moveNeeds>);
     test::frames(40);
     CHECK_EQUAL(Invincible::count, 0);
+    isJumping = true;
     test::frame(buttons::square);
-    CHECK_EQUAL(Velocity::count, 1);
-    CHECK(Velocity::argument<Vec3>(2).z > 10.0F);
     CHECK_EQUAL(Invincible::args[2].i, 1);
+    CHECK_EQUAL(CanFall::args[2].i, 0);
     Height::result = bitsOf(12.0F);
-    test::frames(100);
-    test::frame(buttons::square); /* not again in the air */
-    CHECK_EQUAL(Velocity::count, 1);
+    test::frames(50);
+    isJumping = false; /* they fall now */
+    test::frames(50);
     CHECK_EQUAL(Invincible::args[2].i, 1);
+    CHECK_EQUAL(CanFall::args[2].i, 0);
     Height::result = bitsOf(1.0F);
     test::frames(5);
     CHECK_EQUAL(Invincible::args[2].i, 1);
-    test::frames(40);
+    test::frames(60);
     CHECK_EQUAL(Invincible::args[2].i, 0);
+    CHECK_EQUAL(CanFall::args[2].i, 1);
 }
 
 TEST(explosiveShotsComeOnceForEachPressWhileAiming) {
@@ -173,7 +182,7 @@ TEST(glideProtectsTheLandingAndThenLetsGo) {
     test::putRest(needs<Entity::velocityNeeds, Entity::invincibleNeeds, natives::entityHeight>);
     test::openMenu();
     CHECK(test::choose("Player"));
-    CHECK(test::choose("More moves"));
+    CHECK(test::choose("Moves"));
     CHECK(test::choose("Glide"));
     Height::result = bitsOf(10.0F);
     test::frames(2);
@@ -339,6 +348,7 @@ TEST(flyingFreezesAndLetsGo) {
     Freeze::use();
     test::openMenu();
     CHECK(test::choose("Player"));
+    CHECK(test::choose("Moves"));
     CHECK(test::choose("Fly through walls"));
     test::frames(20);
     CHECK(Freeze::count > 0);
@@ -359,6 +369,7 @@ TEST(aTeleportHoldsWhoeverFlies) {
     test::putRest(needs<menu::natives::entityCollision, addresses::cameraForward>);
     test::openMenu();
     CHECK(test::choose("Player"));
+    CHECK(test::choose("Moves"));
     CHECK(test::choose("Fly through walls"));
     test::frames(20);
     CHECK(Player::teleport({.x = 100.0F, .y = 100.0F, .z = 900.0F}));
@@ -414,6 +425,22 @@ TEST(placesAreInTheWorld) {
     }
     CHECK_EQUAL(total, 1550 + 566 + 68 + 7206 + 2 + 69 + 886 - 2 + 3 - 30 + 4 - 46 + 136 - 15 - 4 - 4 - 12 - 94 - 33); /* one was there twice, one is only a leftover of the game; a wreck has four spots with coins; repeats at one spot are one pin; entrances of bunkers and a lift; labs and stations that were there twice; easter eggs of another map, those told twice; magazines that were there twice; cards with two pins, places to eat in two lists, safes with a number and a name */
     CHECK_EQUAL(static_cast<int32_t>(places.size()), total);
+}
+
+/* They take 8 bytes each, and give back exactly what the list says. */
+TEST(spotsKeepEveryCentimetre) {
+    constexpr Spot spots[] = {
+        {-10728.00F, 9414.10F, 411.94F}, {20971.51F, -10485.76F, -9999.99F}, {-5702.04F, 0.01F, -0.01F},
+        {1.10F, -2.20F, -100000.00F},    {1.10F, -2.20F, -101000.00F},       {1.10F, -2.20F, -107000.00F},
+    };
+    constexpr Vec3 expected[] = {
+        {-10728.00F, 9414.10F, 411.94F}, {20971.51F, -10485.76F, -9999.99F}, {-5702.04F, 0.01F, -0.01F},
+        {1.10F, -2.20F, -100000.00F},    {1.10F, -2.20F, -101000.00F},       {1.10F, -2.20F, -107000.00F},
+    };
+    for (size_t i = 0; i < std::size(spots); i++) {
+        const Vec3 spot = spots[i].position();
+        CHECK(spot.x == expected[i].x && spot.y == expected[i].y && spot.z == expected[i].z);
+    }
 }
 
 /* "Car Showroom" of the game is 80 m below a street, with nothing there. */
@@ -1155,7 +1182,7 @@ TEST(tellsAboutANewVersion) {
     CHECK(shown(newest::notReached, "GitHub did not answer"));
     CHECK(shown(newest::notAsked, version::updateUrl[0] == '\0' ? "Not in this build" : "Not looked for"));
     CHECK(shown(own, (std::string(version::menu) + ", you have it").c_str()));
-    CHECK(shown(999'000'001, "999.0.1, get it on GitHub"));
+    CHECK(shown(999'000'001, version::releaseUrl[0] == '\0' ? "999.0.1, get it on GitHub" : "999.0.1, see above"));
     CHECK(shown(1, "0.0.1, yours is newer"));
     CHECK(test::select("Author") && test::shows("xEsurient"));
     CHECK(test::choose("Look for a new version"));
@@ -1199,6 +1226,83 @@ TEST(newerVersionIsToldOnceInTheHelpBox) {
     CHECK_EQUAL(test::game.helpCalls, 2);
 }
 
+TEST(installsANewerVersionOnlyWhenAskedTwice) {
+    const InstallBox &box = test::game.host.shared->install;
+    InstallBox::Answer &answer = test::game.host.shared->install.answer;
+    const auto openAbout = [](int32_t newestOne) {
+        startWith("");
+        test::game.newestVersion = newestOne;
+        test::openMenu();
+        CHECK(test::choose("About"));
+        return test::select("Install version 999.0.1 now");
+    };
+    for (const int32_t none : {newest::notKnownYet, newest::notReached, newest::notAsked, versionNumber(version::menu), 1}) {
+        CHECK(!openAbout(none));
+        CHECK(!test::select("Install the newest version"));
+    }
+    if (version::releaseUrl[0] == '\0') {
+        CHECK(!openAbout(999'000'001));
+        return;
+    }
+    CHECK(openAbout(999'000'001));
+    test::press(buttons::cross);
+    CHECK_EQUAL(box.wanted.number, 0U);
+    CHECK(test::game.help.find("999.0.1 from GitHub") != std::string::npos);
+    CHECK(test::game.help.find("Press again") != std::string::npos);
+    test::frames(200); /* too late for the second press */
+    test::press(buttons::cross);
+    CHECK_EQUAL(box.wanted.number, 0U);
+    test::press(buttons::cross);
+    CHECK_EQUAL(box.wanted.number, 1U);
+    CHECK_EQUAL(box.wanted.version, 999'000'001);
+    test::frame();
+    CHECK(test::shows("Starting the download..."));
+
+    /* Not twice at the same time. */
+    answer = {.number = 1, .stage = InstallStage::Downloading, .percent = 45};
+    test::press(buttons::cross);
+    test::press(buttons::cross);
+    CHECK_EQUAL(box.wanted.number, 1U);
+    CHECK(test::shows("Downloading, 45 %"));
+    CHECK(test::game.help.find("on its way") != std::string::npos);
+
+    /* Everything that can go wrong is told, and it can be tried again. */
+    for (auto i = static_cast<int32_t>(InstallStage::NoAnswer); i <= static_cast<int32_t>(InstallStage::NotStarted); i++) {
+        CHECK(openAbout(999'000'001));
+        test::press(buttons::cross);
+        test::press(buttons::cross);
+        CHECK_EQUAL(box.wanted.number, 1U);
+        test::frame();
+        test::game.help.clear();
+        answer = {.number = 1, .stage = static_cast<InstallStage>(i)};
+        test::frames(2);
+        CHECK(!test::shows("999.0.1, see above"));
+        CHECK(!test::game.help.empty());
+        test::press(buttons::cross);
+        test::press(buttons::cross);
+        CHECK_EQUAL(box.wanted.number, 2U);
+    }
+
+    /* The loader was closed. */
+    CHECK(openAbout(999'000'001));
+    test::press(buttons::cross);
+    test::press(buttons::cross);
+    test::game.clock += 11'000'000;
+    test::frames(2);
+    CHECK(test::shows("The loader does not answer"));
+}
+
+/* What the player turned on is off, saved, and leads nowhere into the menu. */
+TEST(everythingIsOffWhenAnotherVersionTakesOver) {
+    startWith("god_mode=1\nfield_of_view=150\n");
+    LeaveBox &box = test::game.host.shared->leave;
+    box.isAsked = 1;
+    test::frames(200);
+    CHECK(box.stage == LeaveBox::Stage::Gone);
+    CHECK_EQUAL(box.pointersLeft, 0U);
+    CHECK(test::game.saved.empty() || test::game.saved.find("field_of_view=150") != std::string::npos);
+}
+
 /* At 60 frames a second, where the paced count stays the same for two frames. */
 TEST(whatToScanIsToldSomeSecondsAfterTheArrival) {
     startWith("teleport_scan_kind=1\n");
@@ -1232,6 +1336,52 @@ TEST(whatToScanIsToldSomeSecondsAfterTheArrival) {
         test::game.clock += 16'667;
         test::frame();
     }
+}
+
+/* Some things are behind a door that the player has to open. The menu goes to the door, and tells the rest. */
+TEST(aThingBehindADoorIsReachedFromTheDoor) {
+    startWith("");
+    test::putRest(needs<Player::teleportNeeds>);
+    Move::use();
+    static Vec3 marked;
+    marked = {};
+    test::put(menu::natives::mapMarkAdd, +[](NativeContext *context) {
+        std::memcpy(&marked, &context->args[1], sizeof marked);
+        context->result[0].u = 77;
+    });
+    test::put(menu::natives::mapMarkMove, +[](NativeContext *context) {
+        std::memcpy(&marked, &context->args[1], sizeof marked);
+        context->result[0].u = 1;
+    });
+    constexpr struct {
+        uint64_t id;
+        Vec3 door;
+        Vec3 thing;
+        const char *text;
+    } things[] = {
+        {5120, {.x = -5646.2F, .y = -1604.5F, .z = 15.4F}, {.x = -5716.38F, .y = -1559.57F, .z = -16.64F}, "085355"},
+        {3167, {.x = -4528.39F, .y = 2691.1F, .z = 4.32F}, {.x = -4556.3F, .y = 2717.7F, .z = -12.2F}, "yellow rope"},
+    };
+    for (const auto &thing : things) {
+        goToPlace(thing.id);
+        test::frames(3);
+        const Vec3 there = Move::argument<Vec3>(2);
+        CHECK(there.distance(thing.door + Vec3{.z = 1.0F}) < 0.1F);
+        test::frames(1500); /* no floor loads here, so it goes on to the ground next to it */
+        CHECK(!Player::isTeleporting());
+        CHECK(marked.distance(thing.thing) < 0.1F);
+        CHECK(test::game.help.find(thing.text) != std::string::npos);
+    }
+    test::game.help.clear();
+    goToPlace(things[0].id);
+    test::frames(3);
+    goToPlace(things[0].id); /* while on the way: nothing new */
+    test::frames(1500);
+    CHECK(test::game.help.find("085355") != std::string::npos);
+    test::game.help.clear();
+    goToPlace(3168); /* another place has no such text */
+    test::frames(1500);
+    CHECK(test::game.help.find("085355") == std::string::npos);
 }
 
 TEST(thePhoneScansWithTheMenusHelp) {

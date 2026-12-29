@@ -25,6 +25,10 @@ Events events;
 void (*onFrame)();
 void (*onRender)();
 void (*onHudGone)();
+void (*onLeaveHud)();
+bool isFeatureBusy;
+void (*onTurnOff)();
+bool plainSwitch;
 uint64_t car;
 
 namespace {
@@ -62,7 +66,17 @@ const Feature feature = {
                 onHudGone();
             }
         },
+    .leaveHud =
+        [] {
+            if (onLeaveHud) {
+                onLeaveHud();
+            }
+        },
+    .isBusy = [] { return isFeatureBusy; },
 };
+
+constexpr Setting plainSettings[] = {{"plain", plainSwitch, false}};
+const Feature plainFeature = {.settings = plainSettings};
 const Feature emptyFeature = {};
 
 constexpr Item innerItems[] = {
@@ -130,6 +144,10 @@ const Feature *features[] = {
 
 } // namespace
 
+void usePlainSwitch(bool on) {
+    features[0] = on ? &plainFeature : &emptyFeature;
+}
+
 void useQuickWheel(bool on) {
     features[2] = on ? &quickWheelFeature : &emptyFeature;
 }
@@ -143,6 +161,10 @@ void useShortcuts(bool on) {
 
 } // namespace test
 
-const MenuDefinition menuDefinition = {.firstPage = test::mainPage, .features = test::features};
+const MenuDefinition menuDefinition = {.firstPage = test::mainPage, .features = test::features, .turnOff = [] {
+    if (test::onTurnOff) {
+        test::onTurnOff();
+    }
+}};
 
 } // namespace ol

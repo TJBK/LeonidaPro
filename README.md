@@ -79,21 +79,22 @@ On any other version the menu stops without writing to the game. Options that yo
 
 | Page | What is on it |
 |---|---|
-| **Player** | God mode, endless stamina and focus, no ragdoll, wanted level, flying, super jump, air dash, glide |
-| **Fitness and relationship** | Levels and body of Lucia and Jason, training, their criminal profile, and how well they get on |
+| **Player** | God mode, endless stamina and focus, no ragdoll, wanted level, "The world ignores me", moves such as super run, super jump, flying, gliding and walking on the sea floor, and special powers: Hulk and a forcefield |
+| **Fitness and relationship** | Levels and body of Lucia and Jason, training, their criminal profile, and how well they get on, which can be frozen |
+| **Clothes and looks** | The wardrobe, piece by piece, over 1,000 pieces that only people in the street wear, and body shape, with saved bodies |
+| **Money** | Cash and bank |
 | **Weapons** | All weapons and special versions, endless ammo, aimbot and recoil, shooting range medals |
 | **Items** | Any item, a stash bag, or items on the ground to pick up |
-| **Clothes and looks** | The wardrobe, piece by piece, and body shape, with saved bodies |
-| **Vehicles** | Get any vehicle, let it drive to your waypoint, parts and paint, doors and lights, a garage with 100 slots, boost, endless fuel |
+| **Vehicles** | Get any vehicle, search by make, fly a UFO, let it drive to your waypoint, parts and paint, stance and wheels, your own license plate, handling and drift mode, doors and lights, a garage with 100 slots and names, boost, endless fuel |
 | **Unlock collectibles** | One at a time, a whole list, or all of them |
-| **Money** | Cash and bank |
-| **People** | Bodyguards, on the map in the colour you like and in their own cars behind you, people and animals, and the animals that Bret wants |
+| **Missions** | Every mission with its state; go to its start or mark it on the map. Also the animals that Bret wants, and the cars for Moses, Randy and Wyman |
+| **People** | Bodyguards, on the map in the colour you like and in their own cars behind you, and people and animals |
 | **World** | Weather, snow, time, slow motion, traffic and people on the streets, master key, safe codes, the whole map |
+| **Chaos** | Zombies, lightning, fights in the street, meteor shower, black hole, explosions, launching vehicles |
 | **Camera** | Field of view, first person, free, top-down and orbit camera |
-| **Chaos** | Meteor shower, black hole, explosions, launching vehicles |
-| **Display and sound** | 60 FPS, resolution, overlay, radio |
+| **Display and sound** | 60 FPS, resolution, a clean picture without blur and bloom, picture sliders, 145 screen effects, the HUD and the shape of the minimap, overlay, radio |
 | **Quick access** | Your own page with rows from anywhere in the menu |
-| **Settings** | Themes, size and place of the menu, its buttons, and hotkeys |
+| **Settings** | Themes, size and place of the menu, its buttons, hotkeys and the quick wheel |
 
 The **overlay** shows FPS, frame times, temperatures, fan speed and more, with one switch for all of it.
 
@@ -102,7 +103,8 @@ The **overlay** shows FPS, frame times, temperatures, fan speed and more, with o
 - **Save in another slot** before you unlock collectibles or win medals. Those become part of your story save.
 - **60 FPS** lifts the limit of the game. What you get depends on the scene and the resolution.
 - **New versions**: a build from this page asks GitHub once per start for the newest version, and tells you when there is
-  one. You can turn that off in About.
+  one. You can turn that off in About. "Install version X now" in About downloads it, checks that it comes from GitHub, and
+  puts it in the place of the running menu. This needs an ELF loader on port 9021.
 - The menu keeps its files in `/data/leonidapro/`: `settings.ini` and `loader.log`.
 
 ## Problems

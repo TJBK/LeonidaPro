@@ -285,6 +285,10 @@ void changeConvoy() {
     }
 }
 
+bool isConvoyThere() {
+    return !cars.isEmpty();
+}
+
 void updateConvoy(List<const Person> guards) {
     constexpr uint32_t trailFrames = 5;
     if (!hasConvoy && cars.isEmpty()) {

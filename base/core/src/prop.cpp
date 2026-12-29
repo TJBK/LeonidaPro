@@ -106,6 +106,13 @@ class PropSpawner {
 
     void reset() { step_ = Step::Idle; }
 
+    void stop() {
+        if (step_ != Step::Idle) {
+            releaseModel(request_.model);
+            step_ = Step::Idle;
+        }
+    }
+
   private:
     enum class Step : uint8_t { Idle, LoadingModel, WaitingForObject };
 
@@ -233,6 +240,10 @@ void updatePropSpawning() {
 
 void resetPropSpawning() {
     spawner.reset();
+}
+
+void stopPropSpawning() {
+    spawner.stop();
 }
 
 Bounds propBounds(const Entity &prop) {

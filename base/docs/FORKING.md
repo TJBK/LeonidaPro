@@ -26,6 +26,9 @@ make for example `menu/common/`.
 4. Run `make test`, then `make deploy PS5_HOST=<address>`.
 5. To give your menu to others, commit your changes and run `make release`. The file in `build/release/` has the
    version and the commit in its name, and neither debug information nor the names of your folders.
+6. About can install a newer version by itself when your build has an `UPDATE_URL` on `raw.githubusercontent.com`. It looks in the releases
+   of that repository for the tag `<MENU_ID>-v<version>` with the files `<MENU_NAME>-v<version>.elf` and `.elf.sha256`, the output
+   of `sha256sum`. The GitHub workflow of this project makes them like that for its own name, which must not have spaces.
 
 ## Example: a new page
 

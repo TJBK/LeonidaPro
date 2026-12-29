@@ -104,6 +104,24 @@ TEST(hidesAButtonWhileAnotherIsHeld) {
     CHECK_EQUAL(test::frame(buttons::r3 | buttons::padUp), 0);
 }
 
+TEST(keepsTheButtonsOfAFeatureFromTheGame) {
+    test::start();
+    test::onFrame = [] {
+        hideButtons(buttons::l1);
+        hideButtons(buttons::r1);
+    };
+    test::frame();
+    CHECK_EQUAL(test::frame(buttons::l1 | buttons::cross), buttons::l1);
+    CHECK(padInput().isHeld(buttons::l1)); /* the feature has it */
+    CHECK_EQUAL(test::frame(buttons::r1), buttons::r1);
+
+    test::onFrame = nullptr;
+    test::frame(buttons::r1);
+    CHECK_EQUAL(test::frame(buttons::r1), buttons::r1); /* until it is released */
+    test::frame();
+    CHECK_EQUAL(test::frame(buttons::r1), 0);
+}
+
 TEST(savesChangesOnClose) {
     test::start("max_options=6\n");
     test::openMenu();
@@ -179,10 +197,50 @@ TEST(theSticksReachTheMenu) {
 TEST(theGameSeesTheWholeStick) {
     test::start();
     for (const int8_t way : {-128, -127, -1, 0, 1, 127}) {
-        const PadAnswer answer = ol_core_pad(0, 0, 0, way, static_cast<int8_t>(-1 - way));
+        const auto other = static_cast<int8_t>(-1 - way);
+        const PadAnswer answer = ol_core_pad(0, other, way, way, other);
+        CHECK_EQUAL(answer.leftX, 127 - way);
+        CHECK_EQUAL(answer.leftY, way + 128);
         CHECK_EQUAL(answer.rightX, way + 128);
         CHECK_EQUAL(answer.rightY, 127 - way);
     }
+}
+
+TEST(aFeatureKeepsTheLeftStickFromTheGame) {
+    constexpr uint8_t centre = 128;
+    test::start();
+    test::game.leftStick = {.x = 100, .y = -90};
+    test::frame();
+    test::frame();
+    CHECK_EQUAL(test::game.seenLeftStick.x, 100);
+    CHECK_EQUAL(test::game.seenLeftStick.y, -90);
+
+    test::onFrame = [] { hideLeftStick(); };
+    test::frame();
+    test::frame(0, {.x = 50});
+    CHECK_EQUAL(test::game.seenLeftStick.x, 0);
+    CHECK_EQUAL(test::game.seenLeftStick.y, 0);
+    CHECK_EQUAL(test::game.seenStick.x, 50); /* the other one stays */
+    CHECK_EQUAL(padInput().leftStick.x, 100);
+
+    test::game.clock += 400'000; /* the pause menu has it */
+    PadAnswer answer = ol_core_pad(0, 100, -90, 0, 0);
+    CHECK_EQUAL(answer.leftX, centre + 100);
+    test::frame();
+    test::frame();
+    CHECK_EQUAL(test::game.seenLeftStick.x, 0);
+
+    for (int32_t i = 0; i < 61; i++) { /* the game loads, without frames */
+        answer = ol_core_pad(0, 100, -90, 0, 0);
+    }
+    CHECK_EQUAL(answer.leftX, centre + 100);
+    CHECK_EQUAL(answer.leftY, centre - 90);
+
+    test::frame();
+    test::onFrame = nullptr;
+    test::frame();
+    test::frame();
+    CHECK_EQUAL(test::game.seenLeftStick.x, 100);
 }
 
 TEST(aSlowedStickGoesTheSameWay) {

@@ -46,6 +46,7 @@ void begin() {
     Seat::result = static_cast<uint32_t>(-1);
     test::openMenu();
     CHECK(test::choose("Vehicles"));
+    CHECK(test::choose("Driving"));
     CHECK(test::choose("Drive to the waypoint"));
 }
 
@@ -188,6 +189,7 @@ TEST(everythingOffAlsoStopsTheDrive) {
     test::openMenu();
     test::press(buttons::circle);
     test::press(buttons::circle);
+    test::press(buttons::circle);
     CHECK(test::choose("Turn everything off"));
     CHECK(isFree());
 }
@@ -204,6 +206,7 @@ TEST(everythingOffAlsoEndsTheAlarmAndTheLights) {
     SetAlarm::use();
     AlarmOn::use();
     StartAlarm::use();
+    test::press(buttons::circle);
     test::press(buttons::circle);
     CHECK(test::choose("Doors, lights and windows"));
     CHECK(test::choose("Alarm"));

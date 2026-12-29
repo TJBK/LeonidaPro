@@ -113,6 +113,14 @@ class Teleport {
         isWatching_ = false;
     }
 
+    void stop() {
+        if (isRunning_) {
+            target_ = origin_;
+            release();
+        }
+        reset();
+    }
+
     [[nodiscard]] bool isRunning() const { return isRunning_; }
 
   private:
@@ -513,6 +521,10 @@ void updateTeleport() {
 
 void resetTeleport() {
     teleporter.reset();
+}
+
+void stopTeleport() {
+    teleporter.stop();
 }
 
 } // namespace ol

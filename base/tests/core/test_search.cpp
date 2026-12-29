@@ -190,6 +190,23 @@ TEST(aSearchLeavesPagesAloneThatHaveToBeOpened) {
     CHECK_EQUAL(openings, 0);
 }
 
+/* Catalogs share their pages, so another one may have them by the time a picture is shown. */
+TEST(foundRowsKeepTheirPictures) {
+    static constexpr Catalog painted = {
+        .groups = groups,
+        .choose = [](const CatalogEntry & /*entry*/) {},
+        .pictureOf = [](const Item &item) { return Texture{.name = item.context<CatalogEntry>().id + 5}; },
+    };
+    static Page page = {.title = "Painted"};
+    static Page other = {.title = "Other"};
+    painted.open(page);
+    const Page &found = search(page, "racer");
+    CHECK_EQUAL(found.picture(found.items[1]).name, 5U);
+    catalog.open(other);
+    CHECK_EQUAL(found.picture(found.items[1]).name, 5U);
+    CHECK_EQUAL(found.picture(found.items[0]).name, 0U); /* a heading */
+}
+
 /* A long list leaves room for the rows of the other pages, and each has the name of its list. */
 TEST(longListsComeLast) {
     static Page first = {.title = "Give", .opened = [](const Page & /*page*/) { catalog.open(first); }, .keepsRows = true};
@@ -202,4 +219,67 @@ TEST(longListsComeLast) {
     CHECK_EQUAL(std::string(found.items[1].label()), "Give: Boats");
     CHECK_EQUAL(std::string(found.items[5].label()), "Put down: Boats");
     CHECK(openFound(found.items[2]).page != nullptr);
+}
+
+TEST(findsRowsByWordsThatTheirLabelDoesNotShow) {
+    static constexpr CatalogEntry cars[] = {
+        {.name = "Sultan", .id = 1},
+        {.name = "Futo GT", .id = 1},
+        {.name = "Karina", .id = 2},
+        {.name = "Bus"},
+    };
+    static constexpr CatalogGroup made[] = {{.name = "Cars", .entries = cars}};
+    static constexpr Catalog makes = {
+        .groups = made,
+        .choose = [](const CatalogEntry &entry) { chosen = entry.name; },
+        .foundByOf = [](const CatalogEntry &entry) { return entry.id == 1 ? "Karin" : entry.id == 2 ? "Vapid" : nullptr; },
+    };
+    static Page page = {.title = "Spawn"};
+    makes.open(page);
+    const Page &found = search(page, "karin");
+    CHECK_EQUAL(found.items.size(), 4); /* with the name of the group */
+    CHECK_EQUAL(std::string(found.items[1].label()), "Sultan");
+    CHECK_EQUAL(std::string(found.items[2].label()), "Futo GT");
+    CHECK_EQUAL(std::string(found.items[3].label()), "Karina");
+    found.items[2].action()(found.items[2]);
+    CHECK_EQUAL(std::string(chosen), "Futo GT");
+
+    /* Each word may be in either of them. */
+    CHECK_EQUAL(search(page, "KARIN fu").items.size(), 2);
+    CHECK_EQUAL(std::string(search(page, "gt kar").items[1].label()), "Futo GT");
+    CHECK_EQUAL(std::string(search(page, "vapid karin").items[1].label()), "Karina");
+    CHECK_EQUAL(std::string(search(page, "karin bus").items[0].label()), "Nothing found");
+
+    /* Another catalog with the same entries leaves them to that one. */
+    static constexpr Catalog sounds = {.groups = made, .choose = [](const CatalogEntry & /*entry*/) {}};
+    static Page soundPage = {.title = "Sound"};
+    sounds.open(soundPage);
+    CHECK_EQUAL(search(soundPage, "karin").items.size(), 2);
+    CHECK_EQUAL(std::string(search(soundPage, "karin").items[1].label()), "Karina");
+
+    /* With a whole word of them, the rows that only have it in their label come last. */
+    static Page spawnPage;
+    spawnPage = {
+        .title = "Spawn",
+        .opened = [](const Page & /*page*/) { makes.open(spawnPage); },
+        .keepsRows = true,
+    };
+    static constexpr Item above[] = {Info("Karin poster", nullptr), Submenu("Spawn", spawnPage)};
+    static constexpr Page first = {.title = "First", .items = above};
+    const Page &named = search(first, "karin");
+    CHECK_EQUAL(named.items.size(), 6);
+    CHECK_EQUAL(std::string(named.items[0].label()), "Spawn: Cars");
+    CHECK_EQUAL(std::string(named.items[3].label()), "Karina"); /* an entry with its own make */
+    CHECK_EQUAL(std::string(named.items[4].label()), "First");
+    CHECK_EQUAL(std::string(named.items[5].label()), "Karin poster");
+    CHECK_EQUAL(search(first, "futo karin").items.size(), 2);
+    const Page &part = search(first, "kari");
+    CHECK_EQUAL(part.items.size(), 5);
+    CHECK_EQUAL(std::string(part.items[0].label()), "Karin poster");
+
+    static constexpr Item items[] = {Toggle("Flag", test::flag).foundBy("banner ensign"), Info("Other", nullptr)};
+    static constexpr Page plain = {.title = "Plain", .items = items};
+    CHECK_EQUAL(std::string(search(plain, "ensign").items[0].label()), "Flag");
+    CHECK_EQUAL(search(plain, "ensign fl").items.size(), 1);
+    CHECK_EQUAL(std::string(search(plain, "ensign other").items[0].label()), "Nothing found");
 }

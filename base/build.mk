@@ -112,7 +112,7 @@ $(eval $(call source_list,$(BUILD)/core.sources,$(OBJ)))
 
 $(BUILD)/core.elf: $(OBJ) base/core/core.ld $(BUILD)/core.sources
 	$(call say,LD    $@)
-	$(Q)$(LD_CORE) -pie --no-dynamic-linker -z notext --pack-dyn-relocs=relr --build-id=none \
+	$(Q)$(LD_CORE) -O2 -pie --no-dynamic-linker -z notext --pack-dyn-relocs=relr --build-id=none \
 	    --gc-sections -T base/core/core.ld -o $@ $(OBJ)
 
 $(BUILD)/core.img: $(BUILD)/core.elf
@@ -197,11 +197,11 @@ $(eval $(call TEST_BINARY,base,$(TEST_CORE) $(SUPPORT) base/tests/support/menu.c
 $(eval $(call TEST_BINARY,menu,$(TEST_CORE) $(SUPPORT) $(MENU_SRC) \
     $(call find,menu/tests,*.cpp),))
 $(eval $(call TEST_BINARY,loader,$(addprefix base/loader/src/,verify.cpp stub.cpp builds.cpp relocations.cpp song.cpp \
-    mp3_decoder.cpp flac_decoder.cpp vorbis_decoder.cpp music_player.cpp code_hooks.cpp start.cpp update.cpp) base/core/src/text.cpp \
+    mp3_decoder.cpp flac_decoder.cpp vorbis_decoder.cpp music_player.cpp code_hooks.cpp start.cpp update.cpp web.cpp sha256.cpp install.cpp claim.cpp loader_lock.cpp) base/core/src/text.cpp \
     base/tests/support/main.cpp $(wildcard base/tests/loader/*.cpp),-Ibase/loader/include -isystem base/third_party))
 
 # With the real offsets, for a game that hides its code or not.
-$(eval $(call TEST_BINARY,hidden,$(addprefix base/loader/src/,verify.cpp builds.cpp tables.cpp slots.cpp game.cpp) \
+$(eval $(call TEST_BINARY,hidden,$(addprefix base/loader/src/,verify.cpp builds.cpp tables.cpp slots.cpp game.cpp menu_record.cpp strays.cpp files.cpp) \
     base/core/src/text.cpp base/tests/support/main.cpp $(wildcard base/tests/hidden/*.cpp),-Ibase/loader/include))
 
 test-base: $(BUILD)/tests/base $(BUILD)/tests/loader $(BUILD)/tests/hidden

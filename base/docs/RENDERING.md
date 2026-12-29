@@ -50,9 +50,10 @@ Each of these took a crash or a blank menu to find:
 The user chooses between them in Settings > Layout > Menu style. A menu needs nothing extra for the second one.
 
 - **Classic**: one panel, and a page takes the place of the one before.
-- **Categories**: the first page stays on the left, and L1 and R1 go to its next or previous submenu.
-  `Panel::ofCategories` has the place of the left panel. `Page::note` writes a short text beside a page's name there,
-  such as the version beside *About*.
+- **Categories**: the first page stays beside the others, at the outer edge of a menu on the left or
+  right, and L1 and R1 go to its next or previous submenu. `Panel::ofCategories` has the place of its panel.
+  The page starts level with the title bar of the categories, below their picture.
+  `Page::note` writes a short text beside a page's name there, such as the version beside *About*.
 
 ## Pictures of the buttons
 

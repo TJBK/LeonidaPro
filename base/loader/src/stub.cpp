@@ -59,6 +59,10 @@ class CodeWriter {
         }
     }
 
+    /* Around everything else in a routine, for threads that are in it. The first may change rax, the second rcx. */
+    CodeWriter &enter(uint64_t inside) { return loadRax(inside).bytes({0xf0, 0xff, 0x00}); }              /* lock inc dword [rax] */
+    CodeWriter &leave(uint64_t inside) { return with64({0x48, 0xb9}, inside).bytes({0xf0, 0xff, 0x09}); } /* lock dec dword [rcx] */
+
     MachineCode take() { return std::move(code_); }
 
   private:
@@ -74,8 +78,9 @@ class CodeWriter {
 
 } // namespace
 
-MachineCode padTrampoline(uint64_t previous, uint64_t corePad) {
+MachineCode padTrampoline(uint64_t previous, uint64_t corePad, uint64_t inside) {
     CodeWriter code;
+    code.enter(inside);
     code.bytes({0x53});             /* push rbx */
     code.bytes({0x41, 0x54});       /* push r12 */
     code.bytes({0x41, 0x55});       /* push r13 */
@@ -97,19 +102,21 @@ MachineCode padTrampoline(uint64_t previous, uint64_t corePad) {
     code.call(corePad);
     code.bytes({0x31, 0x03});             /* xor [rbx], eax (hides or presses these buttons for the game) */
     code.bytes({0x48, 0xc1, 0xe8, 0x20}); /* shr rax, 32 */
-    code.bytes({0x66, 0x89, 0x43, 0x06}); /* mov [rbx+6], ax (the right stick) */
+    code.bytes({0x89, 0x43, 0x04});       /* mov [rbx+4], eax (both sticks) */
 
     code.land(failed);
     code.bytes({0x44, 0x89, 0xe8}); /* mov eax, r13d */
     code.bytes({0x41, 0x5d});       /* pop r13 */
     code.bytes({0x41, 0x5c});       /* pop r12 */
     code.bytes({0x5b});             /* pop rbx */
+    code.leave(inside);
     code.bytes({0xc3});             /* ret */
     return code.take();
 }
 
-MachineCode renderTrampoline(uint64_t previous, uint64_t coreRender) {
+MachineCode renderTrampoline(uint64_t previous, uint64_t coreRender, uint64_t inside) {
     CodeWriter code;
+    code.enter(inside);
     code.bytes({0x53});                   /* push rbx */
     code.bytes({0x41, 0x54});             /* push r12 */
     code.bytes({0x48, 0x83, 0xec, 0x08}); /* sub rsp, 8 (aligns the stack for the calls) */
@@ -122,12 +129,14 @@ MachineCode renderTrampoline(uint64_t previous, uint64_t coreRender) {
     code.bytes({0x48, 0x83, 0xc4, 0x08}); /* add rsp, 8 */
     code.bytes({0x41, 0x5c});             /* pop r12 */
     code.bytes({0x5b});                   /* pop rbx */
+    code.leave(inside);
     code.bytes({0xc3});                   /* ret */
     return code.take();
 }
 
-MachineCode imageTrampoline(uint64_t previous, uint64_t coreImage) {
+MachineCode imageTrampoline(uint64_t previous, uint64_t coreImage, uint64_t inside) {
     CodeWriter code;
+    code.enter(inside);
     code.bytes({0x48, 0x83, 0xec, 0x38});       /* sub rsp, 0x38 (for the arguments; keeps the stack aligned) */
     code.bytes({0x48, 0x89, 0x3c, 0x24});       /* mov [rsp], rdi */
     code.bytes({0x48, 0x89, 0x74, 0x24, 0x08}); /* mov [rsp+0x08], rsi */
@@ -149,6 +158,7 @@ MachineCode imageTrampoline(uint64_t previous, uint64_t coreImage) {
 
     code.land(served);
     code.bytes({0x48, 0x83, 0xc4, 0x38}); /* add rsp, 0x38 */
+    code.leave(inside);
     code.bytes({0xc3});                   /* ret */
     return code.take();
 }
@@ -205,7 +215,7 @@ MachineCode codeTrampoline(uint64_t routine, std::span<const uint8_t> replaced, 
     return code.take();
 }
 
-MachineCode memoryStub(uint64_t previous, uint64_t request, uint64_t systemCall, uint64_t size, uint64_t codeSize) {
+MachineCode memoryStub(uint64_t previous, uint64_t request, uint64_t systemCall, uint64_t size, uint64_t codeSize, uint64_t wanted) {
     static_assert(offsetof(MemoryRequest, inside) == 0x00 && offsetof(MemoryRequest, isTaken) == 0x04);
     static_assert(offsetof(MemoryRequest, stage) == 0x08 && offsetof(MemoryRequest, protectResult) == 0x0c);
     static_assert(offsetof(MemoryRequest, region) == 0x10);
@@ -230,7 +240,7 @@ MachineCode memoryStub(uint64_t previous, uint64_t request, uint64_t systemCall,
     const CodeWriter::Jump taken = code.jumpFarIfNotZero();
 
     setStage(MemoryRequest::Asks);
-    code.bytes({0x31, 0xff});                                    /* xor edi, edi */
+    code.with64({0x48, 0xbf}, wanted);                           /* mov rdi, wanted */
     code.with32({0xbe}, static_cast<uint32_t>(size));            /* mov esi, size */
     code.with32({0xba}, readAndWrite);                           /* mov edx, 3 */
     code.with32({0x41, 0xba}, privateAnonymous);                 /* mov r10d, 0x1002 */
@@ -259,6 +269,41 @@ MachineCode memoryStub(uint64_t previous, uint64_t request, uint64_t systemCall,
 
     code.land(refused);
     setStage(MemoryRequest::Done);
+    code.land(taken);
+    code.bytes({0x44, 0x89, 0xe0});       /* mov eax, r12d */
+    code.bytes({0xf0, 0xff, 0x0b});       /* lock dec dword [rbx] */
+    code.bytes({0x48, 0x83, 0xc4, 0x08}); /* add rsp, 8 */
+    code.bytes({0x41, 0x5c});             /* pop r12 */
+    code.bytes({0x5b});                   /* pop rbx */
+    code.bytes({0xc3});                   /* ret */
+    return code.take();
+}
+
+MachineCode releaseStub(uint64_t previous, uint64_t request, uint64_t systemCall, uint64_t region, uint64_t size) {
+    constexpr uint32_t munmapNumber = 73;
+    CodeWriter code;
+    const auto setStage = [&code](uint32_t stage) { code.with32({0xc7, 0x43, 0x08}, stage); }; /* mov dword [rbx+8], stage */
+    code.bytes({0x53});                   /* push rbx */
+    code.bytes({0x41, 0x54});             /* push r12 */
+    code.bytes({0x48, 0x83, 0xec, 0x08}); /* sub rsp, 8 (aligns the stack for the calls) */
+    code.with64({0x48, 0xbb}, request);   /* mov rbx, request */
+    code.bytes({0xf0, 0xff, 0x03});       /* lock inc dword [rbx] */
+    code.call(previous);
+    code.bytes({0x41, 0x89, 0xc4}); /* mov r12d, eax (the result) */
+    code.with32({0xb8}, 1);         /* mov eax, 1 */
+    code.bytes({0x87, 0x43, 0x04}); /* xchg [rbx+4], eax */
+    code.bytes({0x85, 0xc0});       /* test eax, eax */
+    const CodeWriter::Jump taken = code.jumpFarIfNotZero();
+
+    setStage(MemoryRequest::Asks);
+    code.with64({0x48, 0xbf}, region);                /* mov rdi, region */
+    code.with32({0xbe}, static_cast<uint32_t>(size)); /* mov esi, size */
+    code.with64({0x49, 0xbb}, systemCall);            /* mov r11, systemCall */
+    code.with32({0xb8}, munmapNumber);                /* mov eax, 73 */
+    code.bytes({0x41, 0xff, 0xd3});                   /* call r11 */
+    code.bytes({0x89, 0x43, 0x0c});                   /* mov [rbx+0xc], eax */
+    setStage(MemoryRequest::Done);
+
     code.land(taken);
     code.bytes({0x44, 0x89, 0xe0});       /* mov eax, r12d */
     code.bytes({0xf0, 0xff, 0x0b});       /* lock dec dword [rbx] */

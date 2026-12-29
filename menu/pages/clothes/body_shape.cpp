@@ -189,17 +189,6 @@ uint32_t ownBodies[people * bodySize]; /* from before the menu changed them */
 uint32_t savedBodies[people * savedCount * bodySize];
 int32_t chosenBody;
 
-/* Which of the two the player is, or -1 for anybody else. */
-int32_t personNow() {
-    const uint64_t model = Player::current().model();
-    for (int32_t i = 0; i < people; i++) {
-        if (models[i] == model) {
-            return i;
-        }
-    }
-    return -1;
-}
-
 uint32_t *ownBody(int32_t person) {
     return ownBodies + (person * bodySize);
 }
@@ -265,7 +254,7 @@ bool change(List<const ClothesPiece> pieces, List<const ClothesSlot> takeOff) {
         showHelp("Still changing the last one.");
         return false;
     }
-    const int32_t person = personNow();
+    const int32_t person = storyPersonNow();
     Body before;
     const bool isToKeep = person >= 0 && isEmpty(ownBody(person)) && readBody(before);
     if (pieces.size() == 0 || !Player::current().clothes().change(pieces, takeOff)) {
@@ -318,7 +307,7 @@ void checkBody() {
         return;
     }
     Body now;
-    bool isThere = personNow() == expectedFor && readBody(now, false);
+    bool isThere = storyPersonNow() == expectedFor && readBody(now, false);
     for (int32_t place = 0; isThere && place < bodySize; place++) {
         isThere = expected[place] == 0 || now[place] == expected[place];
     }
@@ -351,7 +340,7 @@ void expectBody(const uint32_t *body, int32_t person, bool isOwn) {
 
 /* The person, or -1 after saying why not. */
 int32_t personToKeep() {
-    const int32_t person = personNow();
+    const int32_t person = storyPersonNow();
     if (person < 0) {
         showHelp("Only for Lucia and Jason as they are, not for another model.");
     }
@@ -397,7 +386,7 @@ void useSaved() {
 }
 
 void writeSaved(TextWriter &out) {
-    const int32_t person = personNow();
+    const int32_t person = storyPersonNow();
     out.append(person < 0 ? "-" : isEmpty(savedBody(person)) ? "Empty" : "Saved");
 }
 
@@ -457,6 +446,19 @@ constexpr Setting settings[] = {
 
 } // namespace
 
-const Feature bodyShapeFeature = {.settings = settings};
+int32_t storyPersonNow() {
+    const uint64_t model = Player::current().model();
+    for (int32_t i = 0; i < people; i++) {
+        if (models[i] == model) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* The next save has another body, so the kept one stays kept. */
+constexpr Events bodyEvents = {.playEnded = [] { bodyCheck.cancel(); }};
+
+const Feature bodyShapeFeature = {.settings = settings, .events = &bodyEvents};
 
 const Page bodyShapePage = {.title = "Body shape", .items = items, .opened = open, .hasFixedRows = true};

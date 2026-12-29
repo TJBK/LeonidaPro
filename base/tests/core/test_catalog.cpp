@@ -7,11 +7,11 @@ using namespace ol;
 namespace {
 
 constexpr CatalogEntry cars[] = {
-    {.name = "Fast car", .id = 0x11, .picture = {.name = 0xA1}},
-    {.name = "Slow car", .id = 0x22, .picture = {}},
+    {.name = "Fast car", .id = 0x11},
+    {.name = "Slow car", .id = 0x22},
 };
 constexpr CatalogEntry boats[] = {
-    {.name = "Boat", .id = 0x33, .picture = {.name = 0xB1, .square = true}},
+    {.name = "Boat", .id = 0x33},
 };
 constexpr CatalogGroup groups[] = {
     {.name = "Cars", .icon = icons::car, .entries = cars},
@@ -22,6 +22,10 @@ uint64_t chosen;
 
 void choose(const CatalogEntry &entry) {
     chosen = entry.id;
+}
+
+Texture pictureOf(const Item &item) {
+    return {.name = item.context<CatalogEntry>().id + 0x80, .square = true};
 }
 
 constexpr Item lastOne = Action("Last one", [] {});
@@ -45,13 +49,13 @@ TEST(aCatalogListsItsGroups) {
 }
 
 TEST(aCatalogGroupListsItsEntries) {
-    constexpr Catalog all = {.groups = groups, .choose = choose};
+    constexpr Catalog all = {.groups = groups, .choose = choose, .pictureOf = pictureOf};
     Page page = {.title = "Boats"};
     all.openGroup(page, 1);
     CHECK_EQUAL(page.items.size(), 1);
     const Item &boat = page.items[0];
     CHECK_EQUAL(boat.label(), "Boat");
-    CHECK_EQUAL(page.picture(boat).name, 0xB1);
+    CHECK_EQUAL(page.picture(boat).name, 0xB3);
     CHECK(page.picture(boat).square);
     boat.action()(boat);
     CHECK_EQUAL(chosen, 0x33);

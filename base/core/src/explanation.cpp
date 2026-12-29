@@ -30,6 +30,12 @@ bool ExplanationText::create(const gfx::Object &menu, const gfx::TextShadow &sha
     return true;
 }
 
+void ExplanationText::release() {
+    for (gfx::Text &line : lines_) {
+        line.release();
+    }
+}
+
 /* The height of the box is the same for all lines. */
 void ExplanationText::placeLine(int32_t index, const char *text, Box box, uint32_t color) const {
     box.height = static_cast<float>(size_) * fieldHeight;

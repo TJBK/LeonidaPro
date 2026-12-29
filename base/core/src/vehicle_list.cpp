@@ -9,12 +9,121 @@ namespace ol {
 
 namespace {
 
+/* Those of one make. */
+struct Make {
+    static constexpr int32_t mostModels = 40;
+
+    template <typename... Models>
+    explicit constexpr Make(const char *name, Models... models) : name(name), models{models...} {}
+
+    const char *name;
+    VehicleModel models[mostModels]; /* the rest is None */
+};
+
+/* Who makes what in the game: its dealers and its badges say so. A vehicle that is not here has no make, or none that
+ * is certain. */
+using enum VehicleModel;
+constexpr Make makes[] = {
+    Make("Airgator", Airboat09),
+    Make("Albany", Buccaneer65, Devanity59, Hermes50, Manana77, Emperor85, Primo, VSTR, CavalcadeXL),
+    Make("AmLoco", AML205),
+    Make("Annis", Elegy90, Hellion95),
+    Make("Ascot", Paragon),
+    Make("Benefactor", SchafterV12, SchafterS, Schutzen, Dubsta, XLS, Spritz),
+    Make("BF", Greta, Bandito77, Injection73),
+    Make("Bombora", Bombora),
+    Make("Bottcher", Buzzard, Duster, Jet015A, Jet020),
+    Make("Bravado", Banshee, GauntletCustom69, GauntletHellfire, Bogan, Buffalo07, Buffalo19, Dorado00, GresleyXT,
+         Bison, Bison1800, Bison3800, Bison900Y95, Bison95, SwampBlaster, Sojourn, Youga74, YougaXL79, Aphid),
+    Make("Brute", B3000Excavator, Boxville, Ripley, TacoVan, PoliceRiot),
+    Make("Buckingham", WindsorDrop, Jubilee, Maverick, PoliceMaverick, SuperVolito, Swift, Valkyrie, Volatus, Cargobob,
+         Shamal),
+    Make("Calder", CB69, Dibnah, Marquis, Shasa, Torlan, Yakuruna),
+    Make("Canis", Mesa, Crawler82, Kamacho),
+    Make("Cartright", Biff, Hauler),
+    Make("Classique", Stallion68),
+    Make("Coil", Raiden),
+    Make("Crest", Kayak),
+    Make("Decker", Crake),
+    Make("Declasse", MambaGT64, Bobcat500Y55, Parkland71, TulipM100Y78, Vamos74, VigeroZX, Impaler20, Impaler80,
+         ImpalerSZ95, Tulip72, Akane, Granger, Granger3600LX, BobcatXL84, Picador72, Rancher86, Walton81, Yosemite67,
+         Yosemite1500, Burrito98, RentalBus),
+    Make("Del Perro", Erode, Scorcher),
+    Make("Dingus", Como, Garda, Nepa),
+    Make("Dinka", ChavosXS, Sugoi, Blista85, Verus, DoubleT03, Enduro72),
+    Make("Dundreary", Chino65, Arcturus93, LandstalkerXL),
+    Make("Emperor", Sultan, Vectre),
+    Make("Endurex", Aerobike),
+    Make("Fathom", FR36),
+    Make("Gallivanter", Baller, BallerSTD),
+    Make("Granforma", Zorrusso),
+    Make("Grotti", Cheetah95, Carbonizzare, ItaliRSX),
+    Make("Hauners", Brigade, APC, RhinoTank, Ridgway, P996LAZER),
+    Make("Hulls", Flatdeck, Pontoon, SeaEnchantress, Seacab),
+    Make("HVY", Wastelander, Airtug, Bulldozer, Lifta, TH42Telehandler),
+    Make("Imponte", Phoenix77, Ruiner82),
+    Make("Interstate", Benson97, Stockade99, Yankee80, Ambulance),
+    Make("Invetero", Coquette64, Coquette, CoquetteD10),
+    Make("Jacksheepe", Fieldmaster99),
+    Make("JoBuilt", MB210, PhantomCustom81, Rubble),
+    Make("Karin", AsteropeGZ, Feroci98, Intruder, Futo85, Allander, Vivanite, Contender, Rebel84),
+    Make("Lapwing", Duster300H, Mallard, Mammatus, Nimbus, Streamer216C),
+    Make("LCC", Avarus),
+    Make("Lure Predator", L20S, L35P),
+    Make("Maibatsu", Penumbra, PenumbraFF97, Manchez, Sanchez, Iota, Mule, Boomazoom, Caddy82, Caddy),
+    Make("Mammoth", Patriot92, Dodo),
+    Make("Mer-Can", Blast, Outlaw),
+    Make("MTL", Packer, CR5013, Dump, Pumper),
+    Make("Nagasaki", StreetBlazer, CarbonRS, Nimbe, SFB1000, Tao, SeaSparrow),
+    Make("Obey", Drafter8F, Animus, TailgaterS),
+    Make("Ocelot", Jugular),
+    Make("Osprey", Journey78),
+    Make("Pegassi", Infernus96, Tempesta, Vitello, Toros),
+    Make("Pfister", Comet88, CometS2, Growler, Neon, Astron),
+    Make("Piccia", Furia),
+    Make("Principe", AlvinoV1, Esskey, Lectro),
+    Make("Progen", Emerus),
+    Make("Reynolds", KitCar),
+    Make("Rugger", Cretacean, Fortune, Hemming85, Rhode),
+    Make("Schyster", Deviant72, PMP700, Woodland85),
+    Make("Seashark", Azure, Hydroblast, Sedna),
+    Make("Shift-E", FANE),
+    Make("Shitzu", Squalo),
+    Make("Sirius", Transgressor67, Sungrazer61),
+    Make("Stanley", FurrowTC2350),
+    Make("Taci", Ragno),
+    Make("Truffade", Thrax),
+    Make("Tuff", BMX),
+    Make("\u00dcbermacht", APOC, Cypher, Sentinel85, ReblaGTS, FCR1000),
+    Make("Vapid", Dominator65, Dominator, DominatorGT, Hustler32, Slamvan56, Stanier55, DominatorASP, Lowline,
+         Stanier98, StanierG2, Aleutian, Montagne, MontagneXL, Riata70, Caracara4x4, Ganado70, MontagnePickup,
+         Reclaimer70, Reclaimer, Riata, SandkingXL, SandkingXT, DominatorBuggy67, Marshall20, Rumpo, Shifter, Shuttle,
+         Speedo, GuardianTX2, Golfer32),
+    Make("Walter", Cruiser, Crusher, Lombike),
+    Make("Western", Cliffhanger72, Nightblade, Sovereign107, ZombieBobber),
+    Make("Whiffler", AirportBus, Bus, Dashound),
+    Make("Willard", Lasso90, Grouse92, Transient, Moocher83, Trotter95),
+};
+
+/* Empty for a vehicle that is not in the table. */
+constexpr const char *makeOf(VehicleModel model) {
+    for (const Make &make : makes) {
+        for (const VehicleModel made : make.models) {
+            if (made == model) {
+                return make.name;
+            }
+        }
+    }
+    return "";
+}
+
 /* Most vehicles have a text and a picture that are named after their model. */
 struct Entry : VehicleInfo {
     constexpr Entry(VehicleModel model, VehicleKind kind, const char *englishName, const char *modelName)
         : VehicleInfo{
               .model = model,
               .englishName = englishName,
+              .make = makeOf(model),
               .picture = {.name = hashOf(Name("grid_sml_l_veh_", modelName).text)},
               .textKey = textKeyOf(Name("vehiclespec_", modelName, "_base_spec_item").text),
               .kind = kind,
@@ -425,6 +534,23 @@ constexpr const char *kindNames[] = {
 };
 
 static_assert(count(kindNames) == vehicleKinds);
+
+/* Each model in the table of makes is a vehicle of the list, and is there once. */
+constexpr bool hasEachMadeModelOnce() {
+    int32_t listed = 0;
+    for (const Make &make : makes) {
+        for (const VehicleModel model : make.models) {
+            listed += model != VehicleModel::None ? 1 : 0;
+        }
+    }
+    int32_t made = 0;
+    for (const VehicleInfo &info : vehicles) {
+        made += info.make[0] != '\0' ? 1 : 0;
+    }
+    return listed == made;
+}
+
+static_assert(hasEachMadeModelOnce(), "a model is in the table of makes twice, or is not a vehicle of the list");
 
 } // namespace
 

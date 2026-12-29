@@ -577,13 +577,52 @@ bool isOnOuterWall(const CatalogEntry &entry) {
     return false;
 }
 
+/* Where a thing has a way in that the player has to go alone. The game does not load what is behind it from outside. */
+struct WayIn {
+    uint64_t id;
+    Vec3 door;
+    Vec3 thing; /* gets a mark on the map */
+    const char *text;
+};
+
+constexpr WayIn waysIn[] = {
+    {5120, {.x = -5646.20F, .y = -1604.50F, .z = 15.40F}, {.x = -5716.38F, .y = -1559.57F, .z = -16.64F},
+     "The Brainwasher 1922 is in the bunker below, at the dot on the map. The code of the hatch is 085355. The pistol is on "
+     "the table by the TV in the room with the chair, but only after the brainwashing. Take it before you leave."},
+    {3167, {.x = -4528.39F, .y = 2691.10F, .z = 4.32F}, {.x = -4556.30F, .y = 2717.70F, .z = -12.20F},
+     "The Explorer's Knife is in the cave below, at the dot on the map. Take the diving gear in the shed, dive into the hole "
+     "and follow the yellow rope to the tunnel with the STOP sign."},
+};
+
+const WayIn *wayTo(const CatalogEntry &entry) {
+    for (const WayIn &way : waysIn) {
+        if (way.id == entry.id) {
+            return &way;
+        }
+    }
+    return nullptr;
+}
+
+uint32_t hintAt; /* the frame for the text some seconds after the arrival, or 0 */
+const char *tip; /* that text, or nullptr when it is about a scan */
+
 void leaveScanning(); /* below */
 
 void goTo(const CatalogEntry &entry) {
     if (!Player::isTeleporting()) {
         leaveScanning(); /* or it would aim, and go on to its next one, from here */
+        hintAt = tip != nullptr ? 0 : hintAt;
+        tip = nullptr;
         rememberPlace(entry);
         visit = {.entry = entry.id < mostPlaces ? &entry : nullptr};
+    }
+    if (const WayIn *const way = wayTo(entry)) {
+        if (go(way->door + standing, Arrival::OnFloor)) {
+            markOnMap(way->thing);
+            tip = way->text;
+            hintAt = pacedFrames() | 1U;
+        }
+        return;
     }
     Kind kind = kindOf(entry);
     bool isLandmark = false;
@@ -906,7 +945,6 @@ constexpr const char *scanNames[] = {"Landmarks",       "Curiosities", "Sculptur
                                      "No Flusher Tags", "Billboards",  "Street Art", nullptr};
 int32_t scanKind;
 uint32_t scanNow[scanKinds]; /* from 1; 0 before the first one */
-uint32_t hintAt;             /* the frame for it, or 0 */
 
 const ScanTarget *scanTarget() {
     const List<const ScanTarget> &list = scanLists[scanKind];
@@ -922,6 +960,7 @@ void goToScan() {
     }
     const bool goes = goToTarget(*target, scanKind == 0);
     if (goes) {
+        tip = nullptr;
         hintAt = pacedFrames() | 1U;
     }
 }
@@ -1369,7 +1408,10 @@ void frame() {
     } else if (static_cast<int32_t>(pacedFrames() - hintAt) > pause) { /* it may be 1 ahead */
         hintAt = 0;
         const ScanTarget *const target = scanTarget();
-        if (target != nullptr) {
+        if (tip != nullptr) {
+            showHelp(tip);
+            tip = nullptr;
+        } else if (target != nullptr) {
             char text[320];
             TextWriter(text).append(target->name, ": scan ", target->what, ". ", target->hint);
             showHelp(text);
@@ -1537,6 +1579,27 @@ const char *aboutMarks(int32_t linked, int32_t all) {
                           : "The game keeps a record of all of these, so the check marks come by themselves.";
 }
 
+/* The rows do not name the person who wants a vehicle, but their part does. */
+const char *whoWants(const CatalogEntry &entry) {
+    static const CatalogGroup *wanted;
+    for (int32_t i = 0; wanted == nullptr && i < mostLists; i++) {
+        const CatalogGroup *const group = listAt(i);
+        if (group == nullptr) {
+            return nullptr;
+        }
+        wanted = sameText(group->name, "Wanted Vehicles") ? group : nullptr;
+    }
+    if (wanted == nullptr || &entry < wanted->entries.begin() || &entry >= wanted->entries.end()) {
+        return nullptr;
+    }
+    for (const CatalogGroup &part : placeParts) {
+        if (&entry >= part.entries.begin() && &entry < part.entries.end()) {
+            return part.name;
+        }
+    }
+    return nullptr;
+}
+
 struct UsedParts {
     int32_t rows = 0;
     int32_t splitLists = 0;
@@ -1578,7 +1641,12 @@ void openPlaces(const Page & /*page*/) {
     int32_t sections = 0;
     int32_t lists = 0;
     UsedParts used;
-    partCatalog = {.groups = placeParts, .choose = goTo, .needs = needs<Player::teleportNeeds>, .usesIds = true, .iconOf = doneIcon};
+    partCatalog = {.groups = placeParts,
+                   .choose = goTo,
+                   .needs = needs<Player::teleportNeeds>,
+                   .usesIds = true,
+                   .foundByOf = whoWants,
+                   .iconOf = doneIcon};
     for (const PlaceSection &section : placeSections) {
         if (sections == mostSections || lists + section.groups.size() > mostLists) {
             break;
@@ -1780,6 +1848,7 @@ void stopTeleportHelpers() {
     collector = {};
     leaveScanning();
     hintAt = 0;
+    tip = nullptr;
     takeMarkAway();
 }
 
@@ -1794,4 +1863,16 @@ void goToPlace(uint64_t id) {
             }
         }
     }
+}
+
+bool goToSpot(const Vec3 &spot) {
+    return go(spot + standing, Arrival::OnFloor);
+}
+
+void markSpot(const Vec3 &spot) {
+    markOnMap(spot);
+}
+
+void unmarkSpot() {
+    takeMarkAway();
 }

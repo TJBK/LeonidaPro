@@ -52,6 +52,15 @@ void spawnAs(int32_t slot) {
     test::press(buttons::circle);
 }
 
+void loadASave() {
+    test::game.loading = 1;
+    test::frames(3);
+    test::game.loading = 0;
+    while (!isInPlay()) {
+        test::frame();
+    }
+}
+
 bool isRemoved(int32_t slot) {
     return std::ranges::find(removed, Cars::object(slot)) != removed.end();
 }
@@ -103,6 +112,8 @@ TEST(aCarMadeTheirsIsNeverRemovedForANewOne) {
     spawnAs(4); /* the one before it now waits to be removed */
     last = 3;
     CHECK(test::choose("Make it mine"));
+    test::press(test::openCombo);
+    loadASave(); /* such as after a death: the removal goes on after it */
     seconds(5);
     CHECK(!isRemoved(3));
 }
@@ -111,8 +122,8 @@ namespace {
 
 int32_t jumps;
 
-void drive() {
-    test::start("vehicle_jumps=1\n");
+void drive(const char *settings = "vehicle_jumps=1\n") {
+    test::start(settings);
     FakeCar::use({}, {});
     test::put(natives::entitySetVelocity, +[](NativeContext * /*context*/) { jumps++; });
     test::putRest(needs<Entity::velocityNeeds>);
@@ -131,6 +142,16 @@ int32_t jumpsFor(std::initializer_list<uint32_t> held) {
 }
 
 } // namespace
+
+/* R3 and R1 held, and one more button. */
+TEST(doesNotJumpWithAHotkey) {
+    drive("vehicle_jumps=1\nhotkey_r1_cross=player/god_mode\n");
+    constexpr uint32_t both = buttons::r1 | buttons::r3;
+    CHECK_EQUAL(jumpsFor({buttons::r1, both, both | buttons::cross, both, buttons::r1}), 0);
+    CHECK_EQUAL(jumpsFor({buttons::r1, both, both | buttons::cross, buttons::r3}), 0);
+    CHECK_EQUAL(jumpsFor({buttons::r3, both, both | buttons::cross, buttons::r3}), 0);
+    CHECK_EQUAL(jumpsFor({buttons::r3}), 1); /* and still does on its own */
+}
 
 TEST(jumpsWhenR3IsLetGoOfAfterAShortPress) {
     drive();

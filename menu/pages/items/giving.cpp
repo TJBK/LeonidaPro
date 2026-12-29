@@ -21,6 +21,12 @@ void (*stuckDone)(Stuck stuck);
 void (*bagDone)(worn_bag::Look look);
 worn_bag::Look bagLook;
 void (*afterBag)();
+Task waiting; /* the next step: there is one order at a time */
+
+bool later(const Wait &wait, void (*next)()) {
+    waiting = Scheduler::later(wait, next);
+    return static_cast<bool>(waiting);
+}
 
 Inventory inventory() {
     return Player::current().inventory();
@@ -81,7 +87,7 @@ void putFirst() {
     } else if (!inventory().moveBagFirst()) {
         logBags("bag NOT MOVED");
         afterBag();
-    } else if (!Scheduler::later({.seconds = 1.0F}, bagMoved)) {
+    } else if (!later({.seconds = 1.0F}, bagMoved)) {
         bagMoved();
     }
 }
@@ -103,7 +109,7 @@ void giveBag() {
     if (!isGiven) {
         logBags("bag REFUSED");
     }
-    if (!isGiven || !Scheduler::later({.seconds = 1.0F}, bagArrived)) {
+    if (!isGiven || !later({.seconds = 1.0F}, bagArrived)) {
         showBag();
     }
 }
@@ -116,7 +122,7 @@ void getBag(void (*then)()) {
         putFirst(); /* do not try to show it again for every item */
     } else if (bags.worn > 0) {
         showBag();
-    } else if (!bags.isStuck || !inventory().removeStuckBag() || !Scheduler::later({.seconds = 0.7F}, giveBag)) {
+    } else if (!bags.isStuck || !inventory().removeStuckBag() || !later({.seconds = 0.7F}, giveBag)) {
         giveBag();
     }
 }
@@ -150,7 +156,7 @@ void giveIt() {
     order.had = inventory().amountOf(order.item);
     const bool isTaken = inventory().giveItem(order.item, order.request);
     if (goesInBag(order.item)) {
-        if (!Scheduler::later({.seconds = 0.5F}, check)) {
+        if (!later({.seconds = 0.5F}, check)) {
             order.amount = order.request; /* no second try */
             check();
         }
@@ -213,7 +219,7 @@ bool clearStuckBag(void (*done)(Stuck stuck)) {
     }
     order = {};
     stuckDone = done;
-    isBusy = inventory().removeStuckBag() && Scheduler::later({.seconds = 0.7F}, checkStuck);
+    isBusy = inventory().removeStuckBag() && later({.seconds = 0.7F}, checkStuck);
     if (!isBusy) {
         logBags("stuck bag REFUSED");
         done(Stuck::Stays);
@@ -233,6 +239,7 @@ const char *explain(Outcome outcome) {
 }
 
 void reset() {
+    waiting.cancel();
     worn_bag::reset();
     isBusy = false;
 }

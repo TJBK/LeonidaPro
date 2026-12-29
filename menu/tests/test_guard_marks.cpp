@@ -155,3 +155,16 @@ TEST(theMarksTakeTheChosenColour) {
     guardColour = 3;
     end();
 }
+
+/* A mark that is still there holds the other version up. */
+TEST(theMarksAreGoneBeforeAnotherVersionTakesOver) {
+    begin();
+    frames(40);
+    CHECK(isAnyGuardMarked());
+    CHECK(peopleFeature.isBusy());
+    showsGuards = false; /* as when everything is turned off */
+    frames(40);
+    CHECK(!isAnyGuardMarked());
+    CHECK(!peopleFeature.isBusy());
+    end();
+}

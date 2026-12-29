@@ -54,6 +54,20 @@ bool isClosing(const kinfo_proc &process) {
     return process.ki_stat == SZOMB || (process.ki_flag & P_WEXIT) != 0;
 }
 
+uint64_t microseconds(const timeval &time) {
+    constexpr uint64_t second = 1'000'000;
+    return (static_cast<uint64_t>(time.tv_sec) * second) + static_cast<uint64_t>(time.tv_usec);
+}
+
+/* When the console started by its clock, which moves with it when the clock is set. 0 when it does not say. */
+uint64_t bootTime() {
+    int query[] = {CTL_KERN, KERN_BOOTTIME};
+    timeval time = {};
+    size_t size = sizeof time;
+    const bool isTold = sysctl(query, std::size(query), &time, &size, nullptr, 0) == 0 && size == sizeof time;
+    return isTold ? microseconds(time) : 0;
+}
+
 /* Which of the titles a process is, or nullptr. */
 const char *titleOf(pid_t id, const char *const *titleIds) {
     AppInfo info = {};
@@ -105,6 +119,27 @@ bool Process::isGone() const {
     }
     const auto &process = *reinterpret_cast<const kinfo_proc *>(records.data());
     return process.ki_pid != id_ || isClosing(process);
+}
+
+/* The system gives the time of day that belongs to it, which is another one after the clock was set. */
+std::optional<uint64_t> Process::startedAt() const {
+    constexpr int32_t mostTries = 3;
+    for (int32_t i = 0; i < mostTries && id_ > 0; i++) {
+        const uint64_t boot = bootTime();
+        const std::vector<uint8_t> records = processRecords(KERN_PROC_PID, id_);
+        if (records.size() < sizeof(kinfo_proc)) {
+            return std::nullopt;
+        }
+        const auto &process = *reinterpret_cast<const kinfo_proc *>(records.data());
+        const uint64_t start = microseconds(process.ki_start);
+        if (process.ki_pid != id_ || isClosing(process) || start == 0) {
+            return std::nullopt;
+        }
+        if (bootTime() == boot) {
+            return start - boot;
+        }
+    }
+    return std::nullopt;
 }
 
 uint64_t Process::base() const {

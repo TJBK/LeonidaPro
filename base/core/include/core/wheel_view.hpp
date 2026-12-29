@@ -35,5 +35,6 @@ void writeWheelNotes(TextWriter &first, TextWriter &second, WheelMode mode, cons
 /* For the feature. */
 void renderWheel();
 void forgetWheelObjects();
+void takeWheelOutOfHud();
 
 } // namespace ol

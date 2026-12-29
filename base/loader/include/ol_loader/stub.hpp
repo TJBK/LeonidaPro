@@ -11,10 +11,10 @@ namespace ol::loader {
 
 using MachineCode = std::vector<uint8_t>;
 
-/* Each calls the routine that the game had there, and the core. */
-MachineCode padTrampoline(uint64_t previous, uint64_t corePad);
-MachineCode renderTrampoline(uint64_t previous, uint64_t coreRender);
-MachineCode imageTrampoline(uint64_t previous, uint64_t coreImage);
+/* Each calls the routine that the game had there, and the core. `inside` is where to count the threads that are in it. */
+MachineCode padTrampoline(uint64_t previous, uint64_t corePad, uint64_t inside);
+MachineCode renderTrampoline(uint64_t previous, uint64_t coreRender, uint64_t inside);
+MachineCode imageTrampoline(uint64_t previous, uint64_t coreImage, uint64_t inside);
 MachineCode soundTrampoline(uint64_t previous, uint64_t coreSound);
 
 /* Runs a routine of the menu in the middle of the game's code, with all registers as they were. `replaced` is the code
@@ -36,8 +36,15 @@ struct MemoryRequest {
 /* For the controller slot: calls the previous routine, and the first time also asks the system for `size` bytes, fills them
  * with their own address so that they are really there, and makes the first `codeSize` of them read-only, which gives these
  * an entry of their own in the system's list. `systemCall` is a `syscall` instruction of the system's library with a
- * return after it. */
-MachineCode memoryStub(uint64_t previous, uint64_t request, uint64_t systemCall, uint64_t size, uint64_t codeSize);
+ * return after it. The memory is at `wanted`, or where the system puts it when that is 0 or in use. */
+MachineCode memoryStub(uint64_t previous, uint64_t request, uint64_t systemCall, uint64_t size, uint64_t codeSize, uint64_t wanted);
+
+/* No number of the game looks like an address in there. The system's own choice is close to 0x200000000, where any two
+ * small numbers side by side do, so nobody could tell whether something still leads to the menu. */
+inline constexpr uint64_t oddRegion = 0x5a9b5f4000;
+
+/* The same for giving memory back. What the system says is in `protectResult`. */
+MachineCode releaseStub(uint64_t previous, uint64_t request, uint64_t systemCall, uint64_t region, uint64_t size);
 
 /* What the test routine for the controller slot keeps, and what it needs. All zero at first but for the context. */
 struct PadProbe {

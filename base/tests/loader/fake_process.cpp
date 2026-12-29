@@ -2,6 +2,9 @@
 #include "ol_loader/process.hpp"
 
 #include <cstring>
+#include <fstream>
+#include <sstream>
+#include <string>
 
 /* The game is this program. */
 
@@ -23,6 +26,25 @@ bool Process::writeVerified(uint64_t address, Bytes bytes) const {
 
 bool Process::patch(uint64_t address, Bytes bytes) const {
     return write(address, bytes);
+}
+
+/* Of the machine that the tests run on, in the steps of its clock. A process that ended but is still listed is gone. */
+std::optional<uint64_t> Process::startedAt() const {
+    std::ifstream file("/proc/" + std::to_string(id_) + "/stat");
+    std::string text;
+    if (!std::getline(file, text)) {
+        return std::nullopt;
+    }
+    std::istringstream fields(text.substr(text.rfind(')') + 2));
+    std::string state;
+    fields >> state;
+    std::string skipped;
+    constexpr int32_t between = 18;
+    for (int32_t i = 0; i < between; i++) {
+        fields >> skipped;
+    }
+    uint64_t start = 0;
+    return fields >> start && state != "Z" && state != "X" ? std::optional(start) : std::nullopt;
 }
 
 void ol::loader::detail::logLine(const char * /*line*/) {}

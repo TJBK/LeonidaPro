@@ -1,9 +1,25 @@
 #include "player/player.hpp"
 
+#include "camera/camera.hpp"
 #include "common/common.hpp"
+#include "player/ignored.hpp"
 #include "player/moves.hpp"
+#include "player/moving.hpp"
+#include "player/powers.hpp"
 
 using namespace ol;
+using namespace moving;
+
+namespace moving {
+
+bool superRun;
+int32_t runSpeed;
+bool superJump;
+int32_t jumpHeight;
+bool fliesFree;
+int32_t flySpeed;
+
+} // namespace moving
 
 namespace {
 
@@ -12,22 +28,13 @@ bool safeFalls;
 bool staysUpright;
 bool keepsArmour;
 bool neverWanted;
-bool policeIgnores;
-bool noCrimes;
 bool endlessStamina;
 bool endlessFocus;
 bool endlessBreath;
 bool staysClean;
 bool invisible;
-bool superJump;
-bool superRun;
-bool fliesFree;
-int32_t runSpeed;
-int32_t flySpeed;
 int32_t wantedStars;
 
-constexpr IntRange runSpeedRange = {.min = 10, .max = 60, .step = 5, .initial = 20};
-constexpr IntRange flySpeedRange = {.min = 5, .max = 200, .step = 5, .initial = 25};
 constexpr IntRange starRange = {.min = 0, .max = Player::mostStars, .step = 1, .initial = 0};
 
 /* --- Not getting hurt -------------------------------------------------------------------------- */
@@ -46,7 +53,6 @@ EntitySwitch breath(endlessBreath, [](const Entity &entity, bool on) {
     constexpr float normal = -1.0F;
     menu::natives::pedMaxBreath.call(entity, on ? long_ : normal);
 });
-EntitySwitch unseen(policeIgnores, [](const Entity &entity, bool on) { menu::natives::policeIgnore.call(entity, on); });
 EntitySwitch hiding(invisible, [](const Entity &entity, bool on) { entity.setVisible(!on); });
 
 void watchFall(const Player &player, bool isOnFoot) {
@@ -62,28 +68,6 @@ void watchFall(const Player &player, bool isOnFoot) {
 }
 
 /* --- Moving ------------------------------------------------------------------------------------ */
-
-void jumpHigh(const Player &player) {
-    constexpr float standing = 1.4F;
-    constexpr float jumpSpeed = 14.0F;
-    if (padInput().isPressed(buttons::square) && player.height() < standing) {
-        protectLanding();
-        player.setVelocity(player.velocity() + Vec3{.z = jumpSpeed});
-    }
-}
-
-void runFast(const Player &player) {
-    constexpr float standing = 1.4F;
-    constexpr int32_t moved = 40; /* of 127 */
-    const Input &pad = padInput();
-    const Stick stick = pad.leftStick;
-    const bool isMoving = stick.x * stick.x + stick.y * stick.y > moved * moved;
-    if (pad.isHeld(buttons::cross) && isMoving && player.height() < standing) {
-        Vec3 velocity = player.forward().horizontal().normalized() * static_cast<float>(runSpeed);
-        velocity.z = player.velocity().z;
-        player.setVelocity(velocity);
-    }
-}
 
 /* Flying through walls. The player or their vehicle is frozen, and this moves it. */
 class FreeFlight {
@@ -105,6 +89,7 @@ class FreeFlight {
         if (isEvery(15)) {
             moved_.setFrozen(true);
         }
+        hideButtons(buttons::r2 | buttons::l2 | buttons::r1); /* or the player shoots, aims or takes cover */
         step();
         moved_.setPosition(place_);
     }
@@ -196,33 +181,43 @@ void keepUp(const Player &player) {
     }
 }
 
+/* The leaps of Hulk are jumps too, so only one of the two carries the player up. */
+void jumpAndRun(const Player &player) {
+    constexpr float hulkLeap = 6.0F;   /* metres */
+    constexpr float hulkSpeed = 25.0F; /* metres per second */
+    const float height = superJump ? static_cast<float>(jumpHeight) : 0.0F;
+    if (moves::jumpHigh(player, powers::hulk ? 0.0F : height)) {
+        protectLanding();
+        bracePlayer();
+    }
+    powers::leapHeight = height > hulkLeap ? height : hulkLeap;
+    const float speed = superRun ? static_cast<float>(runSpeed) : 0.0F;
+    moves::sprint(player, powers::hulk && speed < hulkSpeed ? hulkSpeed : speed);
+}
+
 void frame() {
     constexpr uint32_t keepUpFrames = 10;
     constexpr uint32_t bracedFrames = 20;
     const Player player = Player::current();
     const bool isOnFoot = !player.vehicle();
-    flight.update();
-    if (!fliesFree && isOnFoot && player.isAlive()) {
-        if (superJump && !isMenuOpen()) {
-            jumpHigh(player);
-        }
-        if (superRun && !isMenuOpen()) {
-            runFast(player);
-        }
+    const bool hasController = !isFlyingCamera();
+    if (hasController) {
+        flight.update();
+    }
+    if (hasController && !fliesFree && isOnFoot && player.isAlive()) {
+        jumpAndRun(player);
         moves::update(player);
+        powers::update(player);
     }
     watchFall(player, isOnFoot);
-    isProtected = godMode || isLanding || fliesFree;
+    isProtected = godMode || isLanding || fliesFree || powers::hulk;
     protection.update(player);
     hiding.update(player);
     isBraced = isBraced && pacedFrames() - bracedAt < bracedFrames;
     isSteady = staysUpright || isBraced;
     upright.update(player);
     breath.update(player);
-    unseen.update(player);
-    if (noCrimes) {
-        menu::natives::crimesIgnore.call(player, true); /* the game forgets it after each frame */
-    }
+    updateIgnored(player);
     if (isEvery(keepUpFrames) && player.isAlive()) {
         keepUp(player);
     }
@@ -241,6 +236,7 @@ void clean() {
 void applyStars() {
     if (wantedStars > 0) {
         neverWanted = false;
+        worldIgnores = false;
     }
     Player::current().setWantedLevel(wantedStars);
 }
@@ -253,6 +249,7 @@ constexpr Setting settings[] = {
     {"player_upright", staysUpright, false},
     {"player_armour", keepsArmour, false},
     {"player_never_wanted", neverWanted, false},
+    {"player_world_ignores", worldIgnores, false},
     {"player_police_ignores", policeIgnores, false},
     {"player_no_crimes", noCrimes, false},
     {"player_stamina", endlessStamina, false},
@@ -263,6 +260,7 @@ constexpr Setting settings[] = {
     {"player_super_jump", superJump, false},
     {"player_super_run", superRun, false},
     {"player_run_speed", runSpeed, runSpeedRange},
+    {"player_jump_height", jumpHeight, jumpRange},
     {"player_fly_speed", flySpeed, flySpeedRange},
 };
 
@@ -285,7 +283,11 @@ constexpr Item items[] = {
         .about("Keeps the special ability full.")
         .needs(needs<menu::addresses::pedMeters, menu::natives::pedSetFocus, values::entityId>),
     Toggle("Endless breath", endlessBreath).needs(needs<menu::natives::pedMaxBreath>),
-    Section("Police"),
+    Section("Police and people"),
+    Toggle("The world ignores me", worldIgnores)
+        .icon(icons::people)
+        .about("People, animals and police do not mind you, nothing is a crime, and your stars go away.")
+        .needs(needs<worldIgnoresNeeds>),
     Toggle("Never wanted", neverWanted).icon(icons::star).needs(needs<Player::wantedNeeds>),
     Number("Wanted level", wantedStars, starRange, " stars")
         .about("Press Cross to use it. Missions may set their own.")
@@ -294,23 +296,15 @@ constexpr Item items[] = {
     Toggle("Crimes give no stars", noCrimes)
         .about("The stars you already have stay.")
         .needs(needs<menu::natives::crimesIgnore>),
-    Toggle("Police ignore me", policeIgnores).needs(needs<menu::natives::policeIgnore>),
-    Section("Moving"),
-    Toggle("Fly through walls", fliesFree)
-        .icon(icons::plane)
-        .about("Left stick to move, R2 up, L2 down, R1 fast. Takes your vehicle along.")
-        .needs(needs<natives::entityMove, natives::entityFreeze, menu::natives::entityCollision, addresses::cameraForward>),
-    Number("Flying speed", flySpeed, flySpeedRange, " m/s"),
-    Toggle("Super jump", superJump)
-        .about("Square on foot. You land without damage.")
-        .needs(needs<Entity::velocityNeeds, natives::entityHeight>),
-    Toggle("Super run", superRun)
-        .about("Hold Cross while you run.")
-        .needs(needs<Entity::velocityNeeds, natives::entityHeight>),
-    Number("Running speed", runSpeed, runSpeedRange, " m/s"),
-    Submenu("More moves", movesPage)
+    Toggle("Police ignore me", policeIgnores)
+        .about("New crimes give no stars either. The stars you already have stay.")
+        .needs(needs<policeIgnoresNeeds>),
+    Section("Moves and powers"),
+    Submenu("Moves", movesPage)
         .icon(icons::person)
-        .about("Jumps in the air, gliding, walking through walls and more."),
+        .id("more_moves")
+        .about("Super run, super jump, flying, gliding, walking through walls and under water."),
+    Submenu("Special powers", powersPage).icon(icons::bolt).about("Hulk and a forcefield."),
     Section("Looks"),
     Toggle("Invisible", invisible).icon(icons::eye).needs(needs<natives::entityVisible>),
     Action("Clean blood, dirt and water", clean)
@@ -337,4 +331,8 @@ const Page playerPage = {.title = "Player", .items = items};
 
 void stopFlying() {
     fliesFree = false;
+}
+
+bool isFlying() {
+    return fliesFree;
 }

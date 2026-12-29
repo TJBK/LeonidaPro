@@ -11,5 +11,6 @@ struct FakeProcess {
     uint64_t base = 0;
     uint64_t codeEnd = 0;
     bool hidesCode = true;
+    uint64_t start = 1000;
 };
 extern FakeProcess fakeProcess;

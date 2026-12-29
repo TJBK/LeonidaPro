@@ -10,8 +10,9 @@ namespace ol {
 struct CatalogEntry {
     const char *name = "";
     uint64_t id = 0;
-    Texture picture;
 };
+
+static_assert(sizeof(CatalogEntry) == 16, "the lists of the menu have many thousands of them");
 
 struct CatalogGroup {
     const char *name = "";
@@ -35,6 +36,15 @@ struct Catalog {
     /* For lists that may get another order, or names that are there twice: quick access and the like then find an entry by
      * its id. The lower 32 bits have to be different within a group. */
     bool usesIds = false;
+
+    /* More words that a search finds an entry by, such as who makes a car: see Item::foundBy. For one of several catalogs
+     * with the same entries, so that such a search lists each of them once. Not a part of the entries, as there are many
+     * thousands of them. */
+    const char *(*foundByOf)(const CatalogEntry &entry) = nullptr;
+
+    /* The picture of an entry, or nullptr when they have none. It gets the item, whose context<CatalogEntry>() is the
+     * entry. Not a part of the entries, for the same reason. */
+    Texture (*pictureOf)(const Item &item) = nullptr;
 
     /* An icon in front of an entry, or 0 for none. */
     uint32_t (*iconOf)(const CatalogEntry &entry) = nullptr;

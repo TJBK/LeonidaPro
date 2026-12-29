@@ -51,6 +51,19 @@ TEST(findsAVehicle) {
     }
 }
 
+TEST(aVehicleHasItsMake) {
+    CHECK_EQUAL(std::string(infoOf(VehicleModel::Futo85)->make), "Karin");
+    CHECK_EQUAL(std::string(infoOf(VehicleModel::Furia)->make), "Piccia");
+    CHECK_EQUAL(std::string(infoOf(VehicleModel::FCR1000)->make), "\u00dcbermacht");
+    CHECK_EQUAL(std::string(infoOf(VehicleModel::BoatTrailer)->make), "");
+
+    int32_t made = 0;
+    for (const VehicleInfo &vehicle : allVehicles()) {
+        made += vehicle.make[0] != '\0' ? 1 : 0;
+    }
+    CHECK_EQUAL(made, 274);
+}
+
 TEST(everyWeaponIsInAGroup) {
     int32_t total = 0;
     for (int32_t i = 0; i < weaponKinds; i++) {

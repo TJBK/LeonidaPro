@@ -32,11 +32,13 @@ List it in `features` in `menu/main.cpp`. Every field is optional:
 | `events` | when something happens, such as a death: see [events.md](events.md) |
 | `render` | each time the game draws its HUD |
 | `hudGone` | when the HUD went, with every object in it |
+| `leaveHud` | when another version takes over: take your objects out of the HUD |
+| `isBusy` | the same, after everything was turned off: whether something is still to be undone |
 
 All but the last two run on the game's script thread, like the functions of menu items, and may call natives. The game
 waits for them, so spread long work over several frames. The [Scheduler](scheduler.md) helps with that.
 
-`render` and `hudGone` run on the render thread. They cannot call natives, but they can use `gfx.hpp`: see
+`render`, `hudGone` and `leaveHud` run on the render thread. They cannot call natives, but they can use `gfx.hpp`: see
 [screen.md](screen.md).
 
 Switching a feature off should give the game back as it was. For something that belongs to one person or vehicle, an

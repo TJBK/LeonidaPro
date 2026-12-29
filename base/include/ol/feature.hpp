@@ -19,15 +19,23 @@ struct Feature {
     void (*frame)() = nullptr;      /* every frame while the player is in control */
     const Events *events = nullptr; /* when something happens, such as a death: see events.hpp */
 
-    /* These two run on the game's render thread, where gfx.hpp works and natives cannot be called. */
+    /* These run on the game's render thread, where gfx.hpp works and natives cannot be called. */
     void (*render)() = nullptr;  /* each time the game draws its HUD */
     void (*hudGone)() = nullptr; /* the HUD went, with every object that was opened or made in it */
+
+    /* The menu makes room for another version while the HUD stays. Take what `render` made out of it. */
+    void (*leaveHud)() = nullptr;
+
+    /* The same, on the script thread, after everything was turned off: whether there is still something to undo, such as a
+     * sound or a borrowed outfit. The other version waits for that. */
+    bool (*isBusy)() = nullptr;
 };
 
 /* What the menu is made of. */
 struct MenuDefinition {
     const Page &firstPage;
     List<const Feature *const> features;
+    void (*turnOff)() = nullptr; /* ends all that the player started, before another version of the menu comes */
 };
 
 /* Provided by menu/main.cpp. */

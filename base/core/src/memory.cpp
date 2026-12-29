@@ -2,6 +2,7 @@
 
 #include "core/atomic.hpp"
 #include "core/host.hpp"
+#include "core/leaving.hpp"
 #include "core/memory_check.hpp"
 #include "ol/game.hpp"
 #include "ol/log.hpp"
@@ -207,6 +208,7 @@ bool writeBytes(uintptr_t address, const void *data, size_t size) {
     if (!isAllowed(address, size, allRights)) {
         return false;
     }
+    noteWrite(address, data, size);
     __builtin_memcpy(reinterpret_cast<void *>(address), data, size);
     return true;
 }

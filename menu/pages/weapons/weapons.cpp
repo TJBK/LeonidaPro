@@ -69,6 +69,8 @@ class GivesAll {
         task_ = Scheduler::every({.frames = 3}, [] { giver.step(); });
     }
 
+    void stop() { task_.cancel(); }
+
   private:
     static bool isGun(const WeaponInfo &info) { return info.kind <= WeaponKind::Thrown; }
 
@@ -133,6 +135,11 @@ const char *gameNameOf(const CatalogEntry &entry) {
     return info ? nameOf(*info) : nullptr;
 }
 
+Texture pictureOf(const Item &item) {
+    const WeaponInfo *info = infoOf(item.context<CatalogEntry>());
+    return info ? info->picture : Texture{};
+}
+
 void chooseToDrop(const CatalogEntry &entry) {
     if (const WeaponInfo *info = infoOf(entry)) {
         dropWeapon(info->weapon, amountFor(*info));
@@ -149,14 +156,13 @@ void fillList(Page &page, void (*chosen)(const CatalogEntry &entry), const Offse
         const int32_t first = used;
         for (const WeaponInfo &info : weaponsOf(static_cast<WeaponKind>(kind))) {
             if (used < mostWeapons) {
-                entries[used++] = {
-                    .name = info.englishName, .id = static_cast<uint64_t>(info.weapon), .picture = info.picture};
+                entries[used++] = {.name = info.englishName, .id = static_cast<uint64_t>(info.weapon)};
             }
         }
         groups[kind] = {
             .name = nameOf(static_cast<WeaponKind>(kind)), .icon = icons::gun, .entries = {&entries[first], used - first}};
     }
-    catalog = {.groups = groups, .choose = chosen, .needs = needed, .gameNameOf = gameNameOf};
+    catalog = {.groups = groups, .choose = chosen, .needs = needed, .gameNameOf = gameNameOf, .pictureOf = pictureOf};
     catalog.open(page);
 }
 
@@ -189,23 +195,22 @@ constexpr Item items[] = {
     Action("Give all guns and tools", [] { GivesAll::all().start(false); }).needs(needs<Inventory::weaponNeeds>),
     Action("Give a parachute", [] { Player::current().inventory().giveItem(ItemId::Parachute); })
         .needs(needs<Inventory::itemNeeds>),
+    Section("Ammo"),
+    Toggle("Endless ammo", endlessAmmo).icon(icons::gunSmall).needs(needs<menu::natives::pedInfiniteAmmo>),
+    Toggle("Never reload", neverReloads).needs(needs<menu::natives::pedInfiniteClip>),
+    Action("Fill up all ammo", fillAmmo).needs(needs<menu::natives::pedSetAmmo, menu::natives::pedRefillClip>),
+    Choice("Explosive shots", explosion, explosionNames)
+        .icon(icons::bomb)
+        .about("Hold L2 and press R2 on foot.")
+        .needs(needs<natives::pedExplosion, cameraRayNeeds>),
+    Section("Aiming"),
+    Submenu("Aimbot and recoil", aimbotPage).icon(icons::crosshair),
     Section("On the ground"),
     Submenu("Put a weapon on the ground", dropPage)
         .about("You get it, take it in your hands and drop it. One that you carry already is dropped too."),
     Action("Drop the weapon in my hands", dropWeaponInHands).needs(needs<dropNeeds>),
     Section("Shooting ranges"),
     Submenu("Gold medals", rangesPage).icon(icons::crosshair).about("At Griffin and at Rodgers Ranch."),
-    Section("Aiming"),
-    Submenu("Aimbot and recoil", aimbotPage).icon(icons::crosshair),
-    Section("Ammo"),
-    Toggle("Endless ammo", endlessAmmo).icon(icons::gunSmall).needs(needs<menu::natives::pedInfiniteAmmo>),
-    Toggle("Never reload", neverReloads).needs(needs<menu::natives::pedInfiniteClip>),
-    Action("Fill up all ammo", fillAmmo).needs(needs<menu::natives::pedSetAmmo, menu::natives::pedRefillClip>),
-    Section("Extras"),
-    Choice("Explosive shots", explosion, explosionNames)
-        .icon(icons::bomb)
-        .about("Hold L2 and press R2 on foot.")
-        .needs(needs<natives::pedExplosion, cameraRayNeeds>),
 };
 
 } // namespace
@@ -223,6 +228,9 @@ void stopExplosiveShots() {
     explosion = 0;
 }
 
-const Feature weaponsFeature = {.settings = settings, .frame = frame};
+/* The next save must not get the rest. */
+constexpr Events weaponEvents = {.playEnded = [] { GivesAll::all().stop(); }};
+
+const Feature weaponsFeature = {.settings = settings, .frame = frame, .events = &weaponEvents};
 
 const Page weaponsPage = {.title = "Weapons", .items = items};

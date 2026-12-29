@@ -110,7 +110,12 @@ bool changeBond(int32_t value) {
         return fitness::setRelationship(value);
     }
     settling.cancel();
-    settling = Scheduler::later({.frames = 10}, [value] { fitness::settleRelationship(value); });
+    const bool wasOn = isMissionOn();
+    settling = Scheduler::later({.frames = 10}, [value, wasOn] {
+        if (wasOn || !isMissionOn()) { /* one that began since then is left alone */
+            fitness::settleRelationship(value);
+        }
+    });
     return true;
 }
 
@@ -151,10 +156,16 @@ void changeKeptBond() {
     storyChecks = 0;
 }
 
+/* Without the flag, it would work against the missions. */
+constexpr auto freezeNeeds = listOf<fitness::relationshipNeeds, menu::addresses::missionFlag>;
+
 /* Until the freeze is back. */
 bool isFreezePaused() {
     return isMissionOn() || (keepsBond && storyChecks > 0);
 }
+
+constexpr Pause freezePause = {.isOn = isFreezePaused,
+                               .reason = "Paused for the mission. It comes back by itself about 20 seconds after it."};
 
 /* For loader.log. */
 void watchMissions() {
@@ -400,8 +411,8 @@ void frame() {
     if (keepsProfile) {
         holdProfiles();
     }
-    watchMissions();
-    if (keepsBond) {
+    if (keepsBond && areKnown(needs<freezeNeeds>)) {
+        watchMissions();
         holdBond();
     }
     if (!keepsTraining && !hasNoBreaks) {
@@ -447,8 +458,8 @@ constexpr Item items[] = {
         .icon(icons::lock)
         .about("It goes neither up nor down. Missions pause it and can change it, and then it stays at that.")
         .onChange(changeKeptBond)
-        .pausedWhile(isFreezePaused, "Paused for the mission. It comes back by itself a few seconds after it.")
-        .needs(needs<fitness::relationshipNeeds>),
+        .pausedWhile(freezePause)
+        .needs(needs<freezeNeeds>),
     Section("Person"),
     Choice("Person", person, personNames).icon(icons::person).about("For the rows below.").onChange(look),
     Section("Criminal profile"),

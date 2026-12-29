@@ -368,6 +368,17 @@ TEST(turnsTheRadioDown) {
     test::press(buttons::padRight);
     test::frame();
     CHECK_EQUAL(removed, 1);
+
+    /* The next version adds its own, and two of them would make it quieter than it is set. */
+    test::press(buttons::padLeft);
+    test::frame();
+    CHECK(control.volume < 0.96F);
+    LeaveBox &box = test::game.host.shared->leave;
+    box.isAsked = 1;
+    test::frames(200);
+    CHECK(box.stage == LeaveBox::Stage::Gone);
+    CHECK_EQUAL(removed, 2);
+    CHECK(test::game.saved.find("radio_volume=95") != std::string::npos);
 }
 
 TEST(turningEverythingOffAlsoStopsTheRadios) {

@@ -22,6 +22,10 @@ uint64_t Process::readPointer(uint64_t address) const {
     return read<uint64_t>(address).value_or(0);
 }
 
+std::optional<uint64_t> Process::startedAt() const {
+    return fakeProcess.start;
+}
+
 uint64_t Process::base() const {
     return fakeProcess.base;
 }

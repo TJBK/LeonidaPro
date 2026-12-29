@@ -2,6 +2,7 @@
 
 #include "misc/frame_rate.hpp"
 #include "misc/resolution.hpp"
+#include "misc/screen_effects.hpp"
 #include "radio/radio_page.hpp"
 
 using namespace ol;
@@ -25,6 +26,18 @@ constexpr Item items[] = {
         .onChange(explainResolution)
         .needs(needs<resolutionNeeds>),
     Info("Drawn at", writeResolution).needs(needs<resolutionNeeds>),
+    Section("How it looks"),
+    Submenu("Clean picture", cleanPicturePage)
+        .icon(icons::eye)
+        .about("No blur, glow, lens flare or dark corners."),
+    Submenu("Picture sliders", picturePage)
+        .icon(icons::starWrench)
+        .about("Exposure, contrast, sharpness, colours and more."),
+    Submenu("Screen effects", screenEffectsPage).icon(icons::brush).about("Dreams, lenses, cheats and more over the whole picture."),
+    Section("On the screen"),
+    Submenu("HUD and map", hudPage)
+        .icon(icons::pin)
+        .about("Keeps the HUD on the screen, and changes the minimap."),
     Submenu("Overlay", overlayPage).icon(icons::screen).about("The frame rate and more beside the minimap."),
     Section("Sound"),
     Submenu("Radio", radioPage).icon(icons::disc),

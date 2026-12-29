@@ -15,7 +15,9 @@ struct Panel {
     Box footer;
     Box hints; /* what the buttons do, outside of the frame unless hintsInside */
     bool hintsInside = false;
-    float left; /* edge of the whole menu, with the categories */
+    float left; /* edges of the whole menu, with the categories */
+    float right;
+    float top;
     float radius;
     float scale;   /* of paddings and lines */
     float content; /* of text and icons, which shrink to fit low rows */
@@ -23,7 +25,8 @@ struct Panel {
 
     Panel(const Theme &theme, int32_t rowCount);
 
-    /* The panel with the categories, left of the one with the page and level with its top. */
+    /* The panel with the categories. The page starts level with its title bar. It is left of the page, or right
+     * of it in a menu on the right of the screen. */
     static Panel ofCategories(const Theme &theme, const Panel &page, int32_t rowCount);
 
     [[nodiscard]] Box row(int32_t index) const {

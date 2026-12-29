@@ -27,9 +27,18 @@ extern void (*onFrame)();
 /* The same for the hooks on the render thread. */
 extern void (*onRender)();
 extern void (*onHudGone)();
+extern void (*onLeaveHud)();
+extern bool isFeatureBusy; /* with something that it undoes */
+
+/* When another version of the menu takes over. */
+extern void (*onTurnOff)();
 
 /* The last car that was chosen from the catalog. */
 extern uint64_t car;
+
+/* A switch that is off at first, if the menu has it. */
+extern bool plainSwitch;
+void usePlainSwitch(bool on);
 
 /* Whether the menu has the quick wheel. Set it before test::start. */
 void useQuickWheel(bool on);

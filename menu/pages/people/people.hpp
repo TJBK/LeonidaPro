@@ -12,6 +12,7 @@ extern bool hasConvoy;
 extern int32_t convoyCar;
 extern const char *const convoyCarNames[];
 void changeConvoy();
+bool isConvoyThere();
 void updateConvoy(ol::List<const ol::Person> guards);
 
 /* The bodyguards on the map. */
@@ -19,6 +20,7 @@ extern bool showsGuards;
 extern int32_t guardColour;
 extern const char *const guardColours[];
 void recolourGuards();
+bool isAnyGuardMarked();
 void updateGuardMarks(ol::List<const ol::Person> guards);
 
 inline constexpr auto guardMarkNeeds =

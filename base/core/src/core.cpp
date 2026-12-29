@@ -4,6 +4,7 @@
 #include "core/host.hpp"
 #include "core/images.hpp"
 #include "core/keyboard.hpp"
+#include "core/leaving.hpp"
 #include "core/memory_check.hpp"
 #include "core/music.hpp"
 #include "core/nav.hpp"
@@ -24,6 +25,7 @@
 #include "ol/feature.hpp"
 #include "ol/game.hpp"
 #include "ol/log.hpp"
+#include "ol/player.hpp"
 #include "ol_version.hpp"
 
 namespace ol {
@@ -49,6 +51,8 @@ struct PadState {
     Atomic<Sticks> sticks;
     Atomic<uint32_t> hidden; /* from the game */
     Atomic<HideRule> hideRule;
+    Atomic<uint32_t> featureButtons; /* that the features keep from the game */
+    Atomic<bool> leftStickHidden;     /* by the features */
     Atomic<float> rightStickPart{wholeStick}; /* that the game sees */
     Atomic<Stick> pretendedStick;             /* that it sees instead of the right one, if any */
     Atomic<uint32_t> pretendedButtons;        /* that it sees held */
@@ -59,7 +63,7 @@ struct PadState {
     Atomic<bool> wheelStick;       /* whether it has the right stick */
 };
 
-enum class Startup : uint8_t { Waiting, Running, Done };
+enum class Startup : uint8_t { Waiting, Running, Done, Gone };
 
 /* Shared by the hooks. */
 Atomic<Startup> startup;
@@ -76,6 +80,8 @@ int32_t lastFrameCount;
 float nextStickPart = wholeStick; /* what the features want in this frame */
 Stick nextPretendedStick;
 uint32_t nextPretendedButtons;
+uint32_t nextHiddenButtons;
+bool nextLeftStickHidden;
 uint32_t frames;
 uint32_t paced;
 uint64_t pacedAt;   /* on the clock */
@@ -156,14 +162,17 @@ void runFeatures() {
 }
 
 /* `part` is how much of a movement of the right stick the game sees. */
-PadAnswer answerPad(uint32_t hidden, Stick right, float part) {
+PadAnswer answerPad(uint32_t hidden, Stick left, Stick right, float part) {
     constexpr float untouched = 40.0F;
-    constexpr float middle = 128.0F;
+    constexpr int32_t centre = 128;
+    constexpr auto middle = static_cast<float>(centre);
     const Vec3 way = {.x = static_cast<float>(right.x), .y = static_cast<float>(right.y)};
     const float length = way.length();
     const float shown = length > untouched ? (untouched + ((length - untouched) * part)) / length : 1.0F;
     return {
         .flipped = hidden,
+        .leftX = static_cast<uint8_t>(centre + left.x),
+        .leftY = static_cast<uint8_t>(centre + left.y),
         .rightX = static_cast<uint8_t>(middle + (way.x * shown)),
         .rightY = static_cast<uint8_t>(middle + (way.y * shown)),
     };
@@ -298,6 +307,18 @@ void updatePace() {
     }
 }
 
+/* What the player chose is saved before the features stop, as that switches their options off. */
+void leaveWhenAsked(bool canShow) {
+    if (!canShow || isTyping() || Player::isTeleporting() || !agreeToLeave()) {
+        return;
+    }
+    navigation.close();
+    menuOpen.store(false);
+    updateWatcher(); /* tells the features that the menu closed */
+    saveSettings();
+    startLeaving();
+}
+
 void runFrame() {
     frames++;
     updatePace();
@@ -307,12 +328,15 @@ void runFrame() {
     updateKeyboard();
 
     /* The open menu takes over the controller, so it may only be open while it is on screen. */
-    const bool canShow = isInPlay() && isRenderReady();
+    leaveWhenAsked(isInPlay() && isRenderReady());
+    const bool canShow = isInPlay() && isRenderReady() && !isLeaving();
     const bool usedWheel = updateQuickWheel(canShow);
     const bool usedHotkey = updateHotkeys(canShow);
     nextStickPart = wholeStick;
     nextPretendedStick = {};
     nextPretendedButtons = 0;
+    nextHiddenButtons = 0;
+    nextLeftStickHidden = false;
     const Input all = input;
     if (navigation.isOpen()) {
         input = withoutButtons(input, navigation.usedButtons());
@@ -323,6 +347,8 @@ void runFrame() {
     pad.rightStickPart.store(nextStickPart);
     pad.pretendedStick.store(nextPretendedStick);
     pad.pretendedButtons.store(nextPretendedButtons);
+    pad.featureButtons.store(nextHiddenButtons);
+    pad.leftStickHidden.store(nextLeftStickHidden);
     pad.readsSinceTick.store(0);
 
     const bool closed = updateNavigation(canShow);
@@ -334,7 +360,7 @@ void runFrame() {
     menuButtons.store(navigation.usedButtons());
 
     fitOffsets(config.theme);
-    if (closed || usedWheel || usedHotkey || isTimeToSave()) {
+    if (!isLeaving() && (closed || usedWheel || usedHotkey || isTimeToSave())) {
         saveSettings();
     }
 
@@ -343,6 +369,10 @@ void runFrame() {
     updatePreview(navigation, config.theme);
     publishView(navigation, config.theme);
     setSceneBlur(navigation.isOpen());
+    if (isLeaving() && continueLeaving()) {
+        startup.store(Startup::Gone);
+        tellGone();
+    }
 }
 
 /* The tick and the render hook run on different threads and may both get here first. The one that
@@ -447,6 +477,14 @@ void hideWhileHeld(uint32_t holder, uint32_t hidden) {
     pad.hideRule.store({.holder = holder, .hidden = hidden});
 }
 
+void hideButtons(uint32_t buttons) {
+    nextHiddenButtons |= buttons;
+}
+
+void hideLeftStick() {
+    nextLeftStickHidden = true;
+}
+
 void slowRightStick(float part) {
     nextStickPart = clamp(part, 0.0F, wholeStick);
 }
@@ -477,6 +515,8 @@ void startCore(const Host *host) {
     pad.rightStickPart.store(wholeStick);
     pad.pretendedStick.store({});
     pad.pretendedButtons.store(0);
+    pad.featureButtons.store(0);
+    pad.leftStickHidden.store(false);
     pad.readsSinceTick.store(0);
     pad.wheelCombo.store(0);
     pad.wheelButtons.store(0);
@@ -509,6 +549,7 @@ void startCore(const Host *host) {
     resetBoarding();
     resetTasks();
     resetWatcher();
+    resetLeaving();
     resetShortcuts();
     resetWheel();
     waitsForRelease = false;
@@ -562,15 +603,19 @@ void ol_core_sound(void *sound, bool hasSamples) {
 }
 
 PadAnswer ol_core_pad(uint32_t held, int8_t leftX, int8_t leftY, int8_t rightX, int8_t rightY) {
+    const Stick right = {.x = rightX, .y = rightY};
+    const Stick left = {.x = leftX, .y = leftY};
+    if (startup.load() == Startup::Gone) {
+        return answerPad(0, left, right, wholeStick);
+    }
     const uint32_t previous = pad.held.exchange(held);
     pad.pressed.fetchOr(held & ~previous);
-    const Stick right = {.x = rightX, .y = rightY};
-    pad.sticks.store({.left = {.x = leftX, .y = leftY}, .right = right});
+    pad.sticks.store({.left = left, .right = right});
 
     if (isGamePaused()) {
         pad.pressed.store(0); /* they were for the pause menu */
         pad.hidden.store(0);
-        return answerPad(0, right, wholeStick);
+        return answerPad(0, left, right, wholeStick);
     }
 
     uint32_t hidden = pad.hidden.load();
@@ -594,29 +639,33 @@ PadAnswer ol_core_pad(uint32_t held, int8_t leftX, int8_t leftY, int8_t rightX, 
     if (const HideRule rule = pad.hideRule.load(); (held & rule.holder) != 0) {
         hidden |= rule.hidden;
     }
+    constexpr int32_t mostReads = 60;
+    const int32_t reads = pad.readsSinceTick.load();
+    if (reads < mostReads) {
+        hidden |= pad.featureButtons.load();
+    }
     /* A hidden button stays hidden until it is released, so that the game does not see the press that
      * closes the menu. */
     pad.hidden.store(hidden & held);
 
-    /* Without frames, such as while the game loads, nobody would give the stick back or let a button go. */
-    constexpr int32_t mostReads = 60;
-    const int32_t reads = pad.readsSinceTick.load();
+    /* Without frames, such as while the game loads, nobody would give the sticks back or let a button go. */
     const uint32_t hiding = hidden & held;
     if (reads >= mostReads) {
-        return answerPad(hiding, right, wholeStick);
+        return answerPad(hiding, left, right, wholeStick);
     }
     pad.readsSinceTick.store(reads + 1);
+    const Stick seenLeft = pad.leftStickHidden.load() ? Stick{} : left;
     const uint32_t flipped = hiding | (pad.pretendedButtons.load() & ~held);
     if (const Stick pretended = pad.pretendedStick.load(); pretended.x != 0 || pretended.y != 0) {
-        return answerPad(flipped, pretended, wholeStick);
+        return answerPad(flipped, seenLeft, pretended, wholeStick);
     }
-    return pad.wheelStick.load() ? answerPad(flipped, {}, wholeStick)
-                                 : answerPad(flipped, right, pad.rightStickPart.load());
+    return pad.wheelStick.load() ? answerPad(flipped, seenLeft, {}, wholeStick)
+                                 : answerPad(flipped, seenLeft, right, pad.rightStickPart.load());
 }
 
 PadAnswer ol_core_controller(uint32_t held, int8_t leftX, int8_t leftY, int8_t rightX, int8_t rightY) {
     if (!ensureStarted()) {
-        return answerPad(0, {.x = rightX, .y = rightY}, wholeStick);
+        return answerPad(0, {.x = leftX, .y = leftY}, {.x = rightX, .y = rightY}, wholeStick);
     }
     forgetPages(); /* also while the game loads, when there is no tick */
     const PadAnswer answer = ol_core_pad(held, leftX, leftY, rightX, rightY);

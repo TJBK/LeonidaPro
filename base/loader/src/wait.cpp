@@ -155,6 +155,16 @@ std::optional<Game> waitForGame() {
 #endif
             return check.game;
 
+        case GameState::HasMenu:
+            log("probe: ", check.detail);
+            logMismatches(check.game);
+#ifdef OL_CHECK_ONLY
+            notify("A menu is in the game already. Restart the game to check it.");
+            return std::nullopt;
+#else
+            return check.game;
+#endif
+
         case GameState::Unsupported:
             log("probe: ", check.detail, "; nothing was written");
             logSupported();

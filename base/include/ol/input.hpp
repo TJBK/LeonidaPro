@@ -25,6 +25,10 @@ inline constexpr uint32_t cross = 0x00004000;
 inline constexpr uint32_t square = 0x00008000;
 inline constexpr uint32_t touchpad = 0x00100000;
 
+/* All of them but Options, which opens the pause menu. */
+inline constexpr uint32_t playing = l3 | r3 | padUp | padRight | padDown | padLeft | l2 | r2 | l1 | r1 | triangle |
+                                    circle | cross | square | touchpad;
+
 } // namespace buttons
 
 /* How far a stick is moved, from -128 to 127. Up and left are negative. */
@@ -52,6 +56,14 @@ const Input &padInput();
 /* While `holder` is down, the game does not see `hidden`. For buttons that do something of yours together: the game
  * would do its own thing with them too. There is one such rule at a time; hideWhileHeld(0, 0) ends it. */
 void hideWhileHeld(uint32_t holder, uint32_t hidden);
+
+/* The game does not see these buttons in this frame, such as while they steer something of yours. Call it in every
+ * frame in which it should be so; more calls add up. padInput() still has them. */
+void hideButtons(uint32_t buttons);
+
+/* The game sees the left stick let go of in this frame, so the player stays where they are. Call it in every frame in
+ * which it should be so. padInput() still has it. */
+void hideLeftStick();
 
 /* The game sees the right stick moved less far in this frame: `part` of the way, up to 1. Small movements stay as they
  * are, so the player can always turn. Call it in every frame in which it should be so. padInput() has the real one. */

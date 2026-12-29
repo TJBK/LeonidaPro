@@ -33,6 +33,28 @@ std::set<uint64_t> loaders;
 /* The engine links the values it returns objects in by address, so they must stay where they are. */
 std::map<const uint8_t *, uint64_t> linked;
 
+/* The head of the list of each movie, which leads to one of them, and to itself without any. */
+uint64_t listHeads[8][2];
+size_t movies;
+
+uint64_t *listHead() {
+    return listHeads[movies % std::size(listHeads)];
+}
+
+void updateList() {
+    uint64_t *const head = listHead();
+    head[0] = head[1] = reinterpret_cast<uint64_t>(linked.empty() ? static_cast<const void *>(head) : linked.begin()->first);
+}
+
+void forgetLinked() {
+    linked.clear();
+    if (!fakeGfx.isOldMovieKept) {
+        updateList();
+    }
+    movies++;
+    updateList();
+}
+
 template <typename T> T readData(const void *value) {
     T data;
     std::memcpy(&data, static_cast<const uint8_t *>(value) + dataPlace, sizeof data);
@@ -40,11 +62,13 @@ template <typename T> T readData(const void *value) {
 }
 
 void returnOldObject(void *value, uint64_t object) {
-    const uint64_t link = 0;
-    std::memcpy(value, &link, sizeof link);
+    const auto head = reinterpret_cast<uint64_t>(listHead());
+    const uint64_t links[] = {head, head};
+    std::memcpy(value, links, sizeof links);
     std::memcpy(static_cast<uint8_t *>(value) + typePlace, &countedObject, sizeof countedObject);
     std::memcpy(static_cast<uint8_t *>(value) + dataPlace, &object, sizeof object);
     linked.emplace(static_cast<const uint8_t *>(value), object);
+    updateList();
 }
 
 void returnObject(void *value) {
@@ -148,7 +172,7 @@ uint8_t getVariable(void *context, void * /*out*/, const char *name, uint32_t /*
         return success;
     }
     fakeGfx.builds++;
-    linked.clear();
+    forgetLinked();
     return fakeGfx.isBroken ? 0 : success;
 }
 
@@ -194,6 +218,7 @@ void changeChildren(uint64_t parent, std::string_view name, const void *args) {
 
 void release(void *value, uint64_t /*data*/) {
     fakeGfx.unreleasedTexts -= linked.erase(static_cast<const uint8_t *>(value)) == 0 ? 1 : 0;
+    updateList();
 }
 
 uint8_t invokeMember(void *context, uint64_t object, void *result, const char *member, void *args, uint32_t /*count*/) {
@@ -271,6 +296,7 @@ void FakeMovie::render(int32_t times) {
         ol_core_render(holder_);
     }
     fakeGfx.movedValues = countMovedValues();
+    fakeGfx.keptValues = static_cast<int32_t>(linked.size());
 }
 
 void FakeMovie::replaceWith(FakeMovie *next) {
@@ -295,7 +321,7 @@ void installFakeGfx(Host &host) {
     fakeGfx = {};
     lastObject = 0;
     loaders.clear();
-    linked.clear();
+    forgetLinked();
     test::put(addresses::gfxInvoke, invoke);
     test::put(addresses::gfxSetMember, setMember);
     test::put(addresses::gfxGetMember, getVariable);
@@ -305,6 +331,12 @@ void installFakeGfx(Host &host) {
     putLayout();
     host.header = {.data = data, .width = 2, .height = 2};
     host.footer = host.header;
+}
+
+std::pair<uint64_t, uint64_t> linkedPlaces() {
+    return linked.empty() ? std::pair<uint64_t, uint64_t>{}
+                          : std::pair{reinterpret_cast<uint64_t>(linked.begin()->first),
+                                      reinterpret_cast<uint64_t>(linked.rbegin()->first) + valueSize};
 }
 
 } // namespace ol

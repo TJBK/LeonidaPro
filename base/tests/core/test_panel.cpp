@@ -118,30 +118,80 @@ TEST(hintsStandOutsideThePanel) {
 
 TEST(theCategoriesStandLeftOfThePage) {
     test::startWithoutHud();
+    config.theme.anchor = static_cast<int32_t>(Anchor::Left);
     const Panel classic = panelWith(5);
     CHECK_EQUAL(classic.left, classic.frame.x);
+    CHECK_EQUAL(classic.right, classic.frame.right());
 
     config.theme.style = static_cast<int32_t>(MenuStyle::Categories);
     const Panel page = panelWith(5);
     const Panel categories = Panel::ofCategories(config.theme, page, 14);
-    CHECK_EQUAL(page.frame.x, classic.frame.x);
     CHECK_EQUAL(categories.frame.x, page.left);
-    CHECK(categories.frame.right() < page.frame.x);
+    CHECK_EQUAL(categories.frame.right() + 16.0F, page.frame.x);
+    CHECK_EQUAL(page.frame.right(), page.right);
     CHECK_EQUAL(page.titleBar.y, page.frame.y);
-    CHECK_EQUAL(page.frame.y, categories.frame.y);
+    CHECK_EQUAL(page.frame.y, categories.header.bottom()); /* below the picture */
+    CHECK_EQUAL(page.row(0).y, categories.row(0).y);
     CHECK_EQUAL(categories.frame.y, classic.frame.y);
     CHECK_EQUAL(categories.row(13).bottom(), categories.footer.y);
-    CHECK_EQUAL(card().frame.right(), page.left - 48.0F);
+    CHECK_EQUAL(page.left, 231.0F);
+    CHECK_EQUAL(card().frame.x, page.frame.right() + 48.0F);
 
+    config.theme.anchor = static_cast<int32_t>(Anchor::Centre);
+    CHECK_EQUAL(Panel::ofCategories(config.theme, panelWith(5), 14).frame.x, panelWith(5).left);
+    CHECK_EQUAL(panelWith(5).frame.right(), panelWith(5).right);
     config.theme.anchor = static_cast<int32_t>(Anchor::Left);
-    CHECK_EQUAL(panelWith(5).left, 231.0F);
-    CHECK_EQUAL(card().frame.x, panelWith(5).frame.right() + 48.0F);
 
     config.theme.scale = 150;
     config.theme.width = 1000;
     config.theme.offsetX = 1600;
     fitOffsets(config.theme);
     CHECK_EQUAL(panelWith(5).frame.right(), 3648.0F);
+}
+
+TEST(theCategoriesStandRightOfThePageInAMenuOnTheRight) {
+    test::startWithoutHud();
+    const Panel classic = panelWith(5);
+    config.theme.style = static_cast<int32_t>(MenuStyle::Categories);
+    const Panel page = panelWith(5);
+    const Panel categories = Panel::ofCategories(config.theme, page, 14);
+    CHECK_EQUAL(categories.frame.right(), classic.frame.right());
+    CHECK_EQUAL(categories.frame.right(), page.right);
+    CHECK_EQUAL(categories.header.x, categories.frame.x);
+    CHECK_EQUAL(categories.row(3).x, categories.frame.x);
+    CHECK_EQUAL(page.frame.x, page.left);
+    CHECK_EQUAL(page.frame.right() + 16.0F, categories.frame.x);
+    CHECK_EQUAL(page.frame.width, classic.frame.width);
+    CHECK_EQUAL(page.hints.x, page.frame.x);
+    CHECK_EQUAL(page.row(3).x, page.frame.x);
+    CHECK_EQUAL(card().frame.right(), page.left - 48.0F);
+
+    config.theme.offsetX = -1600; /* too little room left of it, so the card goes past the categories */
+    const Panel moved = panelWith(5);
+    CHECK_EQUAL(moved.left, page.left - 1600.0F);
+    CHECK_EQUAL(card().frame.x, Panel::ofCategories(config.theme, moved, 14).frame.right() + 48.0F);
+
+    config.theme.scale = 150;
+    config.theme.width = 1000;
+    config.theme.offsetX = 1600;
+    fitOffsets(config.theme);
+    CHECK_EQUAL(config.theme.offsetX, 39);
+    CHECK_EQUAL(Panel::ofCategories(config.theme, panelWith(5), 14).frame.right(), 3648.0F);
+}
+
+TEST(aPageWithoutAPictureBesideItStartsAtTheTop) {
+    test::startWithoutHud();
+    config.theme.style = static_cast<int32_t>(MenuStyle::Categories);
+    config.theme.showsHeader = false;
+    CHECK_EQUAL(panelWith(5).frame.y, panelWith(5).top);
+
+    config.theme.showsHeader = true;
+    config.theme.offsetY = 5000; /* the offset is the one of the whole menu */
+    fitOffsets(config.theme);
+    const int32_t fitted = config.theme.offsetY;
+    fitOffsets(config.theme);
+    CHECK_EQUAL(config.theme.offsetY, fitted);
+    CHECK(panelWith(1).frame.bottom() <= 2052.0F);
 }
 
 TEST(aPageIsNeverHigherThanTheCategories) {

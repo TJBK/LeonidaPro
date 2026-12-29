@@ -35,25 +35,37 @@ class ItemFunction {
 
     template <typename Function>
         requires requires(Function function) { static_cast<Plain>(function); }
-    explicit(false) constexpr ItemFunction(Function function) : plain_(function) {}
+    explicit(false) constexpr ItemFunction(Function function) : target_{.plain = function} {}
 
     template <typename Function>
         requires requires(Function function) { static_cast<WithItem>(function); }
-    explicit(false) constexpr ItemFunction(Function function) : withItem_(function) {}
+    explicit(false) constexpr ItemFunction(Function function) : target_{.withItem = function}, takesItem_(true) {}
 
-    explicit constexpr operator bool() const { return plain_ || withItem_; }
+    explicit constexpr operator bool() const { return takesItem_ ? target_.withItem != nullptr : target_.plain != nullptr; }
 
     void operator()(const Item &item) const {
-        if (plain_) {
-            plain_();
-        } else if (withItem_) {
-            withItem_(item);
+        if (!*this) {
+            return;
+        }
+        if (takesItem_) {
+            target_.withItem(item);
+        } else {
+            target_.plain();
         }
     }
 
   private:
-    Plain plain_ = nullptr;
-    WithItem withItem_ = nullptr;
+    friend class Item; /* it keeps the two parts of its functions apart, which takes less room */
+
+    union Target {
+        Plain plain = nullptr;
+        WithItem withItem;
+    };
+
+    constexpr ItemFunction(Target target, bool takesItem) : target_(target), takesItem_(takesItem) {}
+
+    Target target_;
+    bool takesItem_ = false;
 };
 
 /* How an icon looks. */
@@ -65,6 +77,12 @@ struct Icon {
 };
 
 enum class ItemKind : uint8_t { Section, Action, Toggle, Number, Decimal, Choice, Submenu, Info };
+
+/* Why an item cannot be used for a while. */
+struct Pause {
+    bool (*isOn)();
+    const char *reason;
+};
 
 /* A row on a page. Make one with Toggle, Number and the others below, then add to it what it needs. */
 class Item {
@@ -94,15 +112,13 @@ class Item {
     /* `texture` is one of icons::, and `back` another one to draw behind it. */
     [[nodiscard]] constexpr Item icon(uint32_t texture, uint32_t color = 0, uint32_t back = 0) const {
         Item item = *this;
-        item.icon_ = {.texture = texture, .color = color, .back = back};
-        return item;
+        return item.setIcon({.texture = texture, .color = color, .back = back});
     }
 
     /* A small icon right before the name, for something that is so for some items of a list. */
     [[nodiscard]] constexpr Item mark(uint32_t texture) const {
         Item item = *this;
-        item.icon_ = {.texture = texture, .isMark = 1};
-        return item;
+        return item.setIcon({.texture = texture, .isMark = 1});
     }
 
     /* For a choice whose icon depends on its value: one for each name. */
@@ -132,7 +148,8 @@ class Item {
     /* Called after the user changes the value. */
     [[nodiscard]] constexpr Item onChange(ItemFunction function) const {
         Item item = *this;
-        item.onChange_ = function;
+        item.onChange_ = function.target_;
+        item.changeTakesItem_ = function.takesItem_;
         return item;
     }
 
@@ -140,7 +157,16 @@ class Item {
      * and use it. */
     [[nodiscard]] constexpr Item onConfirm(ItemFunction function) const {
         Item item = *this;
-        item.onConfirm_ = function;
+        item.onConfirm_ = function.target_;
+        item.confirmTakesItem_ = function.takesItem_;
+        return item;
+    }
+
+    /* More words that a search finds the item by, which its label does not show: .foundBy("Karin"). When the player
+     * types one of them in full, the rows that have such words come first. */
+    [[nodiscard]] constexpr Item foundBy(const char *words) const {
+        Item item = *this;
+        item.searchWords_ = words;
         return item;
     }
 
@@ -158,12 +184,11 @@ class Item {
         return item;
     }
 
-    /* Greys the item out while this returns true, and says why in place of about(). A toggle then shows as off, and
-     * keeps its value for later. */
-    [[nodiscard]] constexpr Item pausedWhile(bool (*isPaused)(), const char *reason) const {
+    /* Greys the item out while the pause is on, and says why in place of about(). A toggle then shows as off, and keeps
+     * its value for later. The pause is a constant: every item has room for its address only. */
+    [[nodiscard]] constexpr Item pausedWhile(const Pause &pause) const {
         Item item = *this;
-        item.isPaused_ = isPaused;
-        item.pauseReason_ = reason;
+        item.pause_ = &pause;
         return item;
     }
 
@@ -186,11 +211,14 @@ class Item {
 
     /* What about() got, or nullptr. While it is paused, the reason for that. */
     [[nodiscard]] constexpr const char *explanation() const {
-        return isPaused_ && isPaused_() ? pauseReason_ : explanation_;
+        return pause_ && pause_->isOn() ? pause_->reason : explanation_;
     }
 
     /* What id() got, or nullptr. */
     [[nodiscard]] constexpr const char *fixedId() const { return id_; }
+
+    /* What foundBy() got, or nullptr. */
+    [[nodiscard]] constexpr const char *searchWords() const { return searchWords_; }
 
     [[nodiscard]] constexpr ItemKind kind() const { return kind_; }
     [[nodiscard]] constexpr bool showsPosition() const { return showsPosition_; }
@@ -204,7 +232,7 @@ class Item {
     [[nodiscard]] Icon currentIcon() const;
 
     /* False for one that the running game version has no offsets for, or that is paused. */
-    [[nodiscard]] bool isAvailable() const { return areKnown(needs_) && !(isPaused_ && isPaused_()); }
+    [[nodiscard]] bool isAvailable() const { return areKnown(needs_) && !(pause_ && pause_->isOn()); }
 
     /* What it holds, for the kinds that have it. */
     [[nodiscard]] constexpr const ItemFunction &action() const { return action_; }
@@ -214,8 +242,8 @@ class Item {
     [[nodiscard]] constexpr const ChoiceValue &choice() const { return choice_; }
     [[nodiscard]] constexpr const Page &page() const { return *page_; }
     [[nodiscard]] constexpr WriteText text() const { return text_; }
-    [[nodiscard]] constexpr const ItemFunction &changeFunction() const { return onChange_; }
-    [[nodiscard]] constexpr const ItemFunction &confirmFunction() const { return onConfirm_; }
+    [[nodiscard]] constexpr ItemFunction changeFunction() const { return {onChange_, changeTakesItem_}; }
+    [[nodiscard]] constexpr ItemFunction confirmFunction() const { return {onConfirm_, confirmTakesItem_}; }
 
   protected:
     constexpr Item(const char *label, ItemKind kind) : label_(label), kind_(kind) {}
@@ -228,18 +256,32 @@ class Item {
     constexpr Item(const char *label, WriteText text) : label_(label), kind_(ItemKind::Info), text_(text) {}
 
   private:
+    constexpr Item &setIcon(const Icon &icon) {
+        iconTexture_ = icon.texture;
+        iconColor_ = icon.color;
+        iconBack_ = icon.back;
+        isIconMark_ = icon.isMark != 0;
+        return *this;
+    }
+
+    /* The menu has thousands of these, so they are kept small: the fields stand in an order without gaps. */
     const char *label_ = "";
     const char *explanation_ = nullptr;
     const char *id_ = nullptr;
-    ItemKind kind_ = ItemKind::Section;
-    bool showsPosition_ = true;
-    Icon icon_;
-    ItemFunction onChange_;
-    ItemFunction onConfirm_;
+    const char *searchWords_ = nullptr;
+    ItemFunction::Target onChange_;
+    ItemFunction::Target onConfirm_;
     const void *context_ = nullptr;
     const OffsetId *needs_ = nullptr;
-    bool (*isPaused_)() = nullptr;
-    const char *pauseReason_ = nullptr;
+    const Pause *pause_ = nullptr;
+    uint32_t iconTexture_ = 0;
+    uint32_t iconColor_ = 0;
+    uint32_t iconBack_ = 0;
+    ItemKind kind_ = ItemKind::Section;
+    bool showsPosition_ : 1 = true;
+    bool isIconMark_ : 1 = false;
+    bool changeTakesItem_ : 1 = false;
+    bool confirmTakesItem_ : 1 = false;
     union {
         ItemFunction action_ = {};
         bool *toggle_;
@@ -250,6 +292,8 @@ class Item {
         WriteText text_;
     };
 };
+
+static_assert(sizeof(Item) <= 112, "the lists of the menu have thousands of items");
 
 /* A heading above the items that follow it. */
 struct Section : Item {

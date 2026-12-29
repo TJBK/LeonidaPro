@@ -4,6 +4,10 @@
 
 #include "ol/ol.hpp"
 
+#include <algorithm>
+#include <string>
+#include <vector>
+
 using namespace ol;
 
 namespace {
@@ -74,7 +78,8 @@ TEST(switchesThatChangeTheGameStartOff) {
     test::frame();
     CHECK(isOn("start_all_off"));
     for (const char *const key :
-         {"player_god", "player_invisible", "weapon_ammo", "vehicle_fuel", "vehicle_passes", "world_clock_stands",
+         {"player_god", "player_invisible", "player_super_jump", "player_super_run", "player_world_ignores",
+          "player_police_ignores", "player_no_crimes", "vehicle_trackers", "vehicle_keeps_new_tracker", "fitness_keeps_relationship", "weapon_ammo", "vehicle_fuel", "vehicle_passes", "world_clock_stands",
           "world_clock_races", "world_master_key", "fitness_keeps_training", "fitness_no_breaks",
           "fitness_keeps_profile",
           "moves_air_dash", "moves_wingsuit", "aimbot", "silent_aim", "no_recoil", "snowy_ground", "people_safe_guards",
@@ -91,6 +96,26 @@ TEST(switchesThatChangeTheGameStartOff) {
     test::press(test::openCombo);
     CHECK(test::game.saved.find("player_run_speed=45") != std::string::npos);
     CHECK(test::game.saved.find("weapon_explosion=1\n") == std::string::npos);
+}
+
+/* A new switch has to be in the list of main.cpp, or here when it does not change the game. */
+TEST(noOtherSwitchStaysOn) {
+    test::start(everythingOn("start_all_off=1\n").c_str());
+    test::frame();
+    const std::vector<std::string> looks = {
+        "start_all_off", "quick_access_started", "sixty_fps", "first_person_on_foot", "first_person_in_vehicles", "no_crash_camera",
+        "free_cam_inverted", "fps", "frame_time", "fps_lows", "fps_graph", "cpu_temperature", "gpu_temperature",
+        "fan_speed", "police_status", "overlay_position", "overlay_time", "overlay_nearby",
+        "no_vignette", "no_dark_edges", "no_lens_flare", "no_bloom", "no_motion_blur", "no_depth_of_field",
+        "hud_always", "area_names"};
+    for (const Feature *const feature : menuDefinition.features) {
+        for (const Setting &setting : feature->settings) {
+            const bool stays = setting.toggle() && *setting.toggle() && !setting.isOnAtFirst();
+            if (stays && std::ranges::find(looks, std::string(setting.key())) == looks.end()) {
+                CHECK_EQUAL(std::string(setting.key()), "off");
+            }
+        }
+    }
 }
 
 TEST(noFrameSeesASwitchThatStartsOff) {

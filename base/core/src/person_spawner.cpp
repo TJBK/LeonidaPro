@@ -136,17 +136,27 @@ class PersonSpawner {
 
     void reset() { step_ = Step::Idle; }
 
+    void stop() {
+        if (step_ != Step::Idle) {
+            release();
+        }
+    }
+
   private:
     enum class Step : uint8_t { Idle, LoadingModel, LoadingOutfit };
 
     [[nodiscard]] Person create() const;
 
-    void finish(const Person &person) {
+    void release() {
         if (step_ == Step::LoadingOutfit) {
             outfit_.release();
         }
         releaseModel(request_.model);
         step_ = Step::Idle;
+    }
+
+    void finish(const Person &person) {
+        release();
         rememberMade(person);
         ready_(person);
     }
@@ -208,6 +218,10 @@ void updatePersonSpawning() {
 
 void resetPersonSpawning() {
     spawner.reset();
+}
+
+void stopPersonSpawning() {
+    spawner.stop();
 }
 
 } // namespace ol

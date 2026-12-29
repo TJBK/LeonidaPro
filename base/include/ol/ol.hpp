@@ -16,6 +16,7 @@
 #include "ol/hash.hpp"
 #include "ol/icons.hpp"
 #include "ol/input.hpp"
+#include "ol/install.hpp"
 #include "ol/inventory.hpp"
 #include "ol/keyboard.hpp"
 #include "ol/log.hpp"

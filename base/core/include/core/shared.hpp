@@ -1,11 +1,35 @@
 #pragma once
 
 #include "core/code_hook_box.hpp"
+#include "core/install_box.hpp"
 #include "core/music_box.hpp"
 #include "ol/text.hpp"
 #include "ol/types.hpp"
 
 namespace ol {
+
+/* How the loader asks the core to let go of the game, so that another version can take its place. Loaders of other
+ * versions read this too: only add to its end. */
+struct LeaveBox {
+    enum class Stage : uint32_t {
+        Here,
+        Leaving, /* the loader can take back that it asked until this, but not any more */
+        Gone,    /* whatever the game still calls in the core does nothing */
+    };
+
+    /* Written by the loader. */
+    uint64_t region; /* the memory of the core, with everything that belongs to it */
+    uint64_t size;
+    uint32_t isAsked;
+
+    /* Written by the core. */
+    Stage stage;
+    uint32_t pointersLeft; /* what it could not take back, above all pointers to the core. For Gone; if not 0, its memory stays */
+
+    /* Threads of the game in the trampolines, which count themselves. */
+    uint32_t inside;
+};
+static_assert(sizeof(LeaveBox) == 0x20 && offsetof(LeaveBox, inside) == 0x1c);
 
 /*
  * The block the loader maps next to the core. The core writes log lines and saved settings into it;
@@ -36,6 +60,8 @@ struct SharedBlock {
     volatile uint32_t controllerCalls;
     volatile uint32_t ticksStarted;
     volatile uint32_t ticksDone;
+    LeaveBox leave;
+    InstallBox install;
 
     void log(const char *message);
     /* `write` returns the length of what it wrote. */

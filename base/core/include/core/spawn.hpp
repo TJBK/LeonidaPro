@@ -15,6 +15,12 @@ void resetPropSpawning();
 void resetVehicleSpawning();
 void resetClothes();
 
+/* Gives up what is not done yet, and what the game holds for it. Nobody is told. */
+void stopPersonSpawning();
+void stopPropSpawning();
+void stopVehicleSpawning();
+void stopClothes();
+
 /* Call once per game frame while the player can play. */
 void updatePersonSpawning();
 void updatePropSpawning();

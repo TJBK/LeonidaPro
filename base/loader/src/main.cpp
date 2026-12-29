@@ -1,11 +1,10 @@
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <optional>
 #include <string>
 
 #include <dlfcn.h>
-#include <fcntl.h>
-#include <sys/file.h>
 #include <unistd.h>
 
 #ifdef OL_CHECK_ONLY
@@ -24,8 +23,12 @@
 #include "ol_loader/write_test.hpp"
 #endif
 #include "ol_loader/files.hpp"
+#include "ol_loader/handover.hpp"
 #include "ol_loader/inject.hpp"
+#include "ol_loader/install.hpp"
+#include "ol_loader/loader_lock.hpp"
 #include "ol_loader/log.hpp"
+#include "ol_loader/menu_record.hpp"
 #include "ol_loader/verify.hpp"
 #include "ol_loader/wait.hpp"
 #include "ol_loader/direct_memory.hpp"
@@ -158,11 +161,19 @@ class CoreMailbox {
         return tell(offsetof(SharedBlock, newestVersion), version);
     }
 
+    [[nodiscard]] bool tellInstall(const InstallBox::Answer &answer) const {
+        return tell(offsetof(SharedBlock, install) + offsetof(InstallBox, answer), answer);
+    }
+
+    [[nodiscard]] std::optional<InstallBox> readInstall() const {
+        return process_.read<InstallBox>(shared_ + offsetof(SharedBlock, install));
+    }
+
   private:
     static constexpr uint32_t pollsBetweenReadings = 40;
 
     /* Newer systems refuse the usual way of writing to a running game, so there is a second one. */
-    [[nodiscard]] bool tell(size_t place, int32_t value) const {
+    template <typename T> [[nodiscard]] bool tell(size_t place, const T &value) const {
 #ifdef OL_CHECK_ONLY
         return process_.write(shared_ + place, bytesOf(value));
 #else
@@ -258,12 +269,17 @@ class CoreMailbox {
     int32_t refused_ = 0;
 };
 
-/* A waiting loader is easy to send twice, and two of them would both patch the game. The lock goes
- * away with the process that holds it. */
+#ifdef OL_CHECK_ONLY
+
+/* From now until the process ends. */
 bool isOnlyLoader() {
-    const int file = open(files::lock, O_CREAT | O_RDWR, 0666);
-    return file < 0 || flock(file, LOCK_EX | LOCK_NB) == 0;
+    constexpr std::chrono::seconds patience{1};
+    gainDebuggerRights(); /* to look at the other loaders */
+    static LoaderLock lock(files::folder, files::lock);
+    return lock.begin() != LoaderLock::Turn::Busy && lock.waitUntilAlone(patience);
 }
+
+#endif
 
 } // namespace
 
@@ -557,6 +573,62 @@ const char *textOf(LoadResult result) {
     return "The menu could not be loaded. Restart the game.";
 }
 
+/* Tells the player that there is a menu already. */
+void tellMenu(const std::optional<MenuRecord> &menu) {
+    if (!menu) { /* one of ours from before 1.48.2 says nothing about itself */
+        log("a menu is in the game that this loader knows nothing about; nothing was written");
+        notify("Another menu is in the game, or an older ", version::menuName, ". Restart the game, then send this one.");
+        return;
+    }
+    const std::string running = menu->version.data();
+    log(version::menuName, " ", running, " is in the game already; nothing was written");
+    if (running == version::menu) {
+        notify(version::menuName, " ", running, " is already running.");
+    } else {
+        notify(version::menuName, " ", running, " is already running. Restart the game to use ", version::menu, ".");
+    }
+}
+
+/* What this menu's loaders wrote about the menu that is in the game. */
+std::optional<MenuRecord> findOwnMenu(const Game &game) {
+    const std::optional<MenuRecord> record = readMenuRecord(files::folder);
+    return game.build && game.base != 0 && record && record->isIn(game) ? record : std::nullopt;
+}
+
+/* When another loader is running. */
+void tellBusy() {
+    const Game game = checkGame().game;
+    const bool isKnown = game.build && game.base != 0;
+    const std::optional<MenuRecord> menu = findOwnMenu(game);
+    if (menu || (isKnown && hasMenu(game))) {
+        tellMenu(menu);
+        return;
+    }
+    log("another loader is already running, and has no menu in the game yet; exiting");
+    notify(version::menuName, " is already running. The menu appears in story mode.");
+}
+
+const char *textOf(Handover result) {
+    switch (result) {
+    case Handover::NotOurs:
+        return "Another menu is in the game. Restart the game to use this one.";
+    case Handover::NotReady:
+        return "The menu in the game stays. Restart the game to use this one.";
+    case Handover::NoAnswer:
+        return "The menu in the game did not make room. Be in story mode, not in a menu, and send it again.";
+    case Handover::Slow:
+        return "The menu in the game is still leaving. Go back to playing and send it again.";
+    case Handover::LoaderStays:
+        return "The old menu left, but not its loader. Restart the game.";
+    case Handover::GameGone:
+        return "The game closed. Send the menu again.";
+    case Handover::Kept:
+    case Handover::Done:
+        break;
+    }
+    return "The old menu left, but its memory is still in use. Restart the game.";
+}
+
 /* Looks once whether there is a newer version, and tells the player and the menu. */
 class Updater {
   public:
@@ -583,6 +655,9 @@ class Updater {
         }
     }
 
+    /* What the check found, when it did. */
+    [[nodiscard]] std::optional<int32_t> newest() const { return newest_; }
+
   private:
     void receive(const WebAnswer &answer) {
         if (answer.version == 0) {
@@ -598,28 +673,126 @@ class Updater {
         const bool isNewer = own != 0 && answer.version > own;
         log("update: the newest version is ", text, isNewer ? ", which is newer" : ", nothing newer");
         if (isNewer) {
-            notify("Version ", text, " is out. Get it on GitHub.");
+            constexpr bool canInstall = version::releaseUrl[0] != '\0';
+            notify("Version ", text, canInstall ? " is out. Install it in About." : " is out. Get it on GitHub.");
         }
+        newest_ = answer.version;
         toTell_ = answer.version;
     }
 
     UpdateCheck check_;
+    std::optional<int32_t> newest_;
     std::optional<int32_t> toTell_ = newest::notAsked;
     int32_t tries_ = 0;
 };
+
+/* Installs a newer version when the player asks for it in the menu. */
+class InstallDesk {
+  public:
+    void poll(const CoreMailbox &mailbox, std::optional<int32_t> newest) {
+        constexpr int32_t mostTries = 5;
+        if (const std::optional<InstallBox> box = mailbox.readInstall()) {
+            if (const std::optional<InstallBox::Answer> answer = installer_->poll(*box, newest)) {
+                toTell_ = answer;
+                tries_ = 0;
+            }
+        }
+        if (toTell_ && (mailbox.tellInstall(*toTell_) || ++tries_ >= mostTries)) {
+            toTell_.reset();
+        }
+    }
+
+  private:
+    /* Never deleted, as its thread may outlast everything else. */
+    Installer *const installer_ = new Installer({.own = versionNumber(version::menu), .releases = version::releaseUrl});
+    std::optional<InstallBox::Answer> toTell_;
+    int32_t tries_ = 0;
+};
+
+/* Does the file work for the menu until the game ends or the menu left it. */
+void serve(const Game &game, uint64_t shared, const std::optional<MenuPlace> &place, Updater *updater) {
+    constexpr useconds_t betweenPolls = 50'000;
+    CoreMailbox mailbox(game.process, shared);
+    StallWatcher watcher(game);
+    TeleportWatcher teleports(game, shared);
+    InstallDesk installs;
+    while (!game.process.isGone()) {
+        if (mailbox.poll()) {
+            teleports.start();
+        }
+        if (updater) {
+            updater->poll(mailbox);
+        }
+        installs.poll(mailbox, updater ? updater->newest() : std::nullopt);
+        watcher.poll();
+        teleports.poll();
+        if (place && hasLeft(game.process, *place)) {
+            mailbox.poll(); /* its last lines */
+            log("the menu made room for another version; exiting");
+            return;
+        }
+        usleep(betweenPolls);
+    }
+    log("game exited");
+}
+
+/* Takes the menu of another version out of the game, if it is there. Returns whether this one can go in now. */
+bool makeRoom(const Game &game, const std::optional<MenuRecord> &own, LoaderLock &lock) {
+    constexpr std::chrono::seconds patience{3};
+    const std::optional<MenuPlace> place = readMenuPlace(files::folder);
+    if (own && place) {
+        log(version::menuName, " ", own->version.data(), " is in the game at ", Hex{place->region}, ", to be replaced");
+        const Handover result = takeOut(game, *place, lock);
+        if (result != Handover::Done) {
+            log("the menu was not replaced, result ", static_cast<int32_t>(result));
+            notify(textOf(result));
+        }
+        return result == Handover::Done;
+    }
+    const std::optional<MenuRecord> last = readMenuRecord(files::folder);
+    if (last && place && isLeftOver(game, *last, *place)) { /* the game does not have the memory for two */
+        log("the memory of an earlier menu is still in the game at ", Hex{place->region}, "; exiting");
+        notify(textOf(Handover::Kept));
+        return false;
+    }
+    if (!lock.waitUntilAlone(patience)) {
+        tellBusy();
+        return false;
+    }
+    return true;
+}
+
+/* Whether this menu can go in the place of the one that is in the game. The same version has nothing new. */
+bool canReplace(const MenuRecord &own) {
+    return std::string_view(own.version.data()) != version::menu && readMenuPlace(files::folder);
+}
 
 } // namespace
 
 int main() {
     log(version::menuName, " ", version::menu, " (base ", version::base, ")");
-    if (!isOnlyLoader()) {
-        log("another loader is already running; exiting");
-        notify("Already running.");
+    constexpr std::chrono::seconds patience{1}; /* a loader ends shortly after its game */
+    gainDebuggerRights(); /* to look at the other loaders */
+    static LoaderLock lock(files::folder, files::lock); /* until the process ends */
+    const LoaderLock::Turn turn = lock.begin();
+    const std::optional<MenuRecord> running = turn == LoaderLock::Turn::Second ? findOwnMenu(checkGame().game) : std::nullopt;
+    const bool isReplacing = running && canReplace(*running);
+    if (turn == LoaderLock::Turn::Busy || (!isReplacing && !lock.waitUntilAlone(running ? std::chrono::seconds{0} : patience))) {
+        tellBusy();
         return 0;
     }
 
     std::optional<Game> game = waitForGame();
     if (!game) {
+        return 0;
+    }
+    const std::optional<MenuRecord> own = findOwnMenu(*game);
+    if ((own && !canReplace(*own)) || (!own && hasMenu(*game))) {
+        tellMenu(own);
+        if (own && own->isOwn(*game) && lock.waitUntilAlone({})) { /* its loader was closed, and without one nothing is saved */
+            log("going on for the loader that put it there");
+            serve(*game, own->shared, readMenuPlace(files::folder), nullptr);
+        }
         return 0;
     }
     if (!waitForStoryMode(*game)) {
@@ -629,28 +802,22 @@ int main() {
     }
 
     settleNatives(*game);
+    if (!makeRoom(*game, own, lock)) {
+        return 1;
+    }
     const LoadedMenu menu = loadMenu(*game);
     if (menu.result != LoadResult::Loaded) {
         notify(textOf(menu.result));
         return 1;
     }
 
-    CoreMailbox mailbox(game->process, menu.shared);
-    StallWatcher watcher(*game);
-    TeleportWatcher teleports(*game, menu.shared);
+    if (!writeMenuRecord(files::folder, MenuRecord::of(*game, menu.shared), menu.place)) {
+        log("the menu could not be written down, so a later one cannot replace it");
+    }
+
     static Updater updater; /* its thread may outlast this function */
     updater.start();
-    constexpr useconds_t betweenPolls = 50'000;
-    while (!game->process.isGone()) {
-        if (mailbox.poll()) {
-            teleports.start();
-        }
-        updater.poll(mailbox);
-        watcher.poll();
-        teleports.poll();
-        usleep(betweenPolls);
-    }
-    log("game exited");
+    serve(*game, menu.shared, menu.place, &updater);
     return 0;
 }
 

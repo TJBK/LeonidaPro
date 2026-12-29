@@ -80,6 +80,29 @@ class FakeWardrobe {
         wear(ids);
     }
 
+    /* Gives a piece to an outfit of somebody else. The game only knows the piece while that outfit is loaded. */
+    void lend(uint32_t id, ClothesSlot slot, uint64_t model, uint32_t variant) {
+        lenders_.push_back({.model = model, .variant = variant, .piece = id});
+        test::put(addresses::outfitFind, findOutfit);
+        test::put(
+            addresses::outfitLoad,
+            +[](const detail::GameOutfit *outfit, int32_t, void *, UnusedOptions) { countLoad(*outfit, 1); });
+        test::put(addresses::outfitRelease, +[](const detail::GameOutfit *outfit) { countLoad(*outfit, -1); });
+        add(id, slot);
+    }
+
+    /* Another way to wear a piece that is worn. */
+    void restyle(uint32_t id, uint32_t style) { std::ranges::find(worn_, id, &StyledPiece::id)->style = style; }
+
+    /* How many lent outfits nobody has released. */
+    [[nodiscard]] int32_t lent() const {
+        int32_t all = 0;
+        for (const Lender &lender : lenders_) {
+            all += lender.loads;
+        }
+        return all;
+    }
+
     [[nodiscard]] std::vector<uint32_t> worn() const {
         std::vector<uint32_t> ids;
         std::ranges::transform(worn_, std::back_inserter(ids), &StyledPiece::id);
@@ -94,6 +117,7 @@ class FakeWardrobe {
 
     bool hasRoom = true;  /* for another draft */
     bool isLoaded = true; /* whether the game has what it needs for new outfits */
+    bool canLend = true;  /* whether the outfits of others finish loading */
     int32_t drafts = 0;   /* that nobody has freed */
     int32_t loads = 0;    /* of the outfit of the game, that nobody has released */
 
@@ -109,6 +133,16 @@ class FakeWardrobe {
     struct StyledPiece {
         uint32_t id;
         uint32_t style;
+    };
+
+    struct Lender {
+        uint64_t model;
+        uint32_t variant;
+        uint32_t piece;
+        int32_t loads = 0;
+
+        /* As in the game, the lower half is the variant. */
+        [[nodiscard]] uint64_t id() const { return (model << 32U) | variant; }
     };
 
     struct Item {
@@ -217,8 +251,34 @@ class FakeWardrobe {
     }
 
     [[nodiscard]] bool isKnown(uint32_t piece) const {
-        return loads > 0 || wornOutfit_.id == gameOutfitId ||
-               std::ranges::find(onlyInOutfit_, piece) == onlyInOutfit_.end();
+        const bool isInOutfit = std::ranges::find(onlyInOutfit_, piece) != onlyInOutfit_.end();
+        return isLent(piece) && (!isInOutfit || loads > 0 || wornOutfit_.id == gameOutfitId);
+    }
+
+    [[nodiscard]] bool isLent(uint32_t piece) const {
+        const auto lender = std::ranges::find(lenders_, piece, &Lender::piece);
+        return lender == lenders_.end() || (lender->loads > 0 && canLend);
+    }
+
+    static Lender *lenderOf(uint64_t outfit) {
+        const auto lender =
+            std::ranges::find_if(current_->lenders_, [=](const Lender &one) { return one.id() == outfit; });
+        return lender == current_->lenders_.end() ? nullptr : &*lender;
+    }
+
+    /* Another variant of the model when there is no such one. */
+    static detail::GameOutfit findOutfit(uint64_t model, uint32_t variant) {
+        for (const Lender &lender : current_->lenders_) {
+            if (lender.model == model && lender.variant == variant) {
+                return {.id = lender.id(), .variant = variant};
+            }
+        }
+        return {.id = model << 32U, .variant = 0};
+    }
+
+    static void countLoad(const detail::GameOutfit &outfit, int32_t change) {
+        Lender *const lender = lenderOf(outfit.id);
+        (lender ? lender->loads : current_->loads) += change;
     }
 
     /* Makes all pointers right again. */
@@ -290,14 +350,17 @@ class FakeWardrobe {
         test::put(
             natives::outfitLoaded, +[](NativeContext *context) {
                 const uint64_t id = context->args[0].u;
-                context->result[0].u = id == gameOutfitId || (current_->isLoaded && id == outfitId);
+                const Lender *const lender = lenderOf(id);
+                context->result[0].u = id == gameOutfitId || (current_->isLoaded && id == outfitId) ||
+                                       (lender && lender->loads > 0 && current_->canLend);
             });
         test::put(natives::pedWear, dress);
     }
 
     static uintptr_t find(uintptr_t /*table*/, uint32_t id) {
         const auto piece = std::ranges::find(current_->pieces_, id, &Piece::id);
-        return piece == current_->pieces_.end() ? 0 : reinterpret_cast<uintptr_t>(&*piece);
+        const bool isThere = piece != current_->pieces_.end() && current_->isLent(id);
+        return isThere ? reinterpret_cast<uintptr_t>(&*piece) : 0;
     }
 
     static void create(NativeContext *context) {
@@ -364,6 +427,7 @@ class FakeWardrobe {
     WornOutfit wornOutfit_ = {};
     const WornOutfit *wornOutfitPointer_ = &wornOutfit_;
     std::vector<uint32_t> onlyInOutfit_;
+    std::vector<Lender> lenders_;
     Look look_ = {};
     Draft drafts_[2] = {};
     alignas(8) uint8_t catalog_[0x120] = {};

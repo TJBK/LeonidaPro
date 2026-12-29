@@ -566,7 +566,7 @@ Icon Item::currentIcon() const {
     if (kind_ == ItemKind::Choice && choice_.icons && choice_.names.contains(*choice_.index)) {
         return choice_.icons[*choice_.index];
     }
-    return icon_;
+    return {.texture = iconTexture_, .color = iconColor_, .back = iconBack_, .isMark = isIconMark_ ? 1U : 0U};
 }
 
 Input nextInput(const Input &previous, uint32_t held, uint32_t pressed, Stick leftStick, Stick rightStick) {

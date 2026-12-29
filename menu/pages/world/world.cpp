@@ -86,9 +86,6 @@ constexpr auto timeOf = [](const Preset &preset) {
 };
 
 constexpr Item items[] = {
-    Submenu("Doors, safes and map", secretsPage)
-        .icon(icons::lock)
-        .about("Locked doors, the codes of safes, and the whole map."),
     Section("Weather"),
     Choice("Weather", weather, weatherNames)
         .icon(icons::umbrella)
@@ -97,15 +94,6 @@ constexpr Item items[] = {
         .needs(needs<World::weatherNeeds>),
     Toggle("Keep this weather", keepsWeather).about("For the weather that you set here.").onChange(sendWeather),
     Action("Natural weather", useNaturalWeather).needs(needs<World::weatherNeeds>),
-    Section("Snow"),
-    Choice("Snowfall", snowfall, snowfallNames).needs(needs<snowfallNeeds>).about("In any weather and any season."),
-    Toggle("Snow on the ground", snowyGround).needs(needs<snowyGroundNeeds>).about("Covers the ground around you."),
-    Section("Streets"),
-    Number("Traffic", trafficPercent, densityRange, "%")
-        .icon(icons::car)
-        .needs(needs<trafficDensityNeeds>)
-        .about("Less than 100% gives the console less to do. It takes a moment until it shows."),
-    Number("People", peoplePercent, densityRange, "%").icon(icons::people).needs(needs<peopleDensityNeeds>),
     Section("Time"),
     Info("Now", writeTime).icon(icons::clock).needs(needs<World::timeNeeds>),
     Action("One hour later", [] { World::addHours(1); }).needs(needs<World::timeNeeds>),
@@ -124,6 +112,19 @@ constexpr Item items[] = {
     timeOf(presets[3]),
     timeOf(presets[4]),
     timeOf(presets[5]),
+    Section("Streets"),
+    Number("Traffic", trafficPercent, densityRange, "%")
+        .icon(icons::car)
+        .needs(needs<trafficDensityNeeds>)
+        .about("Less than 100% gives the console less to do. It takes a moment until it shows."),
+    Number("People", peoplePercent, densityRange, "%").icon(icons::people).needs(needs<peopleDensityNeeds>),
+    Section("Snow"),
+    Choice("Snowfall", snowfall, snowfallNames).needs(needs<snowfallNeeds>).about("In any weather and any season."),
+    Toggle("Snow on the ground", snowyGround).needs(needs<snowyGroundNeeds>).about("Covers the ground around you."),
+    Section("Doors and map"),
+    Submenu("Doors, safes and map", secretsPage)
+        .icon(icons::lock)
+        .about("Locked doors, the codes of safes, and the whole map."),
 };
 
 } // namespace

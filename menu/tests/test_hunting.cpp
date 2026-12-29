@@ -144,7 +144,7 @@ TEST(bretsShopIsInTheListOfPlaces) {
 TEST(putsAWholeDeckThatStandsStillUntilItIsDead) {
     begin();
     test::openMenu();
-    CHECK(test::choose("People"));
+    CHECK(test::choose("Missions"));
     CHECK(test::choose("Hunting for Bret"));
     CHECK(test::select("Deck"));
     test::press(buttons::padRight);
@@ -173,7 +173,7 @@ TEST(putsAWholeDeckThatStandsStillUntilItIsDead) {
 TEST(theDeckIsKept) {
     test::start("hunting_deck=1\n");
     test::openMenu();
-    CHECK(test::choose("People"));
+    CHECK(test::choose("Missions"));
     CHECK(test::choose("Hunting for Bret"));
     CHECK(test::shows("Hog Endocrine Glands"));
     CHECK(test::select("Deck"));
@@ -186,7 +186,7 @@ TEST(oneThatWasRemovedBeforeItAppearedDoesNotStay) {
     begin();
     ModelLoaded::result = 0; /* still loading */
     test::openMenu();
-    CHECK(test::choose("People"));
+    CHECK(test::choose("Missions"));
     CHECK(test::choose("Hunting for Bret"));
     CHECK(test::choose("The whole deck"));
     test::frames(3);

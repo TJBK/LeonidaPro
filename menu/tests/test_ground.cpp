@@ -4,6 +4,8 @@
 #include "fake_variants.hpp"
 #include "game.hpp"
 #include "recorded.hpp"
+#include "core/row_id.hpp"
+#include "core/row_path.hpp"
 #include "items/giving.hpp"
 #include "items/ground.hpp"
 #include "items/worn_bag.hpp"
@@ -13,6 +15,7 @@
 
 #include <cstring>
 #include <string>
+#include <vector>
 
 using namespace ol;
 
@@ -448,6 +451,25 @@ TEST(givesABagAndTakesTheStuckOneFirst) {
     CHECK_EQUAL(world.bagGives, 1); /* one is enough */
 }
 
+TEST(anotherSaveGetsNoBagThatWasOnItsWay) {
+    startWithLoot();
+    ground::clear();
+    addStuckBag();
+    world.givesBag = true;
+    test::openMenu();
+    CHECK(test::choose("Items"));
+    CHECK(test::choose("Give me a stash bag"));
+    test::game.loading = 1; /* before the stuck one is gone */
+    test::frames(3);
+    test::game.loading = 0;
+    second(10);
+    CHECK_EQUAL(world.bagGives, 0);
+    test::openMenu(); /* and it is not busy for good */
+    CHECK(test::choose("Give me a stash bag"));
+    second(5);
+    CHECK_EQUAL(world.bagGives, 1);
+}
+
 TEST(saysWhenTheGameGivesNoBag) {
     startWithLoot();
     ground::clear();
@@ -531,6 +553,66 @@ TEST(doesNotGiveASpecialWeaponOverAnOrdinaryOne) {
     CHECK(test::choose("Klose K17 Night Hawk"));
     CHECK(test::game.help.find("Drop that one first") != std::string::npos);
     CHECK_EQUAL(Equip::count, 0);
+}
+
+TEST(anotherSaveGetsNoMoreGuns) {
+    startWithLoot();
+    ground::clear();
+    static int32_t added;
+    added = 0;
+    test::put(addresses::inventoryAdd, +[](uint32_t * /*request*/, void * /*contents*/, const void * /*item*/,
+                                           const void * /*options*/) { added++; });
+    test::putRest(needs<Inventory::weaponNeeds>);
+    Has::result = 0;
+    test::openMenu();
+    CHECK(test::choose("Weapons"));
+    CHECK(test::choose("Give all guns"));
+    test::frames(30);
+    CHECK(added > 0);
+    test::game.loading = 1;
+    test::frames(3);
+    test::game.loading = 0;
+    const int32_t before = added;
+    test::frames(300);
+    CHECK_EQUAL(added, before);
+}
+
+/* The game has them in the order of numbers that say nothing. Favourites keep the numbers from there. */
+TEST(specialWeaponsAreSortedByName) {
+    start();
+    test::FakeVariants fake;
+    fake.add(20, Weapon::KloseK17, "Zebra K17");
+    fake.add(21, Weapon::KloseK17, "aqua K17");
+    fake.add(22, Weapon::KloseK17, "Émile's K17");
+    fake.add(23, Weapon::KloseK17, "Dusk K17");
+    test::putRest(needs<weaponVariantNeeds, Inventory::weaponNeeds>);
+    test::openMenu();
+    CHECK(test::choose("Weapons"));
+    CHECK(test::choose("Special weapons"));
+    const WeaponInfo &info = *infoOf(Weapon::KloseK17);
+    CHECK(test::choose((std::string(nameOf(info.kind)) + " (4)").c_str()));
+    std::string kind;
+    for (const char letter : std::string(nameOf(info.kind))) {
+        kind += letter == ' ' ? '_' : static_cast<char>(letter | 0x20);
+    }
+    const std::string page = "weapons/special_weapons/" + kind;
+    const FoundPage opened = openPage(page.c_str());
+    CHECK(opened.page != nullptr);
+    if (opened.page == nullptr) {
+        return;
+    }
+    std::vector<std::string> names;
+    for (const Item &item : opened.page->items) {
+        names.emplace_back(item.label());
+    }
+    CHECK(names == std::vector<std::string>({"aqua K17", "Dusk K17", "Émile's K17", "Zebra K17"}));
+    const auto label = [&](const char *id) {
+        const Item *const item = findRowById(*opened.page, id);
+        return std::string(item != nullptr ? item->label() : "");
+    };
+    CHECK_EQUAL(label("klose_k17"), "Zebra K17");
+    CHECK_EQUAL(label("klose_k17_2"), "aqua K17");
+    CHECK_EQUAL(label("klose_k17_4"), "Dusk K17");
 }
 
 /* --- The bag that everybody sees ------------------------------------------------------------------ */

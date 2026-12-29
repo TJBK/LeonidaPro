@@ -50,6 +50,7 @@ struct Origin {
     const Page *page = nullptr;
     int32_t row = 0;
     OpenedPages opened;
+    Texture (*picture)(const Item &item) = nullptr; /* of the page then, as another list may use the page later */
 };
 
 Item found[mostRowsFound];
@@ -57,8 +58,8 @@ char labels[mostRowsFound][128];        /* the pages may write others over their
 Origin origins[mostRowsFound];         /* of each row. A heading has no page */
 
 Texture pictureOf(const Item &item) {
-    const Page *const page = origins[&item - found].page;
-    return page && page->picture ? page->picture(item) : Texture{};
+    const auto picture = origins[&item - found].picture;
+    return picture ? picture(item) : Texture{};
 }
 
 Page results = {.title = title, .picture = pictureOf};
@@ -82,9 +83,11 @@ bool hasWord(const char *text, const char *word) {
     return false;
 }
 
-bool hasAllWords(const char *text, const char *words) {
+/* Each word is in the label, or in the words that the item is also found by. */
+bool hasAllWords(const Item &item, const char *words) {
+    const char *const more = item.searchWords() ? item.searchWords() : "";
     while (*words != '\0') {
-        if (*words != ' ' && !hasWord(text, words)) {
+        if (*words != ' ' && !hasWord(item.label(), words) && !hasWord(more, words)) {
             return false;
         }
         while (*words != '\0' && *words != ' ') {
@@ -95,6 +98,46 @@ bool hasAllWords(const char *text, const char *words) {
         }
     }
     return true;
+}
+
+/* Whether a text has a word as one of its own, from its first letter to its last. */
+bool hasWholeWord(const char *text, const char *word) {
+    const auto isEnd = [](char letter) { return letter == '\0' || letter == ' '; };
+    while (*text != '\0') {
+        const char *rest = text;
+        const char *wanted = word;
+        while (!isEnd(*wanted) && !isEnd(*rest) && nextPlainLetter(rest) == nextPlainLetter(wanted)) {
+        }
+        if (isEnd(*wanted) && isEnd(*rest)) {
+            return true;
+        }
+        while (!isEnd(*text)) {
+            text++;
+        }
+        while (*text == ' ') {
+            text++;
+        }
+    }
+    return false;
+}
+
+/* Whether a word of the text is a whole one of those that the item is also found by, such as a make. */
+bool isNamedBy(const Item &item, const char *words) {
+    if (!item.searchWords()) {
+        return false;
+    }
+    while (*words != '\0') {
+        if (*words != ' ' && hasWholeWord(item.searchWords(), words)) {
+            return true;
+        }
+        while (*words != '\0' && *words != ' ') {
+            words++;
+        }
+        while (*words == ' ') {
+            words++;
+        }
+    }
+    return false;
 }
 
 /* Finds the rows that lead from one page to another. It does not open any page on the way. */
@@ -159,7 +202,13 @@ class WayFinder {
 /* Goes through a page and the ones below it. Long lists come last, so that they leave room for the other rows. */
 class Finder {
   public:
-    void visitAll(const Page &first) {
+    enum class Rows : uint8_t { All, WithMoreWords, Others };
+
+    /* Adds what it finds below the rows that are there already. */
+    void visitAll(const Page &first, Rows wanted) {
+        wanted_ = wanted;
+        seenCount_ = 0;
+        listCount_ = 0;
         OpenedPages opened;
         if (first.opened && isSteady(first)) {
             opened.add(first);
@@ -177,7 +226,14 @@ class Finder {
 
     [[nodiscard]] int32_t rows() const { return rows_; }
 
+    /* Whether the text names what a found row is also found by. */
+    [[nodiscard]] bool hasNamedRow() const { return hasNamedRow_; }
+
   private:
+    [[nodiscard]] bool isWanted(const Item &item) const {
+        return wanted_ == Rows::All || (wanted_ == Rows::WithMoreWords) == (item.searchWords() != nullptr);
+    }
+
     /* Each list goes to the pages with an `opened` function again, as they have other rows then. */
     void forgetOpened() {
         int32_t kept = 0;
@@ -219,12 +275,13 @@ class Finder {
     }
 
     void addRowsOf(const Page &page, const OpenedPages &opened) {
-        bool hasHeading = &page == start;
+        bool hasHeading = &page == start && rows_ == 0;
         for (int32_t row = 0; row < page.items.size(); row++) {
             const Item &item = page.items[row];
-            if (item.kind() == ItemKind::Section || !hasAllWords(item.label(), searched)) {
+            if (item.kind() == ItemKind::Section || !isWanted(item) || !hasAllWords(item, searched)) {
                 continue;
             }
+            hasNamedRow_ = hasNamedRow_ || isNamedBy(item, searched);
             constexpr int32_t mostAtOnce = 3; /* a heading, a row, and the note at the end */
             if (rows_ + mostAtOnce > mostRowsFound) {
                 if (!isFull_) {
@@ -254,7 +311,8 @@ class Finder {
     void add(const Item &item, const Origin &origin) {
         const bool isShared = !origin.opened.isEmpty();
         found[rows_] = isShared ? item.named(TextWriter(labels[rows_]).append(item.label()).text()) : item;
-        origins[rows_++] = origin;
+        origins[rows_] = origin;
+        origins[rows_++].picture = origin.page ? origin.page->picture : nullptr;
     }
 
     bool isNew(const Page &page) {
@@ -275,6 +333,8 @@ class Finder {
     int32_t seenCount_ = 0;
     int32_t listCount_ = 0;
     bool isFull_ = false;
+    Rows wanted_ = Rows::All;
+    bool hasNamedRow_ = false;
     int32_t rows_ = 0;
 };
 
@@ -330,7 +390,13 @@ const Page &search(const Page &page, const char *text) {
     TextWriter(searched).append(text);
     TextWriter(title).append("Search: ", searched);
     Finder finder;
-    finder.visitAll(*start);
+    finder.visitAll(*start, Finder::Rows::All);
+    if (finder.hasNamedRow()) {
+        /* The text names a make or the like: what it stands for goes above the other rows with that word. */
+        finder = {};
+        finder.visitAll(*start, Finder::Rows::WithMoreWords);
+        finder.visitAll(*start, Finder::Rows::Others);
+    }
     if (finder.rows() == 0) {
         found[0] = Info("Nothing found", nullptr);
         origins[0] = {};

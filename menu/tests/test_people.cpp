@@ -94,5 +94,6 @@ TEST(bodyguardsStaySafeUntilEverythingIsOff) {
     test::frames(60);
     CHECK_EQUAL(Invincible::count, atLast); /* once is enough */
     CHECK(test::choose("People"));
+    CHECK(test::choose("Bodyguards"));
     CHECK(test::choose("Send all bodyguards away")); /* the next test has none */
 }

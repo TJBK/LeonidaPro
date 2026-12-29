@@ -152,6 +152,11 @@ struct SliceObjects {
         icon.hide();
         text.setVisible(false);
     }
+
+    void release() {
+        icon.release();
+        text.release();
+    }
 };
 
 /* The game destroys them together with the movie. */
@@ -173,6 +178,14 @@ class WheelObjects {
     }
 
     void forget() { __builtin_memset(static_cast<void *>(this), 0, sizeof *this); }
+
+    void leave() {
+        if (isReady_) {
+            root_.removeChild(wheel_);
+            release();
+        }
+        forget();
+    }
 
     void hide() const {
         if (isReady_) {
@@ -199,6 +212,20 @@ class WheelObjects {
         }
         note_.set("multiline", true);
         return true;
+    }
+
+    void release() {
+        for (SliceObjects &slice : slices_) {
+            slice.release();
+        }
+        note_.release();
+        title_.release();
+        iconTint_.release();
+        shadow_.release();
+        gradient_.release();
+        sheet_.releaseShape();
+        wheel_.release();
+        root_.release();
     }
 
     void drawSlice(const Slice &slice, const Item &item, bool isChosen) const;
@@ -382,6 +409,10 @@ void renderWheel() {
 
 void forgetWheelObjects() {
     objects.forget();
+}
+
+void takeWheelOutOfHud() {
+    objects.leave();
 }
 
 } // namespace ol

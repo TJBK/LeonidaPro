@@ -27,7 +27,8 @@ see them either. The game keeps the sticks and all other buttons.
 `hideWhileHeld(buttons::r3, buttons::padUp)` keeps a button of your own from the game while another one is held.
 `slowRightStick(0.5F)` lets the game see the right stick moved half as far in this frame, such as near something that
 the player wants to look at. Small movements stay as they are. `pretendRightStick({.x = 60})` lets the game see the
-stick there in this frame, wherever the player holds it.
+stick there in this frame, wherever the player holds it. `hideButtons` and `hideLeftStick()` keep buttons and the left
+stick from the game in this frame, for something of yours that they steer. Only `padInput()` has them then.
 
 ## Typing a text
 

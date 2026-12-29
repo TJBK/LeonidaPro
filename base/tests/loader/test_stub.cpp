@@ -10,6 +10,9 @@ namespace {
 
 constexpr uint64_t first = 0x1122334455667788;
 constexpr uint64_t second = 0x99aabbccddeeff00;
+constexpr uint64_t inside = 0x0123456789abcdef;
+#define ENTER "48b8efcdab8967452301f0ff00"
+#define LEAVE "48b9efcdab8967452301f0ff09"
 
 std::string hex(const MachineCode &code) {
     std::string text;
@@ -23,29 +26,29 @@ std::string hex(const MachineCode &code) {
 } // namespace
 
 TEST(thePadTrampoline) {
-    CHECK_EQUAL(hex(padTrampoline(first, second)),
-                "53415441554889f348b8"
+    CHECK_EQUAL(hex(padTrampoline(first, second, inside)),
+                ENTER "53415441554889f348b8"
                 "8877665544332211"
-                "ffd04189c585c075368b3b0fb6730483ee800fb6530583ea800fb64b0683e980440fb643074183e88048b8"
+                "ffd04189c585c075358b3b0fb6730483ee800fb6530583ea800fb64b0683e980440fb643074183e88048b8"
                 "00ffeeddccbbaa99"
-                "ffd0310348c1e820668943064489e8415d415c5bc3");
+                "ffd0310348c1e8208943044489e8415d415c5b" LEAVE "c3");
 }
 
 TEST(theRenderTrampoline) {
-    CHECK_EQUAL(hex(renderTrampoline(first, second)), "5341544883ec084889fb48b8"
+    CHECK_EQUAL(hex(renderTrampoline(first, second, inside)), ENTER "5341544883ec084889fb48b8"
                                                       "8877665544332211"
                                                       "ffd04989c44889df48b8"
                                                       "00ffeeddccbbaa99"
-                                                      "ffd04c89e04883c408415c5bc3");
+                                                      "ffd04c89e04883c408415c5b" LEAVE "c3");
 }
 
 TEST(theImageTrampoline) {
-    CHECK_EQUAL(hex(imageTrampoline(first, second)),
-                "4883ec3848893c244889742408488954241048894c24184c894424204c894c242848b8"
+    CHECK_EQUAL(hex(imageTrampoline(first, second, inside)),
+                ENTER "4883ec3848893c244889742408488954241048894c24184c894424204c894c242848b8"
                 "00ffeeddccbbaa99"
                 "ffd04885c07529488b3c24488b742408488b542410488b4c24184c8b4424204c8b4c242848b8"
                 "8877665544332211"
-                "ffd04883c438c3");
+                "ffd04883c438" LEAVE "c3");
 }
 
 TEST(theSoundTrampoline) {
@@ -58,7 +61,7 @@ TEST(theSoundTrampoline) {
 
 /* Runs as real code in the load test. This is only for what is easy to get wrong when it changes. */
 TEST(theMemoryRoutineIsShortAndItsJumpsLandInside) {
-    const MachineCode code = memoryStub(first, second, first, 0x1cc000, 0x108000);
+    const MachineCode code = memoryStub(first, second, first, 0x1cc000, 0x108000, oddRegion);
     CHECK(code.size() <= 0x100 - 0x20);
     int32_t jumps = 0;
     for (size_t i = 0; i + 6 <= code.size(); i++) {
@@ -69,6 +72,10 @@ TEST(theMemoryRoutineIsShortAndItsJumpsLandInside) {
         }
     }
     CHECK_EQUAL(jumps, 2);
+}
+
+TEST(theRoutineThatGivesMemoryBackIsShort) {
+    CHECK(releaseStub(first, second, first, 0x900000000, 0x350000).size() <= 0x100 - 0x20);
 }
 
 TEST(theCodeTrampoline) {

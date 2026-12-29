@@ -41,7 +41,8 @@ def main() -> None:
         "namespace ol::version {\n\n"
         f'inline constexpr char base[] = "{read_version(args.base, STAR)}";\n'
         f'inline constexpr char menu[] = "{read_version(args.menu)}";\n'
-        f'inline constexpr char menuName[] = "{args.name}";\n\n'
+        f'inline constexpr char menuName[] = "{args.name}";\n'
+        f'inline constexpr char menuId[] = "{args.id}";\n\n'
         "} // namespace ol::version\n\n"
         "namespace ol::files {\n\n"
         "/* On the console. */\n"

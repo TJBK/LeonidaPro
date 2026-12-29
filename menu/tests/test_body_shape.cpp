@@ -165,6 +165,23 @@ TEST(theOwnBodyStaysKeptUntilThePlayerHasIt) {
     CHECK_EQUAL(wardrobe.drafts, 0);
 }
 
+TEST(anotherSaveEndsTheWaitForABody) {
+    test::start();
+    test::FakeWardrobe wardrobe;
+    become(jason);
+    begin(wardrobe, firstBelly + 2);
+    changeBelly();
+    wardrobe.isLoaded = false;
+    CHECK(test::choose("Put my own body back"));
+    test::frames(2);
+    test::game.help.clear();
+    test::game.loading = 1;
+    test::frames(3);
+    test::game.loading = 0;
+    test::frames(1000);
+    CHECK(!test::game.help.starts_with("The game did not put all of it back."));
+}
+
 TEST(bodiesAreSavedForEachPerson) {
     test::start();
     test::FakeWardrobe wardrobe;

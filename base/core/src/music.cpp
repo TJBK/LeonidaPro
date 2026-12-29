@@ -122,6 +122,11 @@ void resetMusic() {
     isPaused.store(false);
 }
 
+void stopMusic() {
+    Music::stop();
+    Music::replaceStation(0);
+}
+
 /* --- For the menu ---------------------------------------------------------------------------- */
 
 namespace {

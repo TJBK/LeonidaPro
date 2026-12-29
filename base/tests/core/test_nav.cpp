@@ -456,8 +456,9 @@ TEST(itemsNeedTheirOffsets) {
 
 TEST(aPausedToggleShowsOffAndKeepsItsValue) {
     static bool isPaused;
+    static constexpr Pause pause = {.isOn = [] { return isPaused; }, .reason = "Why"};
     static constexpr Item items[] = {
-        Toggle("Paused", toggle).about("Normal").pausedWhile([] { return isPaused; }, "Why"),
+        Toggle("Paused", toggle).about("Normal").pausedWhile(pause),
     };
     static constexpr Page page = {.title = "Page", .items = items};
     isPaused = true;

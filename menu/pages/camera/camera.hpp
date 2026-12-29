@@ -10,6 +10,9 @@ extern const ol::Feature shakeFeature;
 extern const ol::Page cameraPage;
 extern const ol::Feature cameraFeature;
 
+/* The switch for the view from the front, for pages that change how the player looks. */
+extern const ol::Item lookAtYourself;
+
 /* Where a view looks from, and which way. The sides are one metre long. */
 struct CameraPose {
     ol::Vec3 right;
@@ -24,6 +27,10 @@ void endPose();
 
 /* How many pictures have shown a pose since the first showPose(). */
 uint32_t posesShown();
+
+/* Which way the game's own camera looks under the pose, in radians. The game steers the player by this one. Only once
+ * a pose was shown. */
+float headingUnderPose();
 
 /* What changing the game's own camera takes. */
 inline constexpr auto cameraHookNeeds =
@@ -42,4 +49,7 @@ inline constexpr const ol::OffsetId *crashCameraNeeds = ol::needs<menu::addresse
 /* The game's own camera again, without anything of these pages that is not a switch in the settings. */
 void resetCamera();
 void stopViews();
+
+/* While the free camera has the controller, nothing else should follow it. */
+bool isFlyingCamera();
 void resetPlayerCamera();

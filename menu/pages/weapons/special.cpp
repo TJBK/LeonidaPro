@@ -8,6 +8,7 @@ WeaponVariant room[mostWeaponVariants];
 List<const WeaponVariant> variants;
 CatalogEntry entries[mostWeaponVariants];
 CatalogGroup groups[weaponKinds];
+char labels[mostWeaponVariants][48]; /* for the second one of a weapon and the ones after it */
 
 const WeaponVariant *variantOf(const CatalogEntry &entry) {
     for (const WeaponVariant &variant : variants) {
@@ -47,6 +48,49 @@ void choose(const CatalogEntry &entry) {
     });
 }
 
+/* A favourite finds a row by the weapon and a number, which count in the order of the game's table: "Klose K17", "Klose
+ * K17 2". So the numbers stay whatever order the page has. */
+const char *numberedName(const WeaponInfo &info, int32_t row, int32_t number) {
+    if (number == 1) {
+        return info.englishName;
+    }
+    TextWriter(labels[row]).append(info.englishName, ' ', number);
+    return labels[row];
+}
+
+Texture pictureOf(const Item &item) {
+    const WeaponVariant *const variant = variantOf(item.context<CatalogEntry>());
+    const WeaponInfo *const info = variant != nullptr ? infoOf(variant->weapon) : nullptr;
+    return info != nullptr ? info->picture : Texture{};
+}
+
+bool isBefore(const char *name, const char *other) {
+    char letter = '\0';
+    char otherLetter = '\0';
+    do {
+        letter = *name != '\0' ? nextPlainLetter(name) : '\0';
+        otherLetter = *other != '\0' ? nextPlainLetter(other) : '\0';
+    } while (letter == otherLetter && letter != '\0');
+    return static_cast<uint8_t>(letter) < static_cast<uint8_t>(otherLetter);
+}
+
+/* From A to Z by the names that the player sees. */
+void sortByName(int32_t first, int32_t end) {
+    static const char *names[mostWeaponVariants]; /* only for now, as the game may move its texts */
+    for (int32_t i = first; i < end; i++) {
+        const CatalogEntry entry = entries[i];
+        const char *const known = gameNameOf(entry);
+        const char *const name = known != nullptr ? known : entry.name;
+        int32_t to = i;
+        for (; to > first && isBefore(name, names[to - 1]); to--) {
+            entries[to] = entries[to - 1];
+            names[to] = names[to - 1];
+        }
+        entries[to] = entry;
+        names[to] = name;
+    }
+}
+
 } // namespace
 
 void openSpecialWeapons(Page &page) {
@@ -59,9 +103,15 @@ void openSpecialWeapons(Page &page) {
         for (const WeaponVariant &variant : variants) {
             const WeaponInfo *const info = infoOf(variant.weapon);
             if (info != nullptr && info->kind == static_cast<WeaponKind>(kind)) {
-                entries[used++] = {.name = info->englishName, .id = variant.id, .picture = info->picture};
+                int32_t number = 1;
+                for (int32_t i = first; i < used; i++) {
+                    number += infoOf(variantOf(entries[i])->weapon) == info ? 1 : 0;
+                }
+                entries[used] = {.name = numberedName(*info, used, number), .id = variant.id};
+                used++;
             }
         }
+        sortByName(first, used);
         if (used > first) {
             groups[groupCount++] = {.name = nameOf(static_cast<WeaponKind>(kind)),
                                     .icon = icons::gun,
@@ -71,6 +121,7 @@ void openSpecialWeapons(Page &page) {
     catalog = {.groups = {groups, groupCount},
                .choose = choose,
                .needs = needs<weaponVariantNeeds, Inventory::weaponNeeds>,
-               .gameNameOf = gameNameOf};
+               .gameNameOf = gameNameOf,
+               .pictureOf = pictureOf};
     catalog.open(page);
 }

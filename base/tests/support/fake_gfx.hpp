@@ -4,6 +4,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 /* Stand-in for the game's GFx API and its movies. */
@@ -66,6 +67,8 @@ struct FakeGfxState {
     int32_t unloads = 0;
     int32_t loaderResizes = 0;
     int32_t unreleasedTexts = 0;
+    int32_t keptValues = 0;   /* objects that the core holds after the last render */
+    bool isOldMovieKept = false; /* it stays when the game shows another one */
     int32_t movedValues = 0;  /* objects whose storage was reused while the engine still links to it */
     double imageWidth = 64.0; /* what every image reports; 0 while loading */
     double textWidth = 100.0; /* and every text, unless letterWidth is set */
@@ -86,6 +89,9 @@ uint64_t addFakeObject(uint64_t parent, const FakeObject &object);
 
 /* Starts over and puts the fakes, with a picture for the header and footer, into a host. */
 void installFakeGfx(Host &host);
+
+/* From the first value that the engine links to, up to the end of the last. */
+std::pair<uint64_t, uint64_t> linkedPlaces();
 
 /* Writes a pointer into a pretend object of the game. */
 void putPointer(void *object, size_t place, const void *pointer);

@@ -243,14 +243,14 @@ TEST(turnEverythingOffEndsWalkingThroughWalls) {
     test::putRest(needs<Entity::moveNeeds>);
     test::openMenu();
     CHECK(test::choose("Player"));
-    CHECK(test::choose("More moves"));
+    CHECK(test::choose("Moves"));
     CHECK(test::choose("Walk through walls"));
     CHECK(selectedItem()->toggle());
     test::press(buttons::circle);
     test::press(buttons::circle);
     CHECK(test::choose("Turn everything off"));
     CHECK(test::choose("Player"));
-    CHECK(test::choose("More moves"));
+    CHECK(test::choose("Moves"));
     CHECK(test::select("Walk through walls"));
     CHECK(!selectedItem()->toggle());
 }
