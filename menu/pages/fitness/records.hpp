@@ -84,6 +84,9 @@ inline constexpr int32_t mostRelationship = 100;
 /* -1 when it is not known. */
 int32_t relationship();
 
+/* Whether the story keeps it from changing. */
+bool isRelationshipHeld();
+
 /* Returns false while the story holds it. */
 bool setRelationship(int32_t value);
 
