@@ -24,6 +24,7 @@ bool keepsProfile;
 bool keepsBond;
 int32_t keptBond; /* plus 1; 0 for the one that is there when it is switched on */
 int32_t bondTries;
+constexpr int32_t checksAfter = 20;
 int32_t storyChecks; /* until the freeze goes on after a mission */
 uint32_t keptProfiles[fitness::people]; /* plus 1; 0 for the one that is there when it is switched on */
 uint32_t wantedBodies[fitness::people * fitness::skills]; /* what was set, plus 1; 0 is left to the game */
@@ -34,7 +35,6 @@ constexpr const char *fifthLevel = "Level 5";
 const char *strengthNames[] = {"Level 1", "Level 2", "Level 3", "Level 4", nullptr, nullptr}; /* the fifth for Lucia */
 static_assert(count(strengthNames) == fitness::mostLevel + 2);
 constexpr const char *profileNames[] = {"Professional", "Hardened", "Violent", "Psycho", nullptr};
-constexpr IntRange keptBonds = {.min = 0, .max = fitness::mostRelationship + 1, .step = 1, .initial = 0};
 constexpr IntRange percent = {.min = 0, .max = 100, .step = 5, .initial = 100};
 constexpr Skill allSkills[] = {Skill::Strength, Skill::Stamina, Skill::Focus};
 constexpr Who everyone[] = {Who::Lucia, Who::Jason};
@@ -189,7 +189,6 @@ void watchMissions() {
 
 /* What a mission makes of it stays, also what comes with its end. */
 bool isStorysTurn() {
-    constexpr int32_t checksAfter = 20;
     if (isMissionOn()) {
         storyChecks = checksAfter;
     } else if (storyChecks > 0 && --storyChecks == 0) {
@@ -438,7 +437,6 @@ constexpr Setting settings[] = {
     {"fitness_keeps_profile", keepsProfile, false},
     {"fitness_profiles", keptProfiles},
     {"fitness_keeps_relationship", keepsBond, false},
-    {"fitness_relationship", keptBond, keptBonds},
 };
 
 constexpr auto allNeeds = listOf<fitness::appNeeds, fitness::bodyNeeds>;
@@ -533,6 +531,8 @@ constexpr Events events = {
         [] {
             settling.cancel();
             profileCheck.cancel();
+            keptBond = 0; /* the next save has its own */
+            storyChecks = checksAfter;
         },
 };
 
@@ -544,6 +544,6 @@ void forgetBodies() {
     }
 }
 
-const Feature fitnessFeature = {.settings = settings, .frame = frame, .events = &events};
+const Feature fitnessFeature = {.settings = settings, .init = changeKeptBond, .frame = frame, .events = &events};
 
 const Page fitnessPage = {.title = "Fitness and relationship", .items = items, .opened = open, .hasFixedRows = true};

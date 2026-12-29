@@ -891,15 +891,28 @@ TEST(theFreezeHoldsTheRelationship) {
     CHECK_EQUAL(fitness::relationship(), 40);
 }
 
-TEST(theFreezeWaitsForTheGameAndRemembers) {
-    begin("fitness_keeps_relationship=1\nfitness_relationship=81\n");
-    CHECK_EQUAL(fitness::relationship(), 80);
-    data.bondAt = 0;
+TEST(theFreezeLeavesAnotherSaveAlone) {
+    begin();
+    test::openMenu();
+    CHECK(test::choose("Fitness and relationship"));
+    CHECK(test::choose("Freeze the relationship"));
     test::frames(70);
-    data.bondAt = at(data.bond);
-    set(data.bond + 0x17c, 10);
+    CHECK_EQUAL(fitness::relationship(), 70);
+    test::game.loading = 1;
+    test::frames(5);
+    set(data.bond + 0x17c, 30); /* the other save */
+    test::game.loading = 0;
+    test::frames(900);
+    CHECK_EQUAL(fitness::relationship(), 30);
+    set(data.bond + 0x17c, 50); /* frozen there */
     test::frames(70);
-    CHECK_EQUAL(fitness::relationship(), 80);
+    CHECK_EQUAL(fitness::relationship(), 30);
+}
+
+TEST(theFreezeLeavesTheSaveAloneAfterARestart) {
+    begin("fitness_keeps_relationship=1\nfitness_relationship=81\n"); /* the save has 70 */
+    test::frames(900);
+    CHECK_EQUAL(fitness::relationship(), 70);
 }
 
 TEST(theFreezeStopsWhenTheGameRefuses) {
